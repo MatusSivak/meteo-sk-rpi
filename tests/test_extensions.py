@@ -147,6 +147,9 @@ class AdminTest(AioHTTPTestCase):
     async def test_access_control(self):
         self.assertFalse(admin.local("8.8.8.8"))
         self.assertTrue(admin.local("192.168.10.13"))
+        for endpoint in ("open","shows","update"):
+            anonymous={"X-Meteo":"1","Origin":f"https://127.0.0.1:{self.server.port}"}
+            self.assertEqual((await self.client.post("/api/"+endpoint,headers=anonymous,json={})).status,401)
         for endpoint in ("settings", "screen.jpg", "status"):
             self.assertEqual((await self.client.get("/api/" + endpoint)).status, 401)
         headers = {"X-Meteo": "1", "Origin": f"https://127.0.0.1:{self.server.port}"}
@@ -165,6 +168,12 @@ class AdminTest(AioHTTPTestCase):
         self.assertEqual(r.status, 200)
         self.assertNotIn("secret-", await r.text())
         values = (await r.json())["values"]
+        self.assertEqual((await self.client.post("/api/open",headers=headers,json={"id":4})).status,200)
+        self.assertEqual(self.s.pending_app,4)
+        self.assertEqual((await self.client.post("/api/open",headers=headers,json={"id":999})).status,400)
+        self.assertEqual((await self.client.post("/api/update",headers=headers,json={"action":"shell"})).status,400)
+        values["media.shows"]=[{"id":123,"name":"Test"}]
+        values["traffic.arrival"]="09:00"
         for invalid in [
             {"camera.password": "new"},
             {"internet.upload_mib": 17},

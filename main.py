@@ -19,7 +19,7 @@ from meteo_sk.constants import (
     VIEW_COUNT,
     VIEW_FLIGHTS,
     VIEW_INTERNET,
-    VIEW_ORBIT, VIEW_NAMES, VIEW_HOME, VIEW_TRAFFIC, VIEW_RELEASES,
+    VIEW_ORBIT, VIEW_NAMES, VIEW_HOME, VIEW_TRAFFIC, VIEW_TONIGHT, VIEW_RELEASES,
     VIEW_PRINTER_CAM,
     VIEW_RADAR_LOCAL,
     VIEW_RADAR_SK,
@@ -128,7 +128,8 @@ def _populate_demo_state(state: AppState) -> None:
     rd.ellipse((300, 290, 340, 320), fill=(255, 220, 0, 235))
     state.radar.frames = [RadarFrame(stamp=now - i * 300, raw_png=raw_rad) for i in range(6)]
     state.radar.rain_near = True
-    from meteo_sk.services.local_info import Card, Trip, LEGS
+    from meteo_sk.services.local_info import Card
+    from meteo_sk.services.commute import Trip, ROUTES
     from meteo_sk.services.notifications import Monitor, Notice
 
     state.demo = True
@@ -136,14 +137,12 @@ def _populate_demo_state(state: AppState) -> None:
         frame.strikes = [(17.42 + i * 0.04, 48.13), (17.65 + i * 0.04, 48.19), (17.68, 48.03), (17.97, 48.04)]
     state.traffic_tab = 1
     state.has_routing = True
-    for i, (a, b) in enumerate(LEGS):
-        for j, pair in enumerate(((a, b), (b, a))):
-            state.routes[pair] = Trip(
-                [32, 41, 20, 9, 13, 16][i] + 2 * j,
-                [7, 12, 4, 0, 2, 3][i] + j,
-                [24, 31, 15, 7, 10, 14][i],
-                now,
-            )
+    for i, route in enumerate(ROUTES):
+        state.routes[route] = Trip([32, 27, 22, 10][i], [7, 15, 1, 1][i], route.metres/1000, now)
+    state.tonight = [[Card(title,info,score+" / 10") for title,info,score in (
+        ("Duna", "Sci-fi  •  Max", "7,8"), ("Môj sused Totoro", "Animovaný  •  Netflix", "8,0"),
+        ("Grandhotel Budapešť", "Komédia  •  Disney+", "8,1"), ("Interstellar", "Sci-fi  •  Max", "8,5"))], []]
+    state.tonight_notes = ["", "Vyber seriály v mobile v časti Večer"]
     state.road_reports = [Card("I/63 • Rovinka", "Suchá vozovka", "Vozovka")]
     state.roads_at = now
     state.release_times = [now, now]
@@ -356,12 +355,12 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..22)")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..23)")
     parser.add_argument(
         "--render-demo",
         type=str,
         default=None,
-        help="Render all 23 demo views + launcher to directory and exit",
+        help="Render all 24 demo views + launcher to directory and exit",
     )
     args = parser.parse_args()
 
@@ -409,6 +408,9 @@ def main() -> int:
 
     touch.start()
     scheduler.start()
+    from meteo_sk import updates
+    updates.start(config_path,state)
+    check_ready = time.monotonic()+30
     if cfg.admin.enabled:
         from meteo_sk.admin import start
         start(config_path, cfg, state)
@@ -426,7 +428,7 @@ def main() -> int:
     target_dt = 1.0 / max(5, min(30, cfg.display.fps))
 
     try:
-        while running and not state.restart.is_set():
+        while running and not state.restart.is_set() and not state.update_restart.is_set():
             loop_t0 = time.monotonic()
 
             if is_pygame and not touch.poll_pygame():
@@ -455,7 +457,7 @@ def main() -> int:
                 dirty = True
             if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER, VIEW_ORBIT, VIEW_HOME) and now_sec != last_sec:
                 dirty = True
-            if (launcher or vid in (VIEW_CALENDAR, VIEW_INTERNET, VIEW_TRAFFIC, VIEW_RELEASES)) and (now_sec // 60) != (last_sec // 60):
+            if (launcher or vid in (VIEW_CALENDAR, VIEW_INTERNET, VIEW_TRAFFIC, VIEW_TONIGHT, VIEW_RELEASES)) and (now_sec // 60) != (last_sec // 60):
                 dirty = True
             if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:
@@ -481,6 +483,9 @@ def main() -> int:
                 last_gen = gen
                 last_sec = now_sec
 
+            if check_ready and last_gen >= 0 and loop_t0 >= check_ready and (not cfg.admin.enabled or state.admin_ready.is_set()):
+                updates.ready()
+                check_ready = None
             elapsed = time.monotonic() - loop_t0
             sleep_t = target_dt - elapsed
             if sleep_t > 0.002:

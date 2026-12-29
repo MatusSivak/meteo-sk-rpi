@@ -21,6 +21,8 @@ devices.json
 tuya-raw.json
 snapshot.json
 .internet.sqlite3*
+.tomtom-usage.json
+.meteo-updates/
 .meteo-admin/
 .meteo-private-*
 .media-history.*

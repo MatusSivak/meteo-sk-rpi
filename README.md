@@ -12,7 +12,9 @@ Default speed tests transfer 16 MiB down and 2 MiB up every ten minutes (2.53 Gi
 
 Run `bash install.sh` after updating to install the new dependencies. Mobile administration is disabled by default. Run `.venv/bin/python main.py --setup-admin` as the service user, restart the service and verify the displayed SHA-256 certificate fingerprint before logging in from your private network. Keep the port private. The live preview can include camera and calendar data. See [PREHLAD.md](PREHLAD.md) for all settings and data sources.
 
-## Features (23 views + Quick Launcher)
+Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `tuya-internet`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
+
+## Features (24 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -37,8 +39,9 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 | 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
 | 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
 | 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
-| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Offline OSRM driving times for all 12 directions (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom Routing API for traffic and delays |
+| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Outbound OSRM times from Hamuliakovo including two routes to Rovinka (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom traffic, budget and weekday departure planner |
 | 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
+| 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
 | — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
 
 Plus:
@@ -108,7 +111,7 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 23 screens offline to PNG files:
+You can also render all 24 screens offline to PNG files:
 ```bash
 .venv/bin/python main.py --render-demo ./preview_shots
 ```

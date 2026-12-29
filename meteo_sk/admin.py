@@ -15,11 +15,17 @@ import threading
 import time
 
 from aiohttp import web
-from .config import load_config, merge, write_private
+from .config import load_config, merge, write_private, valid_time, valid_shows
+from .services.tonight import search, GENRES
+from .services.local_info import ERRORS
+from .services.commute import LIMIT
+from .updates import update_status, request_update
 from .constants import DEFAULT_ORDER, VIEW_NAMES
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
 LIMITS = {
+    "traffic.buffer": (0, 60),
+    "media.min_rating": (0, 9),
     "display.day_brightness": (1, 100),
     "display.night_brightness": (0, 100),
     "display.auto_cycle_sec": (5, 3600),
@@ -30,8 +36,24 @@ LIMITS = {
     "internet.upload_mib": (0, 16),
     "display.start_view": (0, len(VIEW_NAMES) - 1),
 }
-FLAGS = ("display.auto_night_dim", "display.start_auto_cycle", "media.enabled", "internet.enabled")
-KEYS = ("traffic.tomtom_key", "media.tmdb_key", "spotify.client_id", "spotify.client_secret", "spotify.refresh_token")
+PREFERENCES = ("media.shows", "media.genre", "traffic.destination", "traffic.arrival")
+FLAGS = (
+    "display.dynamic_home",
+    "display.start_apps",
+    "traffic.plan",
+    "updates.automatic",
+    "display.auto_night_dim",
+    "display.start_auto_cycle",
+    "media.enabled",
+    "internet.enabled",
+)
+KEYS = (
+    "traffic.tomtom_key",
+    "media.tmdb_key",
+    "spotify.client_id",
+    "spotify.client_secret",
+    "spotify.refresh_token",
+)
 COOKIE = "__Host-meteo"
 
 
@@ -105,7 +127,8 @@ def settings(path):
         return getattr(getattr(cfg, section), name)
 
     return dict(
-        values={k: value(k) for k in [*LIMITS, *FLAGS, "display.views"]},
+        values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views"]},
+        genres=GENRES,
         configured=[k for k in KEYS if value(k)],
         limits=LIMITS,
         names=VIEW_NAMES,
@@ -115,6 +138,14 @@ def settings(path):
 
 def validate(data):
     for k, v in data.items():
+        if k == "traffic.destination" and v in ("Bratislava", "Šamorín", "Rovinka"):
+            continue
+        if k == "traffic.arrival" and valid_time(v):
+            continue
+        if k == "media.genre" and type(v) is int and v in GENRES:
+            continue
+        if k == "media.shows" and valid_shows(v):
+            continue
         if k in LIMITS and type(v) is int and LIMITS[k][0] <= v <= LIMITS[k][1]:
             continue
         if k in FLAGS and type(v) is bool:
@@ -139,6 +170,9 @@ def status(state):
         return dict(
             view="Menu" if state.launcher_open else VIEW_NAMES[state.view_id],
             brightness=state.brightness_pct,
+            usage=state.traffic_used,
+            limit=LIMIT,
+            traffic=state.routes_error if state.has_routing else "Odhady bez kľúča",
             services={
                 "Počasie": state.forecast.valid,
                 "Ovzdušie": state.air.valid,
@@ -255,7 +289,7 @@ def application(path, state, display=None):
         except ValueError:
             raise web.HTTPBadRequest()
         with state.lock:
-            merge(path, {**data, "display.menu_version": 2})
+            merge(path, {**data, "display.menu_version": 3})
             if display is not None:
                 for field in ("auto_night_dim", "day_brightness", "night_brightness"):
                     key = "display." + field
@@ -264,9 +298,35 @@ def application(path, state, display=None):
                 state.generation += 1
         return web.json_response(settings(path))
 
+    @routes.post("/api/shows")
+    async def find_shows(req):
+        query = (await body(req)).get("query")
+        if not isinstance(query, str) or not 2 <= len(query.strip()) <= 80:
+            raise web.HTTPBadRequest()
+        try:
+            return web.json_response(await asyncio.to_thread(search, query.strip()))
+        except ERRORS:
+            raise web.HTTPBadGateway()
+
+    @routes.post("/api/open")
+    async def open_app(req):
+        target = (await body(req)).get("id")
+        if type(target) is not int or target not in ((display and display.views) or DEFAULT_ORDER):
+            raise web.HTTPBadRequest()
+        with state.lock:
+            state.pending_app = target
+        return web.json_response({})
+
+    @routes.post("/api/update")
+    async def update(req):
+        action = (await body(req)).get("action")
+        if action not in ("check", "install", "rollback") or not request_update(path, action):
+            raise web.HTTPBadRequest()
+        return web.json_response({})
+
     @routes.get("/api/status")
     async def overview(req):
-        return web.json_response(status(state))
+        return web.json_response(dict(status(state), updates=update_status(path)))
 
     @routes.get("/api/screen.jpg")
     async def screen(req):
@@ -299,7 +359,7 @@ def start(path, cfg, state):
                 ssl_context=context,
                 handle_signals=False,
                 access_log=None,
-                print=None,
+                print=lambda *_: state.admin_ready.set(),
             )
         except (OSError, ValueError):
             logging.exception("Správa sa nespustila. Skontroluj port a --setup-admin.")

@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
-DEFAULT_CACHE_PATH = Path(__file__).resolve().parent.parent / ".meteo_cache.json"
-DEFAULT_CALIB_PATH = Path(__file__).resolve().parent.parent / "touch_calibration.json"
+DATA_DIR = Path(os.environ.get("METEO_DATA_DIR", Path(__file__).resolve().parent.parent))
+DEFAULT_CONFIG_PATH = DATA_DIR / "config.json"
+DEFAULT_CACHE_PATH = DATA_DIR / ".meteo_cache.json"
+DEFAULT_CALIB_PATH = DATA_DIR / "touch_calibration.json"
 
 
 @dataclass
@@ -73,6 +74,10 @@ class CalendarConfig:
 @dataclass
 class TrafficConfig:
     tomtom_key: str = ""
+    destination: str = "Bratislava"
+    arrival: str = "09:00"
+    buffer: int = 5
+    plan: bool = True
 
 
 @dataclass
@@ -80,6 +85,9 @@ class MediaConfig:
     enabled: bool = True
     base_url: str = "https://piratebay.party"
     tmdb_key: str = ""
+    genre: int = 0
+    min_rating: int = 7
+    shows: list[dict] = field(default_factory=list)
     interval_minutes: int = 30
 
 
@@ -112,6 +120,8 @@ class DisplayConfig:
     start_view: int = 19            # Domov
     views: list[int] | None = None
     menu_version: int = 1
+    dynamic_home: bool = True
+    start_apps: bool = False
     start_animation: bool = True
     start_auto_cycle: bool = False
     auto_cycle_sec: int = 18
@@ -136,6 +146,11 @@ class TouchConfig:
 
 
 @dataclass
+class UpdateConfig:
+    automatic: bool = False
+
+
+@dataclass
 class AdminConfig:
     enabled: bool = False
     port: int = 8080
@@ -143,6 +158,7 @@ class AdminConfig:
 
 @dataclass
 class AppConfig:
+    updates: UpdateConfig = field(default_factory=UpdateConfig)
     admin: AdminConfig = field(default_factory=AdminConfig)
     location: LocationConfig = field(default_factory=LocationConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
@@ -169,12 +185,27 @@ def _merge_dataclass(dc_obj: Any, raw: dict[str, Any] | None) -> None:
             setattr(dc_obj, key, val)
 
 
+def valid_shows(shows):
+    return (isinstance(shows, list) and len(shows) <= 20
+            and all(isinstance(s, dict) and set(s)=={"id","name"}
+                    and type(s["id"]) is int and 0 < s["id"] < 100000000
+                    and isinstance(s["name"], str) and 0 < len(s["name"]) <= 100
+                    and s["name"].isprintable() for s in shows)
+            and len({s["id"] for s in shows}) == len(shows))
+
+
+def valid_time(value):
+    import re
+    return isinstance(value, str) and bool(re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]",value))
+
+
 def load_config(path: str | Path | None = None) -> AppConfig:
     cfg = AppConfig()
     cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
     if cfg_path.exists():
         with cfg_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
+        _merge_dataclass(cfg.updates, data.get("updates"))
         _merge_dataclass(cfg.admin, data.get("admin"))
         _merge_dataclass(cfg.location, data.get("location"))
         _merge_dataclass(cfg.camera, data.get("camera"))
@@ -194,7 +225,17 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             cfg.cache_path = str(data["cache_path"])
 
     from .constants import DEFAULT_ORDER, VIEW_HOME, VIEW_CLOCK
+    if cfg.traffic.destination not in ("Bratislava","Rovinka","Šamorín"):
+        cfg.traffic.destination = "Bratislava"
+    if not valid_time(cfg.traffic.arrival):
+        cfg.traffic.arrival = "09:00"
+    if type(cfg.media.genre) is not int:
+        cfg.media.genre = 0
+    if not valid_shows(cfg.media.shows):
+        cfg.media.shows = []
     order = cfg.display.views
+    if cfg.display.menu_version in (1,2) and isinstance(order,list) and len(order)==23 and all(i in order for i in range(23)):
+        order = order + [23]
     if cfg.display.menu_version == 1:
         if order is None and cfg.display.start_view == VIEW_CLOCK:
             cfg.display.start_view = VIEW_HOME
@@ -206,6 +247,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     if cfg.display.start_view not in cfg.display.views:
         cfg.display.start_view = cfg.display.views[0]
     for obj, attr, low, high, default in (
+        (cfg.traffic, "buffer", 0, 60, 5),
+        (cfg.media, "min_rating", 0, 9, 7),
         (cfg.media, "interval_minutes", 10, 1440, 30),
         (cfg.weather, "interval_minutes", 5, 1440, 15),
         (cfg.internet, "upload_mib", 0, 16, 2),

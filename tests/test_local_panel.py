@@ -24,7 +24,8 @@ from meteo_sk.constants import (
 )
 from meteo_sk.hardware.touch import TouchEvent
 from meteo_sk.services.lightning import decode, nearest
-from meteo_sk.services.local_info import LEGS, PLACES, Trip, films, reports, travel, trip_for
+from meteo_sk.services.local_info import films, reports
+from meteo_sk.services.commute import BA, R7, ROUTES, Trip, travel, trip_for
 from meteo_sk.services.notifications import Monitor
 from meteo_sk.state import AppState, RadarFrame, WasteEvent
 from meteo_sk.ui.renderer import UIController
@@ -116,7 +117,7 @@ class LocalServicesTest(unittest.TestCase):
         with self.assertRaises((ValueError, IndexError)):
             reports("error")
 
-    @patch("meteo_sk.services.local_info.fetch")
+    @patch("meteo_sk.services.commute.fetch")
     def test_routing(self, fetch):
         fetch.return_value = json.dumps(
             {
@@ -131,37 +132,34 @@ class LocalServicesTest(unittest.TestCase):
                 ]
             }
         )
-        trip = travel(*LEGS[0], "key")
+        trip = travel(BA, "key")
         self.assertEqual((trip.minutes, trip.delay, trip.km), (30, 6, 23.455))
         self.assertIn("traffic=true", fetch.call_args.args[0])
-        self.assertEqual(
-            {frozenset(pair) for pair in LEGS}, {frozenset((a, b)) for a in PLACES for b in PLACES if a != b}
-        )
+        travel(R7, "key")
+        self.assertIn(":".join(R7.points), fetch.call_args.args[0])
         fetch.return_value = '{"routes":[{"summary":{"lengthInMeters":23455,"travelTimeInSeconds":1800.5}}]}'
-        trip = travel(*LEGS[0], "key")
+        trip = travel(BA, "key")
         self.assertEqual((trip.duration_label, trip.delay), ("30 min", None))
         fetch.return_value = '{"routes":[]}'
         with self.assertRaises(IndexError):
-            travel(*LEGS[0], "key")
+            travel(BA, "key")
 
-    def test_offline_estimates_in_both_directions(self):
-        for leg in LEGS:
-            for pair in (leg, leg[::-1]):
-                with self.subTest(pair=pair):
-                    trip = trip_for({}, pair, 1000)
-                    self.assertGreater(trip.minutes, 0)
-                    self.assertGreater(trip.km, 0)
-                    self.assertIsNone(trip.at)
-                    self.assertIsNone(trip.delay)
-                    self.assertTrue(trip.duration_label.startswith("cca "))
+    def test_only_requested_outbound_routes(self):
+        self.assertEqual([r.city for r in ROUTES], ["Bratislava", "Rovinka", "Rovinka", "Šamorín"])
+        for route, duration in zip(ROUTES, [25, 12, 21, 9]):
+            trip = trip_for({}, route, 1000)
+            self.assertEqual(trip.duration_label, f"cca {duration} min")
+            self.assertIsNone(trip.at)
+            self.assertIsNone(trip.delay)
+            self.assertGreater(trip.km, 0)
 
     def test_live_time_expires_and_recovers_per_route(self):
-        pair = LEGS[0]
+        pair = BA
         estimate = trip_for({}, pair, 1000)
         routes = {pair: Trip(32, 7, 24, 1000)}
         self.assertEqual(trip_for(routes, pair, 999), estimate)
         self.assertEqual(trip_for(routes, pair, 2799).duration_label, "32 min")
-        self.assertEqual(trip_for(routes, pair[::-1], 2799).duration_label, "cca 26 min")
+        self.assertEqual(trip_for(routes, R7, 2799).duration_label, "cca 21 min")
         self.assertEqual(trip_for(routes, pair, 2800), estimate)
         routes[pair] = Trip(28, 3, 24, 2801)
         self.assertEqual(trip_for(routes, pair, 2802).duration_label, "28 min")
@@ -177,7 +175,7 @@ class LocalServicesTest(unittest.TestCase):
             admin.merge(p, {"display.views": [2, 1], "display.start_view": 2})
             self.assertEqual(load_config(p).display.views, [2, 1])
             admin.merge(p, {"display.views": list(range(19))})
-            self.assertEqual(len(load_config(p).display.views), 23)
+            self.assertEqual(len(load_config(p).display.views), 24)
             admin.merge(p, {"display.menu_version": 2})
             self.assertEqual(len(load_config(p).display.views), 19)
 
@@ -206,14 +204,15 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("Odhad bez aktuálnej premávky", self.s.info_card.body)
         self.tap(40, 25)
         self.tap(393, 302)
-        self.tap(99, 75)
-        self.assertEqual(self.s.info_card.tag, "cca 26 min")
+        self.tap(99, 177)
+        self.assertEqual(self.s.info_card.tag, "cca 21 min")
+        self.assertIn("waypoints=", self.s.info_card.link)
 
     def test_cards_and_views(self):
         self.tap(220, 136)
         self.assertEqual(self.s.view_id, VIEW_TRAFFIC)
         self.tap(393, 302)
-        self.assertTrue(self.s.traffic_reverse)
+        self.assertTrue(self.s.traffic_wake.is_set())
         self.tap(99, 75)
         self.assertIn("google.com/maps", self.s.info_card.link)
         self.tap(40, 25)

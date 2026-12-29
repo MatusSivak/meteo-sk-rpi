@@ -16,6 +16,16 @@ Inštalátor zachová existujúci `config.json` a kalibráciu dotyku. Pre výpo�
 
 **Pred prvým spustením na dátovo obmedzenom pripojení** skontroluj časť Internet. Predvolené testy prenesú približne 2,53 GiB denne aj pri staršom nastavení.
 
+## Automatické aktualizácie
+
+Prvý raz aktualizuj službu podľa postupu vyššie. Ak chceš zapnúť aj automatiku, použi namiesto `bash install.sh` príkaz `bash install.sh --auto-update` alebo po inštalácii zapni v mobile **Nastavenia → Aktualizácia aplikácie → Automatické aktualizácie** a ulož. Bez tejto voľby zostáva predvolene vypnutá. Pre vypnutie zruš zaškrtnutie. Vyžaduje sa inštalácia cez Git na vetve `tuya-internet` a služba systemd. Inštalácia zo ZIP funguje bez aktualizačnej služby.
+
+Pri zapnutí dôveruješ novému kódu z vetvy [MatusSivak/meteo-sk-rpi](https://github.com/MatusSivak/meteo-sk-rpi/tree/tuya-internet). Kontrola a prípadná inštalácia prebehne raz denne medzi 03:00 a 04:00 slovenského času, ak je Pi vtedy zapnuté. V mobile sú aj tlačidlá **Skontrolovať**, **Inštalovať** a **Vrátiť verziu**. Pri zmene verzie sa aplikácia reštartuje a odhlási ťa.
+
+- Aktualizátor kontroluje nadväznosť histórie Git, preskočí upravené sledované súbory a novú verziu skúsi vykresliť v samostatnom pracovnom priečinku. Zmeny inštalátora, aktualizátora, požiadaviek alebo jednotky systemd vyžadujú ručnú aktualizáciu.
+- Pôvodný priečinok a jeho Git vetva ostávajú na ručne nainštalovanej verzii. Aktívnu verziu ukazuje mobilná správa. Nové súbory sú v `.meteo-updates/`. Pred skúškou sa vytvorí súkromná kópia `.meteo-updates/config.backup.json`, ktorá obsahuje aj tajné údaje. Nezdieľaj ju.
+- Nová verzia musí do 120 sekúnd zobraziť obraz, spustiť povolenú mobilnú správu a bežať aspoň 30 sekúnd. Pri neúspechu sa vráti pôvodná verzia. Ručný návrat obnoví posledný funkčný kód a vypne automatiku. Všetky verzie zdieľajú aktuálnu konfiguráciu, kalibráciu a históriu. Ručná aktualizácia cez Git nastaví nový východiskový bod.
+
 ## Správa z mobilu
 
 Správa je voliteľná. Na Raspberry Pi si nastav vlastné heslo s dĺžkou 12 až 256 znakov.
@@ -39,11 +49,13 @@ V hlavnom menu na displeji ťukni vľavo hore na **Stmievanie Zap** alebo **Stmi
 
 Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reštarte. Ak vidíš **Neuložené**, ostalo pôvodné nastavenie. Skontroluj oprávnenia na zápis do priečinka s konfiguráciou. V mobile nájdeš rovnakú voľbu v **Nastavenia → Displej → Nočné stmievanie**.
 
-## Domov a oznamy
+## Aplikácie a Domov
 
-**Domov** je nová úvodná obrazovka s číslom 19. Ťuknutím na čas otvoríš pôvodné Hodiny. Ďalšie skratky vedú na počasie, internet, dopravu, 3D tlač, kalendár, oznamy a miestny radar. Stredná karta ukazuje čas jazdy z Hamuliakova do Bratislavy. Ťuknutím na ňu otvoríš **Doprava → Časy jázd**.
+Cez **Aplikácie** na domovskej obrazovke, modrú mriežku v spodnej lište alebo potiahnutie zhora otvoríš ponuku 24 aplikácií. Ťukni napríklad na **Flight Radar**. Pri spustení z menu sa automatické striedanie pozastaví, kým ho znova nezapneš. V mobilnom **Prehľade** môžeš spustiť každú viditeľnú aplikáciu priamo na displeji. Všetky obrazovky zdieľajú jeden proces a služby na pozadí.
 
-Pri pôvodnom predvolenom nastavení sa Domov otvorí automaticky. Ak už máš uložené poradie všetkých 19 obrazoviek, nové štyri pribudnú na konci. Pri vlastnom výbere menšieho počtu obrazoviek zapni v správe cez **Menu** položky **Domov**, **Oznamy**, **Doprava** a **V kinách**. Ako úvodnú zvoľ **Domov**. V súbore `config.json` majú tieto obrazovky čísla 19 až 22. Pre ručný výber pôvodných Hodín nastav `display.menu_version` na 2 a `display.start_view` na 2.
+V mobilnom **Menu** upravíš poradie, viditeľnosť aj voľbu **Po štarte otvoriť menu aplikácií**. Pri prechode z plného staršieho menu sa doplní **Večer** (23). Ak máš vlastný kratší výber, zapni si ho cez Menu. Zvoľ **Domov** (19) ako úvodnú obrazovku a vypni otváranie menu po štarte, ak chceš začínať na prehľade.
+
+V pracovné dni od 05:00 do času príchodu vidíš na Domove plánovaný odchod aj čas jazdy. Od 18:00 vidíš prvú zajtrajšiu udalosť a tip na film alebo epizódu. Ťuknutím na zvonček otvoríš oznamy. V nastaveniach môžeš **Domov podľa časti dňa** vypnúť.
 
 **Oznamy** sledujú dokončenie rozbehnutej 3D tlače, výpadok a obnovenie spojenia, meteorologické výstrahy, blesky približne do 25 km a zajtrajší odvoz odpadu. Ťuknutím na riadok ho označíš ako prečítaný a otvoríš príslušnú obrazovku, ak je zapnutá. **Prečítané** označí všetky. Aplikácia uchováva v pamäti najviac 48 udalostí za posledných 24 hodín. Reštart históriu vyprázdni. Funkcia je lokálna a neodosiela správy mimo zariadenia.
 
@@ -57,11 +69,19 @@ Na mapách **Radar SK** a **Radar Obec** prepneš blesky tlačidlom vpravo dole 
 
 Hlásenia pochádzajú z [mapy SSC](https://www.zjazdnost.sk/map/view.html). Aplikácia vyberá body v oblasti Bratislavy, Rovinky, Hamuliakova a Šamorína. Zobrazí aj úseky, ktoré pokračujú za hranice tejto oblasti. Ťuknutím na riadok otvoríš popis.
 
-**Časy jázd** ponúkajú šesť trás medzi štyrmi mestami a obcami. Vpravo hore prepínaš strany, tlačidlom **Otočiť** zmeníš smer. Ťuknutím na trasu zobrazíš QR kód pre Google Maps aj bez kľúča. Trasy vedú medzi pevnými bodmi v obciach.
+V **Moje cesty** sú len jazdy z Hamuliakova do Bratislavy (Hodžovo námestie), Rovinky a Šamorína. Tlačidlo odchodu otvorí detail s plánom a QR kódom pre Google Maps. Čas príchodu v pracovné dni (predvolene 09:00), cieľ a rezervu (5 minút) nastav v mobile cez **Nastavenia → Odchod z Hamuliakova**. Po zmene ulož a reštartuj. Plán odpočíta čas jazdy a rezervu. Viac ako dve hodiny pred príchodom používa základný odhad. Nezohľadňuje sviatky ani budúci vývoj zápch.
 
-**Aj bez API kľúča** sa okamžite zobrazia kilometre a orientačný čas pre všetkých dvanásť smerov. Označenie **cca** znamená uložený odhad bez aktuálnych kolón a uzávierok. Bratislavský bod je pri Hodžovom námestí. Odhady vychádzajú z [tabuľky OSRM](https://router.project-osrm.org/table/v1/driving/17.2533,48.0439;17.3127,48.0269;17.2372,48.0978;17.1077,48.1486?annotations=duration,distance) pre pevné súradnice v poradí Hamuliakovo, Šamorín, Rovinka, Bratislava. Mapové údaje © [prispievatelia OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL. Hodnoty sú súčasťou aplikácie, takže fungujú aj offline a medzi aktualizáciami sa nemenia.
+Pre Rovinku sa porovnávajú trasy cez [Kalinkovo a Dunajskú Lužnú](https://router.project-osrm.org/route/v1/driving/17.2533,48.0439;17.24956,48.059898;17.257569,48.085934;17.2372,48.0978?overview=false) a cez [Šamorín a R7](https://router.project-osrm.org/route/v1/driving/17.2533,48.0439;17.304162,48.030514;17.261783,48.067371;17.2372,48.0978?overview=false). Používajú sa rovnaké pevné prejazdné body aj v QR kóde. Navigácia môže trasu prepočítať. Skontroluj si podmienky používania spoplatnených úsekov. Ak chýba jeden čerstvý výsledok alebo je rozdiel meraní nad 3 minúty, porovnajú sa dva uložené odhady. **cca** znamená uložený čas bez aktuálnych kolón a uzávierok. Zdroje sú OSRM vrátane [tabuľky pre Bratislavu a Šamorín](https://router.project-osrm.org/table/v1/driving/17.2533,48.0439;17.3127,48.0269;17.2372,48.0978;17.1077,48.1486?annotations=duration,distance) a © [prispievatelia OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL.
 
-Pre čas podľa aktuálnej premávky a zdržanie nastav vlastný [TomTom Routing API kľúč](https://developer.tomtom.com/) v mobilnej správe v **Nastaveniach** alebo v `traffic.tomtom_key`. Po uložení reštartuj aplikáciu. Údaje sa obnovujú približne každých 15 minút. Pri zapnutom TomTom ide o 12 požiadaviek na obnovu, najviac približne 1 152 denne pri bežnom automatickom režime. Ručná obnova a reštart môžu spotrebu zvýšiť. Skontroluj kvóty a ceny svojho účtu. Ak je výsledok starší ako 30 minút alebo chýba, aplikácia pri danej trase zobrazí odhad s označením **cca**.
+Pre živú premávku použi [TomTom Routing API](https://my.tomtom.com/keys) v mobilnej správe v **Nastaveniach → API kľúče** alebo v `traffic.tomtom_key`. Po uložení reštartuj aplikáciu. Výsledky platia 30 minút. V časovom pásme Bratislavy sa počas pracovných dní 06:00 – 09:00 a 15:00 – 18:00 obnovujú približne každých 10 minút, inak každých 25 minút. Od 22:00 do 05:00 sa TomTom nepoužíva. Ručná obnova a reštart rešpektujú odstup 5 minút. Hlásenia SSC sa obnovujú samostatne.
+
+V mobile vidíš miestne počítadlo. Pri každej dávke sa pred odoslaním rezervujú štyri volania aj v prípade chyby. Po 18 000 rezerváciách za kalendárny mesiac UTC sa volania zastavia. Súbor `.tomtom-usage.json` prežije reštart. Nezahŕňa použitie kľúča inde ani spotrebu pred aktualizáciou. Skontroluj si [limity účtu](https://docs.tomtom.com/pricing).
+
+## Večer
+
+V telefóne otvor **Večer**, zadaj názov seriálu, stlač **Hľadať** a vyber správny rok. Zoznam (maximálne 20) upravíš tlačidlom **Odobrať**. Ulož ho a reštartuj aplikáciu. **Moje seriály** používa iba vybrané ID z [TVmaze](https://www.tvmaze.com/api) (CC BY-SA). Nepotrebuješ kľúč. Dátum a čas epizódy vychádzajú z pôvodného vysielania prepočítaného na slovenský čas, slovenská streamovacia premiéra môže byť inokedy. Ak dátum chýba, uvidíš stav seriálu.
+
+Pre **Tipy na večer** vlož do **Nastavenia → API kľúče** [TMDB kľúč v3](https://www.themoviedb.org/settings/api). Aplikácia vyberá až osem filmov podľa popularity, žánru, minimálneho hodnotenia (predvolene 7/10) a aspoň 100 hlasov. Overuje slovenské predplatné podľa TMDB a JustWatch, vynechá požičovne a nákup. Výber sa denne posunie. Ťukni na film alebo seriál pre detail a QR kód. Obnova sa skúša každú hodinu. Pôvodný 48-hodinový rebríček je samostatná aplikácia.
 
 ## V kinách
 

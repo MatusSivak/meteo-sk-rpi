@@ -1,4 +1,4 @@
-"""Thread-safe shared application state for all 23 Meteo SK views."""
+"""Thread-safe shared application state for all 24 Meteo SK views."""
 
 from __future__ import annotations
 
@@ -327,7 +327,9 @@ class AppState:
         self.inbox_page = 0
         self.traffic_wake = threading.Event()
         self.traffic_tab = 1  # Show driving times first, including offline estimates.
-        self.traffic_reverse = False
+        from .config import TrafficConfig
+        self.commute = TrafficConfig()
+        self.traffic_used = 0
         self.traffic_page = 0
         self.road_reports = []
         self.roads_at = 0
@@ -341,11 +343,19 @@ class AppState:
         self.releases = [[], []]
         self.release_errors = ["", ""]
         self.release_times = [0, 0]
+        self.tonight = [[], []]
+        self.tonight_notes = ["Načítavam…", "Načítavam…"]
+        self.tonight_tab = self.tonight_page = 0
+        self.tonight_wake = threading.Event()
+        self.pending_app = None
+        self.dynamic_home = True
         self.info_card = None
         self.demo = False
         self.orbit_wake = threading.Event()
         self.detail_wake = threading.Event()
         self.restart = threading.Event()
+        self.update_restart = threading.Event()
+        self.admin_ready = threading.Event()
         self.screen = None
         self.launcher_page = 0
         self.orbit_ready = False

@@ -19,9 +19,11 @@ from .spotify import SpotifyWorker
 from .tapo import TapoWorker
 from .media import run_media
 from .cinema import run_details
+from .tonight import run_tonight
 from .orbit import run_orbit
 from .fuel import run_fuel
-from .local_info import run_releases, run_traffic
+from .local_info import run_releases
+from .commute import run_traffic
 from .notifications import run_notifications
 from .lightning import run_lightning
 from .connectivity import run_connectivity
@@ -45,6 +47,7 @@ class ServiceScheduler:
         self._threads: list[threading.Thread] = []
 
     def start(self) -> None:
+        self.state.commute = self.cfg.traffic
         init_location(self.cfg.location, self.state)
         with self.state.lock:
             self.state.waste.zko_28d = self.cfg.waste.zko_28d
@@ -55,7 +58,8 @@ class ServiceScheduler:
             ("meteo-core", self._meteo_loop),
             ("linet", lambda: run_lightning(self.state)),
             ("notifications", lambda: run_notifications(self.state)),
-            ("traffic", lambda: run_traffic(self.cfg.traffic, self.state)),
+            ("traffic", lambda: run_traffic(self.cfg.traffic, self.state, Path(self.cfg.cache_path).with_name(".tomtom-usage.json"))),
+            ("tonight", lambda: run_tonight(self.cfg.media, self.state)),
             ("releases", lambda: run_releases(self.state)),
             ("orbit", lambda: run_orbit(self.cfg.orbit, self.state)),
             ("fuel", lambda: run_fuel(self.state)),
@@ -91,6 +95,7 @@ class ServiceScheduler:
         self.state.force_media.set()
         self.state.force_fuel.set()
         self.state.lightning_wake.set()
+        self.state.tonight_wake.set()
         self.state.releases_wake.set()
         self.state.traffic_wake.set()
         self.state.orbit_wake.set()

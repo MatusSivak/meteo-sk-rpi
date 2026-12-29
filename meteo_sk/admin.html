@@ -53,6 +53,19 @@ footer button{flex:1}
 #notice{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:#d6fff5;color:#12333a;max-width:90%;width:max-content;padding:12px 17px;border-radius:12px;box-shadow:0 6px 26px #0007}
 #notice:empty{display:none}
 #cost{display:block;color:var(--a);margin:8px 0}
+#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+#apps button{padding:8px 2px;font-size:13px;overflow-wrap:anywhere;min-height:54px}
+#apps .current{color:var(--a);border-color:var(--a)}
+#lookup input{min-width:0;flex:1}
+#following button,#results button{margin-left:auto;max-width:100%}
+#following .row,#results .row{padding:6px 0;overflow-wrap:anywhere}
+#results button{width:100%;text-align:left;color:var(--a)}
+#results:empty{display:none}
+#results{margin:8px 0}
+#version,#trafficStatus{display:block;margin:10px 0;color:var(--a)}
+#operations{display:flex;flex-wrap:wrap;gap:6px}
+#operations button{flex:1;font-size:13px}
+select{max-width:62%}
 </style>
 <main>
 <header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
@@ -63,23 +76,45 @@ footer button{flex:1}
 <button class="primary">Prihlásiť sa</button>
 </form>
 <div id="panel" hidden>
-<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button></nav>
+<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button></nav>
 <section id="overview">
 <div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
 <img id="screen" alt="Čakám na snímku displeja"></div>
+<div class="card"><h2>Otvoriť na displeji</h2><div id="apps"></div></div>
 <div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
 </section>
 <section hidden>
-<h1>Poradie obrazoviek</h1><p>Šípkami upravíš poradie. Prvých 12 zapnutých obrazoviek nájdeš na prvej strane menu.</p>
+<h1>Poradie obrazoviek</h1><p>Šípkami upravíš poradie. Prvých 12 zapnutých aplikácií nájdeš na prvej strane menu.</p>
 <div class="card"><label>Po spustení <select id="first"></select></label></div>
+<label class="card">Po štarte otvoriť menu aplikácií<input id="display.start_apps" type="checkbox"></label>
 <div id="views" class="card"></div>
 </section>
 <section hidden>
 <h1>Nastavenia</h1>
 <div class="card" id="display"><h2>Displej</h2></div>
+<div class="card" id="travel"><h2>Odchod z Hamuliakova</h2>
+<p>V pracovné dni odpočítame čas jazdy a rezervu. Pri Rovinke vyberieme rýchlejšiu trasu.</p>
+<label>Cieľ<select id="traffic.destination"><option>Bratislava</option><option>Rovinka</option><option>Šamorín</option></select></label>
+<label>Príchod<input type="time" required id="traffic.arrival"></label>
+<small id="trafficStatus"></small></div>
+<div class="card" id="updates"><h2>Aktualizácia aplikácie</h2>
+<small id="version"></small>
+<p>Kontrola a inštalácia z vetvy tuya-internet medzi 03:00 a 04:00 po zapnutí automatiky. Pri návrate sa automatika vypne.</p>
+<div id="operations"><button data-op="check">Skontrolovať</button><button data-op="install">Inštalovať</button><button data-op="rollback">Vrátiť verziu</button></div>
+</div>
 <div class="card" id="internet"><h2>Meranie internetu</h2></div>
-<div class="card" id="sources"><h2>Aktualizácie</h2></div>
+<div class="card" id="sources"><h2>Zdroje údajov</h2></div>
 <div class="card" id="keys"><h2>API kľúče</h2><p>Prázdne polia ponechajú existujúce hodnoty.</p></div>
+</section>
+<section hidden>
+<h1>Večer</h1>
+<div class="card"><h2>Moje seriály</h2>
+<p>Vyhľadaj názov a vyber správny rok. Zobrazíme iba pridané seriály a termíny pôvodného vysielania podľa TVmaze. Najviac 20 seriálov.</p>
+<form class="row" id="lookup"><input id="query" type="search" aria-label="Názov seriálu" placeholder="Názov seriálu" minlength="2" maxlength="80" required><button>Hľadať</button></form>
+<div id="results"></div><div id="following"></div></div>
+<div class="card" id="picks"><h2>Filmy na večer</h2><p>Všetky predplatné služby v SR podľa TMDB a JustWatch. Kľúč TMDB v3 pridaj v Nastaveniach.</p>
+<label>Žáner<select id="media.genre"></select></label></div>
+<p>Ulož zmeny a reštartuj aplikáciu.</p>
 </section>
 <footer><button id="restart">Reštartovať aplikáciu</button><button class="primary" id="save" hidden>Uložiť</button></footer>
 </div>
@@ -118,15 +153,20 @@ document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
   document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==index);
   document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('selected',i===index));
   $('save').hidden=index===0;
-  if(!index) refresh();
+  refresh();
 });
 const fields=[
+ ['display','display.dynamic_home','Domov podľa časti dňa'],
+ ['travel','traffic.plan','Plánovať odchod'],
+ ['travel','traffic.buffer','Rezerva (min)'],
+ ['picks','media.min_rating','Min. hodnotenie z 10'],
+ ['updates','updates.automatic','Automatické aktualizácie'],
  ['display','display.day_brightness','Denný jas (%)'],['display','display.auto_night_dim','Nočné stmievanie'],
  ['display','display.night_brightness','Nočný jas (%)'],['display','display.start_auto_cycle','Striedanie po štarte'],
  ['display','display.auto_cycle_sec','Striedať každých (s)'],
  ['internet','internet.enabled','Pravidelné testy'],['internet','internet.interval_minutes','Interval (min)'],
  ['internet','internet.size_mib','Príjem (MiB)'],['internet','internet.upload_mib','Upload (MiB, 0 vypne)'],
- ['sources','weather.interval_minutes','Počasie (min)'],['sources','media.enabled','Filmy a seriály'],
+ ['sources','weather.interval_minutes','Počasie (min)'],['sources','media.enabled','Rebríček filmov a seriálov'],
  ['sources','media.interval_minutes','Rebríček (min)'],
  ['keys','traffic.tomtom_key','TomTom Routing API'],
  ['keys','media.tmdb_key','TMDB API kľúč (v3)'],['keys','spotify.client_id','Spotify Client ID'],
@@ -159,9 +199,45 @@ function updateFirst(value=+$('first').value){
    row.children[2].disabled=i===rows.length-1;
  });
 }
+let followed=[];
+function drawShows(){
+ $('following').replaceChildren(...followed.map(show=>{
+   const row=document.createElement('div'),b=document.createElement('button');
+   row.className='row';b.textContent='Odobrať';
+   b.onclick=()=>{followed=followed.filter(s=>s.id!==show.id);dirty=true;drawShows()};
+   row.append(show.name,b);return row;
+ }));
+ if(!followed.length) $('following').textContent='Zatiaľ nesleduješ žiadny seriál.';
+}
+$('lookup').onsubmit=async e=>{
+ e.preventDefault();$('results').textContent='Hľadám…';
+ try{
+  const shows=await api('shows',{query:$('query').value.trim()});
+  $('results').replaceChildren(...shows.map(show=>{
+    const b=document.createElement('button');
+    b.textContent='+  '+show.name;
+    b.onclick=()=>{
+      if(followed.some(s=>s.id===show.id))return notice('Seriál už sleduješ.');
+      if(followed.length>=20)return notice('Môžeš sledovať až 20 seriálov.');
+      followed.push(show);dirty=true;drawShows();$('results').replaceChildren();$('query').value='';
+    };return b;
+  }));
+  if(!shows.length)$('results').textContent='Nič sa nenašlo.';
+ }catch(err){$('results').textContent='Vyhľadávanie zlyhalo. Skús to znova.'}
+};
 function populate(data){
  const v=data.values,ids=v['display.views'];
  names=data.names;
+ followed=v['media.shows'];drawShows();$('results').replaceChildren();
+ $('media.genre').replaceChildren(...Object.entries(data.genres).map(([id,name])=>new Option(name,id)));
+ for(const k of ['traffic.arrival','traffic.destination','media.genre'])$(k).value=v[k];
+ $('display.start_apps').checked=v['display.start_apps'];
+ $('apps').replaceChildren(...ids.map(id=>{
+   const b=document.createElement('button');b.textContent=names[id];
+   b.onclick=async()=>{try{await api('open',{id});notice('Otváram '+names[id]);setTimeout(refresh,750)}
+     catch(e){notice('Po zmene menu reštartuj aplikáciu.')}};
+   return b;
+ }));
  initialDimming=v['display.auto_night_dim'];
  $('views').replaceChildren();
  for(const id of new Set([...ids,...data.order])){
@@ -200,15 +276,21 @@ function updateDimming(){
 }
 $('panel').oninput=e=>{
  if(e.target.id==='display.auto_night_dim') updateDimming();
+ if(e.target.id==='query')return;
  dirty=true;
  if($('views').contains(e.target)){
-   if(!selected().length){e.target.checked=true;notice('Ponechaj aspoň jednu obrazovku.')}
+   if(!selected().length){e.target.checked=true;notice('Ponechaj aspoň jednu aplikáciu.')}
    updateFirst();
  }
  estimate();
 };
 $('save').onclick=async()=>{
- const v={'display.views':selected(),'display.start_view':+$('first').value};
+ if(!$('traffic.arrival').checkValidity()){
+   document.querySelectorAll('nav button')[2].click();$('traffic.arrival').reportValidity();return;
+ }
+ const v={'display.views':selected(),'display.start_view':+$('first').value,
+   'display.start_apps':$('display.start_apps').checked,'traffic.arrival':$('traffic.arrival').value,
+   'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
  for(const [group,k] of fields){
    const el=$(k);
    if(el.disabled) continue;
@@ -222,7 +304,7 @@ $('save').onclick=async()=>{
    // Preserve changes made on the touchscreen while this form was open.
    if(v['display.auto_night_dim']===initialDimming) delete v['display.auto_night_dim'];
    populate(await api('settings',v));
-   notice('Jas a stmievanie platia hneď. Ostatné zmeny po reštarte.');
+   notice('Uložené. Pre zmenu trás, seriálov alebo menu reštartuj aplikáciu.');
  }catch(e){handle(e)}
 };
 $('restart').onclick=async()=>{
@@ -232,11 +314,26 @@ $('restart').onclick=async()=>{
    notice('Aplikácia sa reštartuje. O chvíľu sa prihlás znova.');
  }catch(e){handle(e)}
 };
+function diagnostics(s){
+ $('trafficStatus').textContent='TomTom · '+s.usage+' / '+s.limit+' tento mesiac'+(s.traffic?' · '+s.traffic:'');
+ $('version').textContent=s.updates.version+' · '+s.updates.message;
+ for(const b of $('operations').children)b.disabled=!s.updates.enabled||s.updates.busy||
+   (b.dataset.op==='rollback'&&!s.updates.rollback);
+}
+for(const button of $('operations').children)button.onclick=async()=>{
+ const action=button.dataset.op;
+ if(dirty)return notice('Najprv ulož zmeny.');
+ if(action!=='check'&&!confirm('Pri zmene verzie sa aplikácia reštartuje. Pokračovať?'))return;
+ try{await api('update',{action});notice('Požiadavka prijatá.');await refresh()}catch(e){handle(e)}
+};
 async function refresh(){
- if(busy||document.hidden||$('overview').hidden||$('panel').hidden)return;
+ if(busy||document.hidden||$('panel').hidden)return;
  busy=true;
  try{
    const s=await api('status');
+   diagnostics(s);
+   if($('overview').hidden)return;
+   for(const b of $('apps').children)b.classList.toggle('current',b.textContent===s.view);
    $('summary').textContent=s.view+'  ·  jas '+s.brightness+' %';
    $('screen').src='/api/screen.jpg?t='+Date.now();
    $('services').replaceChildren(...Object.entries(s.services).map(([name,ok])=>{

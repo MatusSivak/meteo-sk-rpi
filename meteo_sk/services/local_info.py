@@ -7,8 +7,6 @@ from http.client import HTTPException
 import json
 import re
 import time
-from urllib.error import HTTPError
-from urllib.parse import urlencode
 from urllib.request import urlopen
 
 
@@ -87,20 +85,6 @@ def run_releases(state):
 
 
 ROAD_URL = "https://www.zjazdnost.sk/map/view.html"
-PLACES = {
-    "Hamuliakovo": "48.0439,17.2533",
-    "Šamorín": "48.0269,17.3127",
-    "Rovinka": "48.0978,17.2372",
-    "Bratislava": "48.1486,17.1077",
-}
-LEGS = (
-    ("Hamuliakovo", "Bratislava"),
-    ("Šamorín", "Bratislava"),
-    ("Rovinka", "Bratislava"),
-    ("Hamuliakovo", "Šamorín"),
-    ("Hamuliakovo", "Rovinka"),
-    ("Šamorín", "Rovinka"),
-)
 
 
 def reports(source):
@@ -130,105 +114,3 @@ def reports(source):
     if "surface.status" not in icons:
         raise ValueError
     return list(rows.values())
-
-
-@dataclass(frozen=True)
-class Trip:
-    minutes: int
-    delay: int | None
-    km: float
-    at: float | None
-
-    @property
-    def duration_label(self):
-        prefix = "cca " if self.at is None else ""
-        return f"{prefix}{self.minutes} min"
-
-
-# OSRM driving table for PLACES in seconds and metres. © OpenStreetMap contributors.
-# Direction matters even for the same two towns. Source and coordinates in PREHLAD.md.
-_BASELINE = {
-    ("Hamuliakovo", "Bratislava"): (1522.9, 25722.2),
-    ("Bratislava", "Hamuliakovo"): (1547.7, 28203.1),
-    ("Šamorín", "Bratislava"): (1328, 24100.5),
-    ("Bratislava", "Šamorín"): (1293.8, 25885.5),
-    ("Rovinka", "Bratislava"): (1032, 16997.4),
-    ("Bratislava", "Rovinka"): (1037.1, 19261.8),
-    ("Hamuliakovo", "Šamorín"): (564.1, 5990.5),
-    ("Šamorín", "Hamuliakovo"): (563.1, 5627.1),
-    ("Hamuliakovo", "Rovinka"): (726.2, 7427.4),
-    ("Rovinka", "Hamuliakovo"): (728.5, 7427.4),
-    ("Šamorín", "Rovinka"): (853.2, 10531.2),
-    ("Rovinka", "Šamorín"): (834, 10342.5),
-}
-
-
-def trip_for(routes, pair, now):
-    """Use only recent TomTom measurements. Local estimates have no timestamp or delay."""
-    live = routes.get(pair)
-    if live and live.at is not None and 0 <= now - live.at < 1800:
-        return live
-    seconds, metres = _BASELINE[pair]
-    return Trip(round(seconds / 60), None, metres / 1000, None)
-
-
-def travel(a, b, key):
-    coords = PLACES[a] + ":" + PLACES[b]
-    params = urlencode(
-        dict(
-            key=key, traffic="true", travelMode="car", routeType="fastest", routeRepresentation="summaryOnly"
-        )
-    )
-    url = "https://api.tomtom.com/routing/1/calculateRoute/" + coords + "/json?" + params
-    s = json.loads(fetch(url))["routes"][0]["summary"]
-    duration, length = s["travelTimeInSeconds"], s["lengthInMeters"]
-    if not all(type(v) in (int, float) and 0 < v <= 500000 for v in (duration, length)):
-        raise ValueError
-    delay = s.get("trafficDelayInSeconds")
-    delay_min = round(delay / 60) if type(delay) in (int, float) and 0 <= delay <= duration else None
-    return Trip(max(1, round(duration / 60)), delay_min, length / 1000, time.time())
-
-
-def run_traffic(cfg, state):
-    key = cfg.tomtom_key.strip() if isinstance(cfg.tomtom_key, str) else ""
-    state.has_routing = bool(key)
-    last = 0
-    while not state.stop_event.is_set():
-        state.traffic_wake.clear()
-        try:
-            rows = reports(fetch(ROAD_URL))
-            with state.lock:
-                state.road_reports = rows
-                state.roads_at = time.time()
-                state.roads_error = ""
-        except ERRORS:
-            state.roads_error = "Obnova zlyhala"
-        state.bump()
-        if key and (not last or time.monotonic() - last >= 300):
-            last = time.monotonic()
-            error = ""
-            for a, b in LEGS:
-                for pair in ((a, b), (b, a)):
-                    if state.stop_event.is_set():
-                        return
-                    try:
-                        trip = travel(*pair, key)
-                    except HTTPError as exc:
-                        error = {401: "Skontroluj kľúč", 403: "Prístup zamietnutý", 429: "Limit TomTom"}.get(
-                            exc.code, "Chyba TomTom"
-                        )
-                        break
-                    except ERRORS:
-                        error = "Údaje sú neúplné"
-                        continue
-                    with state.lock:
-                        state.routes[pair] = trip
-                        state.generation += 1
-                    if state.stop_event.wait(0.3):
-                        return
-                else:
-                    continue
-                break
-            state.routes_error = error
-            state.bump()
-        state.traffic_wake.wait(900)

@@ -12,6 +12,7 @@ from ...constants import (
     VIEW_INBOX,
     VIEW_TRAFFIC,
     VIEW_RELEASES,
+    VIEW_TONIGHT,
     VIEW_CLOCK,
     VIEW_WEATHER,
     VIEW_INTERNET,
@@ -22,7 +23,8 @@ from ...constants import (
     weekday_sk,
     wmo_label_sk,
 )
-from ...services.local_info import LEGS, PLACES, Card, trip_for
+from ...services.local_info import Card
+from ...services.commute import BA, LOCAL, LOCAL_ROAD, R7, ROUTES, snapshot, departure, route_card
 from ..theme import (
     HitZone,
     M_TXT,
@@ -86,7 +88,7 @@ def trip_color(trip):
 
 def render_home(canvas, s, hits):
     d = base(canvas)
-    now = dt.datetime.now()
+    now = dt.datetime.now(LOCAL)
     ts = now.timestamp()
     with s.lock:
         fc = s.forecast
@@ -94,7 +96,10 @@ def render_home(canvas, s, hits):
         net = s.net_stats
         speed = s.speed_samples[-1] if s.speed_samples else None
         ps = s.printer_status
-        trip = trip_for(s.routes, LEGS[0], ts)
+        trips = snapshot(s.routes, ts)
+        trip = trips[BA]
+        movie = next(iter(s.tonight[0]), None)
+        episode = next((e for e in s.tonight[1] if e.tag), None)
         event = min((e for e in s.calendar.events if e.end_ts > ts), key=lambda e: e.start_ts, default=None)
         configured = s.calendar.configured
         place = s.place_name
@@ -102,7 +107,10 @@ def render_home(canvas, s, hits):
 
     def link(box, target):
         if target in canvas.info["navigation_order"]:
-            hits.append(HitZone(*box, "goto", target))
+            if target == VIEW_TONIGHT:
+                hits.append(HitZone(*box, "home_tonight", int(movie is None and episode is not None)))
+            else:
+                hits.append(HitZone(*box, "goto", target))
 
     line(d, 15, 18, weekday_sk(now.weekday(), True) + "  •  " + now.strftime("%d. %m."), 193, 14, M_TXT_SUB)
     draw_text(d, (13, 63), now.strftime("%H:%M"), 59, M_TXT, "display_semibold", "lm")
@@ -139,10 +147,25 @@ def render_home(canvas, s, hits):
         if ps.online
         else "Offline"
     )
+    morning = (
+        s.dynamic_home
+        and s.commute.plan
+        and now.weekday() < 5
+        and "05:00" <= now.strftime("%H:%M") < s.commute.arrival
+        and VIEW_TRAFFIC in canvas.info["navigation_order"]
+    )
+    evening = s.dynamic_home and now.hour >= 18 and VIEW_TONIGHT in canvas.info["navigation_order"]
+    internet = ("Internet", network, M_CORAL if network == "Výpadok" else M_ACCENT, VIEW_INTERNET)
+    if morning:
+        route, _, leave = departure(s.commute, trips, now)
+        trip = trips[route]
+        internet = ("Odchod • " + s.commute.arrival, leave, M_MINT, VIEW_TRAFFIC)
+    else:
+        route = BA
     for i, (name, value, color, target) in enumerate(
         (
-            ("Internet", network, M_CORAL if network == "Výpadok" else M_ACCENT, VIEW_INTERNET),
-            ("Do Bratislavy", trip.duration_label, trip_color(trip), VIEW_TRAFFIC),
+            internet,
+            (route.city, trip.duration_label, trip_color(trip), VIEW_TRAFFIC),
             ("3D tlač", printing, M_AMBER, VIEW_PRINTER_CAM),
         )
     ):
@@ -153,7 +176,7 @@ def render_home(canvas, s, hits):
         line(d, x + 12, 148, value, 128, 20, color, "bold")
         link(box, target)
     if event:
-        start = dt.datetime.fromtimestamp(event.start_ts)
+        start = dt.datetime.fromtimestamp(event.start_ts, LOCAL)
         prefix = "" if start.date() == now.date() else start.strftime("%d.%m. ")
         when = (
             "Teraz"
@@ -164,11 +187,33 @@ def render_home(canvas, s, hits):
     else:
         when = "Kalendár"
         title = "Žiadne ďalšie udalosti" if configured else "Kalendár nie je nastavený"
+    if evening:
+        tomorrow = now.date() + dt.timedelta(days=1)
+        next_event = min(
+            (e for e in s.calendar.events if dt.datetime.fromtimestamp(e.start_ts, LOCAL).date() == tomorrow),
+            key=lambda e: e.start_ts,
+            default=None,
+        )
+        when = "Zajtra"
+        title = "Bez udalostí" if configured else "Kalendár nie je nastavený"
+        if next_event:
+            title = (
+                ""
+                if next_event.all_day
+                else dt.datetime.fromtimestamp(next_event.start_ts, LOCAL).strftime("%H:%M  ")
+            ) + next_event.summary
     newest = next((item for item in notices if item.unread), None)
+    tip = (
+        movie.title
+        if movie
+        else (episode.title + "  •  " + episode.tag if episode else "Filmy a moje seriály")
+    )
     for i, (label, text, color, target) in enumerate(
         (
             (when, title, M_PURPLE, VIEW_CALENDAR),
-            (
+            ("Na večer", tip, M_MINT, VIEW_TONIGHT)
+            if evening
+            else (
                 "Oznamy",
                 newest.title + "  •  " + newest.body.split(" • ")[0].strip()
                 if newest
@@ -190,8 +235,8 @@ def render_home(canvas, s, hits):
         VIEW_HOME,
         cycling,
         hits,
-        "Radar" if VIEW_RADAR_LOCAL in canvas.info["navigation_order"] else None,
-        "goto_" + str(VIEW_RADAR_LOCAL),
+        "Aplikácie",
+        "launcher",
         M_MINT,
     )
 
@@ -241,7 +286,7 @@ def qr_code(link):
     return code.make_image().convert("RGB")
 
 
-def show_card(canvas, d, hits, card, vid):
+def show_card(canvas, d, hits, card, vid, s_tab=0):
     panel(canvas, (12, 6, 104, 43), M_ACCENT, True)
     draw_text(d, (58, 24), "‹  Späť", 14, M_TXT, "semibold", "mm")
     hits.append(HitZone(0, 0, 115, 49, "info_card", None))
@@ -249,7 +294,11 @@ def show_card(canvas, d, hits, card, vid):
         d,
         462,
         24,
-        "CINEMAX" if vid == VIEW_RELEASES else ("Google Maps" if card.link else "SSC  •  zjazdnost.sk"),
+        ("TVmaze" if s_tab else "TMDB  •  JustWatch")
+        if vid == VIEW_TONIGHT
+        else "CINEMAX"
+        if vid == VIEW_RELEASES
+        else ("Google Maps" if card.link else "SSC  •  zjazdnost.sk"),
         285,
         13,
         M_TXT_SUB,
@@ -277,113 +326,138 @@ def show_card(canvas, d, hits, card, vid):
     draw_modern_dock(canvas, vid, False, hits, "Späť", "info_card", M_ACCENT)
 
 
+def draw_routes(canvas, d, s, hits):
+    now = dt.datetime.now(LOCAL)
+    trips = snapshot(s.routes, now.timestamp())
+    if s.commute.plan:
+        route, trip, leave = departure(s.commute, trips, now)
+        text = "Vyraz teraz" if leave == "Teraz" else f"Odchod {leave}"
+        panel(canvas, (282, 6, 468, 42), M_MINT)
+        line(d, 375, 24, text, 182, 14, M_MINT, "bold", "mm")
+        plan = route_card(route, trip)
+        body = f"Po – Pi  •  príchod {s.commute.arrival}  •  rezerva {s.commute.buffer} min. " + plan.body
+        hits.append(HitZone(279, 0, 479, 47, "info_card", Card(plan.title, body, text, plan.link)))
+    diff = trips[R7].minutes - trips[LOCAL_ROAD].minutes
+    line(d, 16, 59, "Z Hamuliakova", 160, 12, M_TXT_SUB)
+    comparison = "Rovinka  •  rovnaký čas"
+    if diff:
+        comparison = ("Kalinkovo" if diff > 0 else "R7") + f"  •  o {abs(diff)} min skôr"
+    line(d, 464, 59, comparison, 290, 13, M_MINT, "semibold", "rm")
+    for i, route in enumerate(ROUTES):
+        y = 73 + i * 46
+        trip = trips[route]
+        better = (route == LOCAL_ROAD and diff > 0) or (route == R7 and diff < 0)
+        if better:
+            panel(canvas, (9, y, 471, y + 44), M_MINT)
+        title = route.city + ("  •  " + route.via if route.via else "")
+        line(d, 18, y + 13, title, 322, 15, M_MINT if better else M_TXT)
+        detail = trip.details if trip.at else f"{trip.km:.1f} km  •  bez premávky".replace(".", ",")
+        line(d, 18, y + 32, detail, 315, 12, M_TXT_SUB, "medium")
+        line(d, 464, y + 21, trip.duration_label, 126, 19, trip_color(trip), "bold", "rm")
+        hits.append(HitZone(8, y, 471, y + 45, "info_card", route_card(route, trip)))
+    times = [trip.at for trip in trips.values() if trip.at]
+    source = "OSRM • © OpenStreetMap" if len(times) < 4 else "TomTom"
+    if times and len(times) < 4:
+        source = "TomTom + " + source
+    note = s.routes_error or (
+        "Obnovené " + dt.datetime.fromtimestamp(min(times), LOCAL).strftime("%H:%M")
+        if times
+        else "Čakám na TomTom…"
+        if s.has_routing
+        else "Odhady bez kolón"
+    )
+    line(d, 15, 270, source, 235, 11, M_TXT_SUB)
+    line(
+        d,
+        465,
+        270,
+        "Ukážka" if s.demo else note,
+        212,
+        11,
+        M_AMBER if s.routes_error else M_TXT_SUB,
+        "medium",
+        "rm",
+    )
+    draw_modern_dock(canvas, VIEW_TRAFFIC, s.auto_cycle, hits, "Obnoviť", "update_list", M_ACCENT)
+
+
 def render_list(canvas, s, hits, vid):
     d = base(canvas)
     cinema = vid == VIEW_RELEASES
+    tonight = vid == VIEW_TONIGHT
     if s.info_card:
-        return show_card(canvas, d, hits, s.info_card, vid)
+        return show_card(canvas, d, hits, s.info_card, vid, s.tonight_tab)
     with s.lock:
-        tab = s.release_tab if cinema else s.traffic_tab
-        travel = not cinema and tab == 1
-        reverse = s.traffic_reverse
-        rows = s.releases[tab] if cinema else (LEGS if travel else s.road_reports)
-        updated = s.release_times[tab] if cinema else s.roads_at
-        error = s.release_errors[tab] if cinema else (s.routes_error if travel else s.roads_error)
-        routes = s.routes.copy()
-        if not travel and updated and time.time() - updated > (86400 if cinema else 3600):
-            rows = []
-            total = 1
-            page = 0
-            error = "Údaje sú neaktuálne"
-        has_key = s.has_routing
-        count = 3 if travel else 4
-        total = max(1, (len(rows) + count - 1) // count)
-        page = (s.release_page if cinema else s.traffic_page) % total
-    labels = ("Premiéry", "Teraz hrajú") if cinema else ("Hlásenia", "Časy jázd")
-    accent = M_PURPLE if cinema else M_ACCENT
+        if tonight:
+            tab, page = s.tonight_tab, s.tonight_page
+            labels, action = ("Tipy na večer", "Moje seriály"), "tonight_tab"
+            rows, error = s.tonight[tab], s.tonight_notes[tab]
+            updated = 0
+            source = "TVmaze  •  pôvodné vysielanie" if tab else "TMDB  •  JustWatch  •  SK"
+        elif cinema:
+            tab, page = s.release_tab, s.release_page
+            labels, action = ("Premiéry", "Teraz hrajú"), "release_tab"
+            rows, updated, error = s.releases[tab], s.release_times[tab], s.release_errors[tab]
+            source = "CINEMAX Slovensko"
+        else:
+            tab, page = s.traffic_tab, s.traffic_page
+            labels, action = ("Hlásenia", "Moje cesty"), "road_tab"
+            rows, updated, error = s.road_reports, s.roads_at, s.roads_error
+            source = "SSC  •  Bratislava – Šamorín"
+        if updated and time.time() - updated > (86400 if cinema else 3600):
+            rows, error = [], "Údaje sú neaktuálne"
+        total = max(1, (len(rows) + 3) // 4)
+        page %= total
+    accent = M_PURPLE if cinema else M_MINT if tonight else M_ACCENT
     for i, label in enumerate(labels):
         x = 12 + 135 * i
         if tab == i:
             panel(canvas, (x, 6, x + 129, 42), accent, True)
         draw_text(d, (x + 64, 24), label, 15, M_TXT if tab == i else M_TXT_SUB, "semibold", "mm")
-        hits.append(HitZone(x, 0, x + 130, 46, "release_tab" if cinema else "road_tab", i))
+        hits.append(HitZone(x, 0, x + 130, 46, action, i))
+    if vid == VIEW_TRAFFIC and tab == 1:
+        return draw_routes(canvas, d, s, hits)
     pager(canvas, d, hits, page, total)
     if not rows:
-        draw_text(
+        line(
             d,
-            (240, 146),
+            240,
+            146,
             error or ("Bez hlásení v oblasti" if updated else "Načítavam…"),
+            450,
             16,
             M_TXT_SUB,
             "medium",
             "mm",
         )
-    stamps = []
-    now = time.time()
-    for i, row in enumerate(rows[page * count : page * count + count]):
-        y = 53 + i * (67 if travel else 50)
+    for i, row in enumerate(rows[page * 4 : page * 4 + 4]):
+        y = 53 + i * 50
         if i:
             d.line((16, y - 2, 464, y - 2), fill=(41, 61, 83))
-        if travel:
-            a, b = row[::-1] if reverse else row
-            trip = trip_for(routes, (a, b), now)
-            title = f"{a}  →  {b}"
-            line(d, 16, y + 18, title, 320, 16)
-            if trip.at is None:
-                delay = "Odhad bez aktuálnej premávky"
-            else:
-                stamps.append(trip.at)
-                if trip.delay is None:
-                    delay = "Zdržanie neznáme"
-                else:
-                    delay = f"+{trip.delay} min" if trip.delay else "Bez zdržania"
-            color = trip_color(trip)
-            info = f"{trip.km:.1f} km".replace(".", ",") + "  •  " + delay
-            eta = trip.duration_label
-            line(d, 16, y + 43, info, 315, 13, color)
-            line(d, 464, y + 29, eta, 129, 20, color, "bold", "rm")
-            row = Card(
-                title,
-                info,
-                eta,
-                "https://www.google.com/maps/dir/?api=1&origin="
-                + PLACES[a]
-                + "&destination="
-                + PLACES[b]
-                + "&travelmode=driving",
-            )
-        else:
-            tag = (
-                (dt.date.fromisoformat(row.tag).strftime("%d. %m.") if row.tag else "") if cinema else row.tag
-            )
-            color = accent if cinema else M_AMBER if tag == "Obmedzenie" else M_MINT
-            line(d, 16, y + 12, row.title, 335 if tag else 442, 15)
-            line(d, 16, y + 32, row.body, 441, 12, M_TXT_SUB, "medium")
-            if tag:
-                line(d, 464, y + 12, tag, 110, 13, color, "semibold", "rm")
-        hits.append(HitZone(8, y - 1, 471, y + (62 if travel else 47), "info_card", row))
-    source = "CINEMAX Slovensko" if cinema else "SSC  •  Bratislava – Šamorín"
-    if travel:
-        updated = min(stamps, default=0)
-        if len(stamps) == count:
-            source = "TomTom"
-        else:
-            source = ("TomTom  +  " if stamps else "") + "OSRM  •  © OpenStreetMap"
-            if not has_key:
-                error = "Premávka vyžaduje kľúč TomTom"
-            elif not error and not stamps:
-                error = "Čakám na TomTom…"
-    if s.demo:
-        error = "Ukážka"
-    note = error or (time.strftime("Obnovené  %H:%M", time.localtime(updated)) if updated else "Načítavam…")
-    line(d, 16, 267, source, 221, 11, M_TXT_SUB, "medium")
-    line(d, 464, 267, note, 239, 11, M_AMBER if error else M_TXT_SUB, "medium", "rm")
-    draw_modern_dock(
-        canvas,
-        vid,
-        s.auto_cycle,
-        hits,
-        "Otočiť" if travel else "Obnoviť",
-        "reverse" if travel else "update_list",
-        accent,
+        tag = (dt.date.fromisoformat(row.tag).strftime("%d. %m.") if row.tag else "") if cinema else row.tag
+        color = accent if cinema or tonight else M_AMBER if tag == "Obmedzenie" else M_MINT
+        line(d, 16, y + 12, row.title, 328 if tag else 442, 15)
+        line(d, 16, y + 32, row.body, 441, 12, M_TXT_SUB, "medium")
+        if tag:
+            line(d, 464, y + 12, tag, 118, 13, color, "semibold", "rm")
+        hits.append(HitZone(8, y - 1, 471, y + 47, "info_card", row))
+    note = error or (
+        "Obnovené " + time.strftime("%H:%M", time.localtime(updated))
+        if updated
+        else ""
+        if tonight
+        else "Načítavam…"
     )
+    line(d, 16, 267, source, 237, 11, M_TXT_SUB, "medium")
+    line(
+        d,
+        464,
+        267,
+        "Ukážka" if s.demo else (note if rows else ""),
+        205,
+        11,
+        M_AMBER if error else M_TXT_SUB,
+        "medium",
+        "rm",
+    )
+    draw_modern_dock(canvas, vid, s.auto_cycle, hits, "Obnoviť", "update_list", accent)

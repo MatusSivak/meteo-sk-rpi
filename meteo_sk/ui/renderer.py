@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL,
-    VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES,
+    VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -99,7 +99,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT,
 ]
 
 
@@ -176,6 +176,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line([(cx + 8, cy + 8), (cx + 4, cy - 8)], fill=col, width=2)
         for offset in (-7, 0, 6):
             d.line((cx, cy + offset, cx, cy + offset + 3), fill=M_TXT, width=2)
+    elif vid == VIEW_TONIGHT:
+        d.rounded_rectangle((cx-11,cy-8,cx+11,cy+7),radius=4,outline=col,width=2)
+        d.polygon([(cx-3,cy-4),(cx+4,cy),(cx-3,cy+4)],fill=col)
+        d.line((cx-5,cy+10,cx+5,cy+10),fill=col,width=2)
     elif vid == VIEW_RELEASES:
         d.rounded_rectangle((cx - 9, cy - 4, cx + 9, cy + 8), radius=2, outline=col, width=2)
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
@@ -262,6 +266,9 @@ class UIController:
         if state.view_id not in self.order:
             state.view_id = self.order[0]
         state.launcher_page = self.order.index(state.view_id)//12
+        state.dynamic_home = cfg.dynamic_home
+        if cfg.start_apps:
+            state.launcher_open = True
         self.state = state
         self.hits: list[HitZone] = []
 
@@ -281,7 +288,7 @@ class UIController:
             render_home(canvas, self.state, hits)
         elif vid == VIEW_INBOX:
             render_inbox(canvas, self.state, hits)
-        elif vid in (VIEW_TRAFFIC, VIEW_RELEASES):
+        elif vid in (VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT):
             render_list(canvas, self.state, hits, vid)
         elif vid == VIEW_CAMERA:
             render_camera(canvas, self.state, hits)
@@ -387,11 +394,17 @@ class UIController:
             elif self.state.view_id == VIEW_ORBIT:
                 self.state.orbit_wake.set()
             return True
+        if action == "home_tonight":
+            self.state.tonight_tab = payload
+            self.state.tonight_page = 0
+            self.switch_to_view(VIEW_TONIGHT)
+            return True
         if action == "goto":
-            if self.state.view_id == VIEW_HOME and not self.state.launcher_open and payload == VIEW_TRAFFIC:
+            if self.state.launcher_open:
+                self.state.auto_cycle = False
+            if payload == VIEW_TRAFFIC:
                 s = self.state
                 s.traffic_page = 0
-                s.traffic_reverse = False
                 s.traffic_tab = 1
             self.switch_to_view(int(payload))
             return True
@@ -440,7 +453,7 @@ class UIController:
             "read_all",
             "info_card",
             "road_tab",
-            "reverse",
+            "tonight_tab",
             "release_tab",
             "page",
             "update_list",
@@ -465,8 +478,9 @@ class UIController:
                 elif action == "road_tab":
                     s.traffic_tab = payload
                     s.traffic_page = 0
-                elif action == "reverse":
-                    s.traffic_reverse = not s.traffic_reverse
+                elif action == "tonight_tab":
+                    s.tonight_tab = payload
+                    s.tonight_page = 0
                 elif action == "release_tab":
                     s.release_tab = payload
                     s.release_page = 0
@@ -475,11 +489,12 @@ class UIController:
                         VIEW_INBOX: "inbox_page",
                         VIEW_TRAFFIC: "traffic_page",
                         VIEW_RELEASES: "release_page",
+                        VIEW_TONIGHT: "tonight_page",
                     }.get(s.view_id)
                     if attr:
                         setattr(s, attr, payload)
                 elif action == "update_list":
-                    (s.traffic_wake if s.view_id == VIEW_TRAFFIC else s.releases_wake).set()
+                    {VIEW_TRAFFIC:s.traffic_wake,VIEW_TONIGHT:s.tonight_wake,VIEW_RELEASES:s.releases_wake}[s.view_id].set()
                 s.generation += 1
             return True
         if action == "launcher_page":
@@ -786,6 +801,14 @@ class UIController:
         dirty = False
 
         with self.state.lock:
+            if self.state.pending_app is not None:
+                target = self.state.pending_app
+                self.state.pending_app = None
+                if target in self.order:
+                    self.state.auto_cycle = False
+                    self.state.wake_until = now + 15
+                    self._execute_action("goto", target, 0, 0)
+                    dirty = True
             if self.dim_save_error_until and now >= self.dim_save_error_until:
                 self.dim_save_error_until = 0.0
                 dirty = True
