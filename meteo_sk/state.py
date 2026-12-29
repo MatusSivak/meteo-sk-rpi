@@ -1,4 +1,4 @@
-"""Thread-safe shared application state for all 24 Meteo SK views."""
+"""Thread-safe shared application state for all 25 Meteo SK views."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from PIL import Image
+from .services.frame import PhotoFrame
 
 
 @dataclass
@@ -347,6 +348,7 @@ class AppState:
         self.tonight_notes = ["Načítavam…", "Načítavam…"]
         self.tonight_tab = self.tonight_page = 0
         self.tonight_wake = threading.Event()
+        self.frame = PhotoFrame()
         self.pending_app = None
         self.dynamic_home = True
         self.info_card = None

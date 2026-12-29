@@ -355,12 +355,12 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..23)")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..24)")
     parser.add_argument(
         "--render-demo",
         type=str,
         default=None,
-        help="Render all 24 demo views + launcher to directory and exit",
+        help="Render all 25 demo views + launcher to directory and exit",
     )
     args = parser.parse_args()
 
@@ -388,6 +388,8 @@ def main() -> int:
         start_anim=cfg.display.start_animation,
         start_auto_cycle=cfg.display.start_auto_cycle,
     )
+    from meteo_sk.services.frame import PhotoFrame
+    state.frame = PhotoFrame(config_path.parent)
     state.auto_cycle_next = time.monotonic() + float(cfg.display.auto_cycle_sec)
     state.brightness_pct = cfg.display.day_brightness
 

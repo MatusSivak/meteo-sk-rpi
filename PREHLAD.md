@@ -37,11 +37,22 @@ sudo systemctl restart meteo-sk.service
 
 1. Pripoj mobil k rovnakej domácej sieti a otvor vypísanú HTTPS adresu. Predvolený port je 8080. Certifikát je podpísaný lokálne. Pred zadaním hesla skontroluj, že jeho odtlačok SHA-256 sa zhoduje s výpisom na Pi.
 2. V **Prehľade** uvidíš aktuálny obraz každých päť sekúnd aj dostupnosť údajov služieb. Snímka môže obsahovať súkromné údaje kalendára alebo obraz kamery. Správa prijíma iba lokálne a súkromné IPv4 adresy. Port nesprístupňuj cez internet ani cez verejnú proxy.
-3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Prvých dvanásť je na prvej strane. Na Pi prepni stranu potiahnutím do boku alebo ťuknutím na číslo strany. Automatické striedanie vynecháva kamery. Skrytie dlaždice ponechá službu na pozadí aktívnu.
+3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Prvých dvanásť je na prvej strane. Na Pi prepni stranu potiahnutím do boku alebo ťuknutím na číslo strany. Automatické striedanie vynecháva kamery a Fotorámik. Skrytie dlaždice ponechá službu na pozadí aktívnu.
 4. V **Nastaveniach** zmeníš jas, nočné stmievanie, čas striedania, intervaly počasia, rebríčka a testov siete. Prázdne polia kľúčov zachovajú pôvodnú hodnotu. Na odstránenie kľúča ho vymaž priamo v `config.json`.
 5. Stlač **Uložiť**. Jas a stmievanie sa upravia hneď. Pri ostatných zmenách stlač aj **Reštartovať aplikáciu**. Prihlásenie platí najviac hodinu.
 
 Heslo zmeníš opakovaním nastavenia. Vygeneruje sa aj nový certifikát s platnosťou rok. Súbory v `.meteo-admin/` a `config.json` patria iba používateľovi služby. API kľúče sú v lokálnom konfiguračnom súbore uložené v otvorenom tvare. Správu vypneš nastavením `admin.enabled` na `false` a reštartom služby.
+
+## Fotorámik z mobilu
+
+1. Na domácej Wi-Fi otvor v mobile svoju HTTPS správu, prihlás sa a vyber **Fotky → Vybrať a zobraziť fotky**. Ak máš vlastné obmedzené menu, najprv v ňom zapni **Fotorámik**, ulož zmenu a reštartuj aplikáciu.
+2. Vyber jednu fotku alebo niekoľko naraz. Jedna ostane zobrazená, viacero spustí prezentáciu z tohto výberu. Zmeny v časti **Fotky** sa používajú hneď bez reštartu.
+3. V albume ťukni na náhľad pre jednu fotku alebo na **Vybrať viac**, potom ťukaj na fotky v želanom poradí a stlač **Zobraziť výber**. Cez **Prehrať všetky** spustíš celý album v poradí nahratia.
+4. Nastav striedanie každých 5, 10 alebo 30 sekúnd, prípadne každú 1, 5 alebo 15 minút. **Celá fotka** zachová celý záber s rozostreným pozadím po okrajoch. **Vyplniť displej** oreže okraje zo stredu. Voliteľná fotka na Domove nahradí kartu 3D tlače. Po vypnutí sa karta vráti.
+5. Na displeji ťukni na fotku pre ovládanie. Po piatich sekundách sa tlačidlá skryjú. Medzi viacerými zábermi prejdi potiahnutím do strán. Potiahnutím zhora otvoríš menu aplikácií. Prehrávanie beží pri otvorenom Fotorámiku alebo viditeľnej fotke na Domove. Ako úvodnú aplikáciu môžeš cez **Menu** nastaviť aj Fotorámik.
+6. Ak chceš fotku odstrániť, ťukni na ňu v mobilnom albume a potvrď **Odstrániť aktuálnu**. Originál v mobile zostane zachovaný.
+
+Album má najviac 100 fotiek. Mobilný prehliadač zmenší každý obrázok na maximálne 960 pixelov na dlhšej strane a pošle JPEG do 1 MiB. Pri nepodporovanom HEIC vyber JPG alebo PNG. Fotku spracuje iba prehliadač a Pi. Zmenšené kópie bez EXIF, náhľady, výber a nastavenia sú uložené v súkromnom lokálnom súbore `.meteo-admin/album.sqlite3` vedľa konfigurácie. Album zostane aj po aktualizácii a reštarte. Postup automatickej prezentácie sa nezapisuje pri každom snímku, takže po reštarte sa obnoví posledný ručne uložený stav. Album je prístupný každému, kto sa prihlási do mobilnej správy. Ľudia pri displeji uvidia zobrazené zábery a cez dotykové menu môžu otvoriť Fotorámik.
 
 ## Nočné stmievanie
 
@@ -51,9 +62,9 @@ Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reš
 
 ## Aplikácie a Domov
 
-Cez **Aplikácie** na domovskej obrazovke, modrú mriežku v spodnej lište alebo potiahnutie zhora otvoríš ponuku 24 aplikácií. Ťukni napríklad na **Flight Radar**. Pri spustení z menu sa automatické striedanie pozastaví, kým ho znova nezapneš. V mobilnom **Prehľade** môžeš spustiť každú viditeľnú aplikáciu priamo na displeji. Všetky obrazovky zdieľajú jeden proces a služby na pozadí.
+Cez **Aplikácie** na domovskej obrazovke, modrú mriežku v spodnej lište alebo potiahnutie zhora otvoríš ponuku 25 aplikácií. Ťukni napríklad na **Flight Radar**. Pri spustení z menu sa automatické striedanie pozastaví, kým ho znova nezapneš. V mobilnom **Prehľade** môžeš spustiť každú viditeľnú aplikáciu priamo na displeji. Všetky obrazovky zdieľajú jeden proces a služby na pozadí.
 
-V mobilnom **Menu** upravíš poradie, viditeľnosť aj voľbu **Po štarte otvoriť menu aplikácií**. Pri prechode z plného staršieho menu sa doplní **Večer** (23). Ak máš vlastný kratší výber, zapni si ho cez Menu. Zvoľ **Domov** (19) ako úvodnú obrazovku a vypni otváranie menu po štarte, ak chceš začínať na prehľade.
+V mobilnom **Menu** upravíš poradie, viditeľnosť aj voľbu **Po štarte otvoriť menu aplikácií**. Pri prechode z plného staršieho menu sa doplnia chýbajúce aplikácie **Večer** (23) a **Fotorámik** (24). Ak máš vlastný kratší výber, zapni si ich cez Menu. Zvoľ **Domov** (19) ako úvodnú obrazovku a vypni otváranie menu po štarte, ak chceš začínať na prehľade.
 
 V pracovné dni od 05:00 do času príchodu vidíš na Domove plánovaný odchod aj čas jazdy. Od 18:00 vidíš prvú zajtrajšiu udalosť a tip na film alebo epizódu. Ťuknutím na zvonček otvoríš oznamy. V nastaveniach môžeš **Domov podľa časti dňa** vypnúť.
 

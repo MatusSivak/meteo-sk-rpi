@@ -31,6 +31,7 @@ VIEW_INBOX = 20
 VIEW_TRAFFIC = 21
 VIEW_RELEASES = 22
 VIEW_TONIGHT = 23
+VIEW_FRAME = 24
 
 VIEW_NAMES = [
     "Kamera",      # 0
@@ -52,21 +53,21 @@ VIEW_NAMES = [
     "Internet",    # 16
     "ISS a satelity",
     "Ceny palív",
-    "Domov", "Oznamy", "Doprava", "V kinách", "Večer",
+    "Domov", "Oznamy", "Doprava", "V kinách", "Večer", "Fotorámik",
 ]
 VIEW_SHORT = [
     "KAM", "3D", "ČAS", "KAL", "LETY", "TAPO", "SPT", "ODP",
-    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER",
+    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER", "FOTO",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
-# First page: everyday tools. Second page: detailed weather and maps.
+# Everyday tools first, followed by device views, weather and local information.
 DEFAULT_ORDER = [
     VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RADAR_LOCAL,
-    VIEW_CALENDAR, VIEW_WEATHER, VIEW_WASTE, VIEW_FUEL,
+    VIEW_CALENDAR, VIEW_WEATHER, VIEW_WASTE, VIEW_FRAME,
     VIEW_MEDIA, VIEW_INTERNET, VIEW_FLIGHTS, VIEW_TONIGHT,
     VIEW_CLOCK, VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO,
     VIEW_SPOTIFY, VIEW_ORBIT, VIEW_HOURLY, VIEW_DAILY,
-    VIEW_AIR, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_RELEASES,
+    VIEW_AIR, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_RELEASES, VIEW_FUEL,
 ]
 
 

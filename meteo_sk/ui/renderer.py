@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from ..config import DisplayConfig, merge
 from ..constants import (
-    DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL,
+    DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
     VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
@@ -65,6 +65,8 @@ from .views.calendar_view import render_calendar
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
 from .views.flight_view import render_flights
+from .views.frame_view import render_frame
+from ..services.frame import STORAGE_ERRORS
 from .views.radar_view import render_radar, render_satellite
 from .views.spotify_view import render_spotify
 from .views.tapo_view import render_tapo
@@ -99,7 +101,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL,
 ]
 
 
@@ -176,6 +178,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line([(cx + 8, cy + 8), (cx + 4, cy - 8)], fill=col, width=2)
         for offset in (-7, 0, 6):
             d.line((cx, cy + offset, cx, cy + offset + 3), fill=M_TXT, width=2)
+    elif vid == VIEW_FRAME:
+        d.rounded_rectangle((cx-11,cy-9,cx+11,cy+9),radius=4,outline=col,width=2)
+        d.ellipse((cx+2,cy-5,cx+5,cy-2),fill=M_TXT)
+        d.line([(cx-8,cy+5),(cx-3,cy-2),(cx+1,cy+3),(cx+4,cy),(cx+8,cy+5)],fill=col,width=2)
     elif vid == VIEW_TONIGHT:
         d.rounded_rectangle((cx-11,cy-8,cx+11,cy+7),radius=4,outline=col,width=2)
         d.polygon([(cx-3,cy-4),(cx+4,cy),(cx-3,cy+4)],fill=col)
@@ -190,6 +196,17 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
     elif vid == 102:  # Close
         d.line((cx - 5, cy - 5, cx + 5, cy + 5), fill=(*col, 250), width=2)
         d.line((cx + 5, cy - 5, cx - 5, cy + 5), fill=(*col, 250), width=2)
+
+
+def _app_pages(order):
+    # Keep the first 12 shortcuts and avoid a third page with a single tile.
+    if len(order)==25:
+        return [order[:12],order[12:20],order[20:]]
+    return [order[i:i+12] for i in range(0,len(order),12)]
+
+
+def _app_page(order,view):
+    return next(i for i,items in enumerate(_app_pages(order)) if view in items)
 
 
 def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order, dim_enabled: bool, save_error: bool) -> None:
@@ -210,7 +227,8 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    page_count = (len(order) + 11) // 12
+    pages = _app_pages(order)
+    page_count = len(pages)
     page = state.launcher_page % page_count
     dim_label = "Stmievanie " + ("Zap" if dim_enabled else "Vyp")
     controls = [
@@ -235,7 +253,7 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
     tw = (SCREEN_W - 2 * pad_x - (cols - 1) * gap) // cols
     th = (SCREEN_H - pad_y - 12 - (rows - 1) * gap) // rows
 
-    tiles = order[page*12:(page+1)*12]
+    tiles = pages[page]
     for idx, vid in enumerate(tiles):
         label, col = VIEW_NAMES[vid], _APP_ACCENTS[vid]
         r, c = divmod(idx, cols)
@@ -262,10 +280,10 @@ class UIController:
         self.config_path = config_path
         self.dim_save_error_until = 0.0
         self.order = cfg.views or DEFAULT_ORDER
-        self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM)] or self.order
+        self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_FRAME)] or self.order
         if state.view_id not in self.order:
             state.view_id = self.order[0]
-        state.launcher_page = self.order.index(state.view_id)//12
+        state.launcher_page = _app_page(self.order,state.view_id)
         state.dynamic_home = cfg.dynamic_home
         if cfg.start_apps:
             state.launcher_open = True
@@ -284,6 +302,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic())
+        elif vid == VIEW_FRAME:
+            render_frame(canvas,self.state,hits)
         elif vid == VIEW_HOME:
             render_home(canvas, self.state, hits)
         elif vid == VIEW_INBOX:
@@ -334,7 +354,7 @@ class UIController:
 
     def _step(self, direction):
         if self.state.launcher_open:
-            self._execute_action("launcher_page", None, 0, 0)
+            self._execute_action("launcher_page", direction, 0, 0)
         else:
             idx = self.order.index(self.state.view_id)
             self.switch_to_view(self.order[(idx + direction) % len(self.order)])
@@ -346,10 +366,14 @@ class UIController:
             return
         with self.state.lock:
             self.state.view_id = nv
-            self.state.launcher_page = self.order.index(nv)//12
+            self.state.launcher_page = _app_page(self.order,nv)
             self.state.info_card = None
             self.state.detail_request = None
             self.state.detail_data = None
+            if nv == VIEW_FRAME:
+                self.state.auto_cycle = False
+                self.state.frame.deadline = now + self.state.frame.mode.interval
+                self.state.frame.controls_until = 0
             if nv == VIEW_ORBIT:
                 self.state.orbit_wake.set()
             self.state.launcher_open = False
@@ -372,6 +396,23 @@ class UIController:
 
     def _execute_action(self, action: str, payload, tx: int, ty: int) -> bool:
         now = time.monotonic()
+        if action == "photo":
+            frame=self.state.frame
+            if payload=="menu":
+                return self._execute_action("launcher",None,tx,ty)
+            if payload=="controls":
+                frame.controls_until=0 if frame.controls_until else now+5
+            else:
+                try:
+                    if payload=="fit":
+                        frame.change("settings",{"fill":not frame.mode.fill})
+                    else:
+                        frame.change(payload)
+                    frame.controls_until=now+5
+                except (ValueError,*STORAGE_ERRORS):
+                    frame.controls_until=0
+            self.state.bump()
+            return True
         if action == "prev":
             self._step(-1)
             return True
@@ -498,7 +539,7 @@ class UIController:
                 s.generation += 1
             return True
         if action == "launcher_page":
-            self.state.launcher_page = (self.state.launcher_page+1) % ((len(self.order)+11)//12)
+            self.state.launcher_page = (self.state.launcher_page+(payload or 1)) % len(_app_pages(self.order))
             self.state.bump()
             return True
         if action in ("detail","detail_back","trailer","net_tab","fuel_range","next_sat","orbit_refresh"):
@@ -743,6 +784,10 @@ class UIController:
             return
 
         if ev.kind in ("swipe_left", "swipe_right"):
+            if (self.state.view_id==VIEW_FRAME and not self.state.launcher_open
+                and len(self.state.frame.mode.playlist)>1):
+                self._execute_action("photo","next" if ev.kind=="swipe_left" else "prev",ev.x,ev.y)
+                return
             self._step(1 if ev.kind == "swipe_left" else -1)
             return
 
@@ -809,6 +854,10 @@ class UIController:
                     self.state.wake_until = now + 15
                     self._execute_action("goto", target, 0, 0)
                     dirty = True
+            if not self.state.launcher_open and self.state.frame.tick(
+                now,self.state.view_id==VIEW_FRAME,self.state.view_id==VIEW_HOME and VIEW_FRAME in self.order
+            ):
+                dirty=True
             if self.dim_save_error_until and now >= self.dim_save_error_until:
                 self.dim_save_error_until = 0.0
                 dirty = True
@@ -839,7 +888,7 @@ class UIController:
             if (
                 self.state.auto_cycle
                 and not self.state.launcher_open
-                and self.state.view_id not in (VIEW_CAMERA, VIEW_PRINTER_CAM)
+                and self.state.view_id not in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_FRAME)
                 and now >= self.state.auto_pause_until
                 and now >= self.state.auto_cycle_next
             ):

@@ -115,11 +115,14 @@ class UiTests(unittest.TestCase):
         ui.render()
         page = {h.payload for h in ui.hits if h.action == "goto"}
         self.assertEqual(len(page),12)
-        ui.handle_event(TouchEvent("swipe_left", 180, 90))
-        ui.render()
-        page.update(h.payload for h in ui.hits if h.action=="goto")
+        for _ in range(2):
+            ui.handle_event(TouchEvent("swipe_left", 180, 90))
+            ui.render()
+            page.update(h.payload for h in ui.hits if h.action=="goto")
         self.assertEqual(page, set(range(VIEW_COUNT)))
-        ui.handle_event(TouchEvent("swipe_right", 180, 90))
+        for _ in range(2):
+            ui.handle_event(TouchEvent("swipe_right", 180, 90))
+        self.assertEqual(state.launcher_page,0)
         ui.render()
         ui.handle_event(TouchEvent("tap", 134, 18))
         self.assertTrue(state.auto_cycle)

@@ -20,7 +20,8 @@ from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
-from .constants import DEFAULT_ORDER, VIEW_NAMES
+from .constants import DEFAULT_ORDER, VIEW_NAMES, VIEW_FRAME
+from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
 LIMITS = {
@@ -198,6 +199,8 @@ def application(path, state, display=None):
     stored = (path.parent / ".meteo-admin" / "password").read_bytes()
     if len(stored) != 48:
         raise ValueError("Invalid password file")
+    if state.frame.path is None:
+        state.frame = PhotoFrame(path.parent)
     sessions = {}
     attempts = []
 
@@ -208,7 +211,8 @@ def application(path, state, display=None):
         if req.method == "POST":
             if (
                 req.headers.get("X-Meteo") != "1"
-                or req.content_type != "application/json"
+                or req.content_type
+                != ("image/jpeg" if req.path == "/api/photos/upload" else "application/json")
                 or req.headers.get("Origin") != "https://" + req.host
             ):
                 raise web.HTTPForbidden()
@@ -223,7 +227,7 @@ def application(path, state, display=None):
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "DENY",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             }
         )
         return response
@@ -289,7 +293,7 @@ def application(path, state, display=None):
         except ValueError:
             raise web.HTTPBadRequest()
         with state.lock:
-            merge(path, {**data, "display.menu_version": 3})
+            merge(path, {**data, "display.menu_version": 4})
             if display is not None:
                 for field in ("auto_night_dim", "day_brightness", "night_brightness"):
                     key = "display." + field
@@ -297,6 +301,65 @@ def application(path, state, display=None):
                         setattr(display, field, data[key])
                 state.generation += 1
         return web.json_response(settings(path))
+
+    # Keep the existing 24 KiB JSON cap. Only this authenticated route streams JPEG data.
+    upload_lock = asyncio.Lock()
+
+    @routes.post("/api/photos/upload")
+    async def upload_photo(req):
+        if req.headers.get("Content-Encoding") or upload_lock.locked():
+            raise web.HTTPBadRequest()
+        async with upload_lock:
+            raw = bytearray()
+            async for chunk in req.content.iter_chunked(32768):
+                raw.extend(chunk)
+                if len(raw) > MAX_UPLOAD:
+                    raise web.HTTPRequestEntityTooLarge(max_size=MAX_UPLOAD, actual_size=len(raw))
+            try:
+                ident = await asyncio.to_thread(state.frame.add, raw)
+            except OverflowError:
+                raise web.HTTPConflict()
+            except ValueError:
+                raise web.HTTPBadRequest()
+            except STORAGE_ERRORS:
+                raise web.HTTPServiceUnavailable()
+        return web.json_response({"id": ident})
+
+    @routes.get("/api/photos")
+    async def album(req):
+        result = state.frame.status()
+        result["enabled"] = VIEW_FRAME in ((display and display.views) or DEFAULT_ORDER)
+        result["active"] = state.view_id == VIEW_FRAME and not state.launcher_open
+        return web.json_response(result)
+
+    @routes.get("/api/photos/{ident}")
+    async def preview_photo(req):
+        try:
+            jpeg = await asyncio.to_thread(state.frame.jpeg, int(req.match_info["ident"]), True)
+        except (ValueError, *STORAGE_ERRORS):
+            raise web.HTTPNotFound()
+        return web.Response(body=jpeg, content_type="image/jpeg")
+
+    @routes.post("/api/photos")
+    async def control_frame(req):
+        data = await body(req)
+        action = data.get("action")
+        if action in ("show", "play", "prev", "next") and VIEW_FRAME not in (
+            (display and display.views) or DEFAULT_ORDER
+        ):
+            raise web.HTTPConflict()
+        try:
+            await asyncio.to_thread(state.frame.change, action, data)
+        except ValueError:
+            raise web.HTTPBadRequest()
+        except STORAGE_ERRORS:
+            raise web.HTTPServiceUnavailable()
+        with state.lock:
+            if action in ("show", "play", "prev", "next"):
+                state.pending_app = VIEW_FRAME
+                state.frame.controls_until = 0
+            state.generation += 1
+        return await album(req)
 
     @routes.post("/api/shows")
     async def find_shows(req):

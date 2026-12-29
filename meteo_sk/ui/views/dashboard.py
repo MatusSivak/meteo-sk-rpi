@@ -8,6 +8,7 @@ from PIL import ImageDraw
 import qrcode
 
 from ...constants import (
+    VIEW_FRAME,
     VIEW_HOME,
     VIEW_INBOX,
     VIEW_TRAFFIC,
@@ -41,6 +42,7 @@ from ..theme import (
 )
 from ..theme import draw_modern_dock
 from .media_view import _lines
+from .frame_view import widget
 
 
 def base(canvas):
@@ -171,6 +173,9 @@ def render_home(canvas, s, hits):
     ):
         x = 12 + 155 * i
         box = (x, 101, x + 146, 170)
+        if i==2 and VIEW_FRAME in canvas.info["navigation_order"] and widget(canvas,s.frame,box):
+            link(box,VIEW_FRAME)
+            continue
         panel(canvas, box, color)
         line(d, x + 12, 119, name, 125, 12, M_TXT_SUB)
         line(d, x + 12, 148, value, 128, 20, color, "bold")

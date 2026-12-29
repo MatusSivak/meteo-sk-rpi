@@ -236,6 +236,9 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     order = cfg.display.views
     if cfg.display.menu_version in (1,2) and isinstance(order,list) and len(order)==23 and all(i in order for i in range(23)):
         order = order + [23]
+    if (cfg.display.menu_version in (1, 2, 3) and isinstance(order, list)
+            and len(order) == 24 and all(i in order for i in range(24))):
+        order = order + [24]
     if cfg.display.menu_version == 1:
         if order is None and cfg.display.start_view == VIEW_CLOCK:
             cfg.display.start_view = VIEW_HOME

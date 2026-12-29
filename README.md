@@ -14,7 +14,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 
 Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `tuya-internet`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
 
-## Features (24 views + Quick Launcher)
+## Features (25 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -42,7 +42,8 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Outbound OSRM times from Hamuliakovo including two routes to Rovinka (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom traffic, budget and weekday departure planner |
 | 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
 | 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
-| — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
+| 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
+| — | **Rýchle Menu** | Up to three pages with editable order and visibility |
 
 Plus:
 - **Automatic Night Dimming** toggled by **Stmievanie** in the launcher or in mobile settings. The choice is saved immediately. When enabled it follows sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
@@ -111,7 +112,7 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 24 screens offline to PNG files:
+You can also render all 25 screens offline to PNG files:
 ```bash
 .venv/bin/python main.py --render-demo ./preview_shots
 ```

@@ -66,6 +66,31 @@ footer button{flex:1}
 #operations{display:flex;flex-wrap:wrap;gap:6px}
 #operations button{flex:1;font-size:13px}
 select{max-width:62%}
+#photos h1{margin-top:4px}
+#photos select{font-size:15px}
+#photos label{min-height:44px}
+#photos .row button{flex:1}
+#photos .row .secondary{flex:0 0 auto}
+#photos fieldset{margin:0;padding:0;border:0;min-width:0}
+#photoProgress{display:block;color:var(--a);margin:10px 0}
+#album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+#album button{padding:0;position:relative;overflow:hidden;aspect-ratio:3/2;min-height:0;border:2px solid transparent}
+#album img{display:block;width:100%;height:100%;object-fit:cover}
+#album .chosen{border-color:var(--a)}
+#album .playing:before,#album .chosen:before{content:"";position:absolute;right:5px;bottom:5px;background:var(--a);height:10px;width:10px;border-radius:50%;box-shadow:0 0 0 2px #09111ec2}
+#album .chosen:before{width:24px;height:24px;line-height:24px;content:attr(data-index);color:#082825}
+#photoCount,#photoNow{font-size:13px;color:var(--a)}
+#photoActions{margin:12px 0}
+#deletePhoto{color:#ff9797}
+#pickPhoto{display:flex;align-items:center;justify-content:center;gap:8px}
+#photos .card{padding:13px 15px}
+#photos .row{flex-wrap:wrap}
+#photos button{font-size:14px}
+#photos #pickPhoto{font-size:16px}
+#photoNote{font-size:13px}
+#photos .footnote{font-size:12px;margin:12px 0 0}
+@media(max-width:420px){nav{gap:4px}nav button{font-size:13px}}
+@media(max-width:345px){nav button{font-size:12px}main{padding:14px 10px 30px}}
 </style>
 <main>
 <header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
@@ -76,7 +101,7 @@ select{max-width:62%}
 <button class="primary">Prihlásiť sa</button>
 </form>
 <div id="panel" hidden>
-<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button></nav>
+<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button><button>Fotky</button></nav>
 <section id="overview">
 <div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
 <img id="screen" alt="Čakám na snímku displeja"></div>
@@ -116,6 +141,31 @@ select{max-width:62%}
 <label>Žáner<select id="media.genre"></select></label></div>
 <p>Ulož zmeny a reštartuj aplikáciu.</p>
 </section>
+<section id="photos" hidden>
+<div class="row"><h1>Fotorámik</h1><span id="photoCount"></span></div>
+<p>Vyber jednu fotku alebo viac naraz. Hneď sa zobrazia na Raspberry Pi.</p>
+<fieldset id="photoFields">
+<input type="file" id="photoFiles" hidden multiple accept="image/*">
+<button id="pickPhoto" class="primary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:inherit" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 6-7 5 5 3-3 5 5"/><circle cx="16" cy="8" r="1"/></svg>Vybrať a zobraziť fotky</button>
+<small id="photoProgress" role="status"></small>
+<div class="card">
+<div class="row"><h2>Prezentácia</h2><span id="photoNow"></span></div>
+<div class="row" id="photoActions">
+<button id="prevPhoto" class="secondary" aria-label="Predošlá fotka">‹</button>
+<button id="playPhoto">Prehrať</button>
+<button id="nextPhoto" class="secondary" aria-label="Ďalšia fotka">›</button>
+</div>
+<label>Striedať každých<select id="photoSeconds"><option value="5">5 sekúnd</option><option value="10">10 sekúnd</option><option value="30">30 sekúnd</option><option value="60">1 minútu</option><option value="300">5 minút</option><option value="900">15 minút</option></select></label>
+<label>Zobrazenie<select id="photoFill"><option value="full">Celá fotka</option><option value="crop">Vyplniť displej</option></select></label>
+<label>Fotka na Domove namiesto 3D tlače<input type="checkbox" id="photoWidget"></label>
+</div>
+<div class="row"><h2>Môj album</h2><button id="selectPhotos">Vybrať viac</button></div>
+<p id="photoNote"></p>
+<div id="album"></div>
+<div class="row"><button id="allPhotos">Prehrať všetky</button><button id="deletePhoto">Odstrániť</button></div>
+<p class="footnote">Zmeny sa ukladajú hneď. Na Pi sa posielajú iba zmenšené kópie bez EXIF. Originály zostávajú v mobile.</p>
+</fieldset>
+</section>
 <footer><button id="restart">Reštartovať aplikáciu</button><button class="primary" id="save" hidden>Uložiť</button></footer>
 </div>
 <div id="notice" role="status"></div>
@@ -133,17 +183,20 @@ function signedIn(ok){
   $('login').hidden=ok;
   if(!ok){
     $('screen').removeAttribute('src');
+    $('album').replaceChildren();albumData=null;choosing=false;selection=[];
     $('keys').querySelectorAll('input').forEach(el=>el.value='');
   }
 }
 async function api(path,data){
+  const binary=data instanceof Blob;
   const res=await fetch('/api/'+path,data===undefined?{}:{
-    method:'POST',headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(data)
+    method:'POST',headers:{'Content-Type':binary?'image/jpeg':'application/json','X-Meteo':'1'},body:binary?data:JSON.stringify(data)
   });
   if(res.status===401){
     signedIn(false);
     throw Error(path==='login'?'Nesprávne heslo.':'Prihlás sa znova.');
   }
+  if(path.startsWith('photos') && res.status===409)throw Error('Album je plný alebo Fotorámik nie je v menu.');
   if(res.status===429) throw Error('Priveľa pokusov. Počkaj minútu.');
   if(!res.ok) throw Error('Požiadavka zlyhala. Skontroluj zadané hodnoty.');
   return res.json();
@@ -152,9 +205,132 @@ function handle(error){notice(error instanceof TypeError?'Displej neodpovedá.':
 document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
   document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==index);
   document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('selected',i===index));
+  document.querySelector('footer').hidden=index===4;
   $('save').hidden=index===0;
+  if(index===4)syncPhotos();
   refresh();
 });
+let albumData=null, choosing=false, selection=[], photoBusy=false, photoRevision=0;
+function drawAlbum(data){
+ const rebuild=!albumData||albumData.ids.join()!==data.ids.join();
+ albumData=data;
+ selection=selection.filter(id=>data.ids.includes(id));
+ if(rebuild){
+  $('album').replaceChildren(...data.ids.slice().reverse().map((id,i)=>{
+    const button=document.createElement('button'),img=document.createElement('img');
+    button.dataset.id=id;img.loading='lazy';img.alt='Fotka '+(data.ids.length-i);img.src='/api/photos/'+id;
+    button.append(img);
+    button.onclick=()=>{
+      if(!choosing)return controlPhoto('show',{ids:[id]});
+      if(selection.includes(id))selection=selection.filter(item=>item!==id);
+      else selection.push(id);
+      drawAlbum(albumData);
+    };
+    return button;
+  }));
+ }
+ for(const button of $('album').children){
+  const id=+button.dataset.id,index=selection.indexOf(id);
+  button.classList.toggle('playing',!choosing&&id===data.current);
+  button.classList.toggle('chosen',index>=0);
+  button.dataset.index=index+1;
+  button.setAttribute('aria-pressed',String(choosing?index>=0:id===data.current));
+ }
+ const count=data.ids.length, slides=data.playlist.length;
+ $('photoCount').textContent=count+' / '+data.maximum+' fotiek';
+ $('photoNow').textContent=data.current?(data.active?'Na displeji':'Vybrané')+' · '+(data.playlist.indexOf(data.current)+1)+' / '+slides:'';
+ $('photoActions').hidden=slides<2;
+ $('playPhoto').textContent=data.playing&&data.active?'Pozastaviť':'Prehrať';
+ $('photoSeconds').value=data.interval;
+ $('photoFill').value=data.fill?'crop':'full';
+ $('photoWidget').checked=data.widget;
+ $('selectPhotos').hidden=!count;
+ $('selectPhotos').textContent=choosing?'Zrušiť výber':'Vybrať viac';
+ $('photoNote').textContent=!count?'Album je prázdny.':choosing?'Ťukaj na fotky v poradí, v akom ich chceš prehrať.':'Ťukni na fotku, ak ju chceš nechať na displeji alebo odstrániť.';
+ $('allPhotos').textContent=choosing?'Zobraziť výber ('+selection.length+')':'Prehrať všetky';
+ $('allPhotos').disabled=choosing?!selection.length:!count;
+ $('deletePhoto').disabled=choosing?selection.length!==1:(!data.current||data.playing);
+ $('deletePhoto').textContent=choosing?'Odstrániť jednu':'Odstrániť aktuálnu';
+ $('deletePhoto').hidden=$('allPhotos').hidden=!count;
+ $('pickPhoto').disabled=count>=data.maximum;
+ $('photoFields').disabled=!data.enabled||!!data.error||photoBusy;
+ if(data.error||!data.enabled)$('photoProgress').textContent=data.error||'V Menu zapni Fotorámik, ulož a reštartuj aplikáciu.';
+}
+async function syncPhotos(){
+ if(photoBusy||$('panel').hidden)return;
+ const rev=++photoRevision;
+ try{
+  const result=await api('photos');
+  if(rev===photoRevision&&!$('panel').hidden)drawAlbum(result);
+ }catch(e){handle(e)}
+}
+async function photoTask(task){
+ if(photoBusy)return;
+ photoBusy=true;photoRevision++;$('photoFields').disabled=true;
+ try{await task()}catch(e){handle(e)}
+ finally{
+   photoBusy=false;$('photoFields').disabled=false;
+   await syncPhotos();
+ }
+}
+async function sendPhoto(action,extra={}){
+ const data=await api('photos',{action,...extra});
+ choosing=false;selection=[];
+ drawAlbum(data);
+}
+function controlPhoto(action,extra){
+ return photoTask(()=>sendPhoto(action,extra));
+}
+$('photoSeconds').onchange=e=>controlPhoto('settings',{interval:+e.target.value});
+$('photoFill').onchange=e=>controlPhoto('settings',{fill:e.target.value==='crop'});
+$('photoWidget').onchange=e=>controlPhoto('settings',{widget:e.target.checked});
+$('prevPhoto').onclick=()=>controlPhoto('prev');
+$('nextPhoto').onclick=()=>controlPhoto('next');
+$('playPhoto').onclick=()=>controlPhoto(albumData.playing&&albumData.active?'pause':'play');
+$('allPhotos').onclick=()=>controlPhoto('show',{ids:choosing?selection:albumData.ids});
+$('selectPhotos').onclick=()=>{choosing=!choosing;selection=[];drawAlbum(albumData)};
+$('deletePhoto').onclick=()=>{
+ const id=choosing?selection[0]:albumData.current;
+ if(id&&confirm('Odstrániť fotku č. '+(albumData.ids.indexOf(id)+1)+' z Raspberry Pi? Originál v mobile zostane.'))controlPhoto('delete',{id});
+};
+async function smallPhoto(file){
+ // Use the phone's decoder (including its native orientation handling), one file at a time.
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  if(file.type==='image/svg+xml'||file.size>64*1024*1024)throw Error('Formát alebo veľkosť');
+  img.src=url;await img.decode();
+  const scale=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#0a1422';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('JPEG')),'image/jpeg',0.9));
+ }finally{URL.revokeObjectURL(url);img.removeAttribute('src')}
+}
+$('pickPhoto').onclick=()=>$('photoFiles').click();
+$('photoFiles').onchange=e=>{
+ const files=Array.from(e.target.files);e.target.value='';
+ if(!files.length)return;
+ if(!albumData||files.length>albumData.maximum-albumData.ids.length)return notice('Pre tento výber nie je v albume dosť miesta.');
+ photoTask(async()=>{
+   const ids=[];
+   for(const [index,file] of files.entries()){
+     $('photoProgress').textContent='Odosielam '+(index+1)+' z '+files.length+'…';
+     try{
+       const blob=await smallPhoto(file);
+       ids.push((await api('photos/upload',blob)).id);
+     }catch(err){
+       if($('panel').hidden)return;
+       if(err instanceof TypeError){$('photoProgress').textContent='Spojenie sa prerušilo.';throw err}
+       if(err.message.includes('plný')){notice(err.message);break}
+     }
+   }
+   $('photoProgress').textContent='Uložené '+ids.length+' z '+files.length+(ids.length<files.length?'. Pri chybe skús JPG alebo PNG.':'');
+   if(ids.length)await sendPhoto('show',{ids});
+ });
+};
 const fields=[
  ['display','display.dynamic_home','Domov podľa časti dňa'],
  ['travel','traffic.plan','Plánovať odchod'],
@@ -275,6 +451,7 @@ function updateDimming(){
  $('display.night_brightness').disabled=!$('display.auto_night_dim').checked;
 }
 $('panel').oninput=e=>{
+ if($('photos').contains(e.target))return;
  if(e.target.id==='display.auto_night_dim') updateDimming();
  if(e.target.id==='query')return;
  dirty=true;
@@ -332,6 +509,7 @@ async function refresh(){
  try{
    const s=await api('status');
    diagnostics(s);
+   if(!$('photos').hidden)await syncPhotos();
    if($('overview').hidden)return;
    for(const b of $('apps').children)b.classList.toggle('current',b.textContent===s.view);
    $('summary').textContent=s.view+'  ·  jas '+s.brightness+' %';
