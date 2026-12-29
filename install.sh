@@ -12,8 +12,8 @@ sudo apt-get install -y \
   python3 python3-pil python3-numpy python3-cryptography python3-evdev \
   fonts-dejavu-core fonts-inter || true
 
-echo "[2/4] Adding $USER_NAME to video & input groups (for /dev/fb1 and /dev/input/event*)..."
-sudo usermod -aG video,input "$USER_NAME"
+echo "[2/4] Adding $USER_NAME to video, input & spi groups (for /dev/fb*, /dev/input/event*, /dev/spidev0.1)..."
+sudo usermod -aG video,input,spi "$USER_NAME"
 
 if [ ! -f "$APP_DIR/config.json" ]; then
   echo "[3/4] Creating config.json from config.example.json..."

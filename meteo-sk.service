@@ -7,10 +7,11 @@ Wants=network-online.target
 Type=simple
 User=__USER__
 WorkingDirectory=__APP_DIR__
+ExecStartPre=+/usr/bin/python3 -m meteo_sk.hardware.touch --bind-spi-if-configured __APP_DIR__/touch_calibration.json
 ExecStart=/usr/bin/python3 __APP_DIR__/main.py --config __APP_DIR__/config.json
 Restart=always
 RestartSec=5
-SupplementaryGroups=video input
+SupplementaryGroups=video input spi
 
 [Install]
 WantedBy=multi-user.target

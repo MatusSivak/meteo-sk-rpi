@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import array
+import fcntl
 import json
 import os
 import queue
 import select
 import statistics
 import struct
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -32,6 +36,13 @@ ABS_X = 0x00
 ABS_Y = 0x01
 ABS_PRESSURE = 0x18
 
+# Linux spidev ioctl constants (ABI-identical on 32-bit and 64-bit Linux)
+SPI_IOC_MESSAGE_1 = 0x40206B00
+SPI_IOC_WR_MODE = 0x40016B01
+SPI_IOC_WR_BITS_PER_WORD = 0x40016B03
+SPI_IOC_WR_MAX_SPEED_HZ = 0x40046B04
+DEFAULT_SPI_TOUCH_DEV = "/dev/spidev0.1"
+
 
 @dataclass
 class TouchEvent:
@@ -51,6 +62,7 @@ class TouchCalibration:
     max_x: int = 3900
     min_y: int = 200
     max_y: int = 3900
+    backend: str = "auto"  # "auto", "evdev", or "spidev"
 
     @classmethod
     def load(cls, cfg: TouchConfig) -> "TouchCalibration":
@@ -74,6 +86,8 @@ class TouchCalibration:
                 cal.max_x = int(data.get("max_x", cal.max_x))
                 cal.min_y = int(data.get("min_y", cal.min_y))
                 cal.max_y = int(data.get("max_y", cal.max_y))
+                if "backend" in data:
+                    cal.backend = str(data["backend"])
             except Exception:
                 pass
         return cal
@@ -89,6 +103,7 @@ class TouchCalibration:
                     "max_x": self.max_x,
                     "min_y": self.min_y,
                     "max_y": self.max_y,
+                    "backend": self.backend,
                 },
                 indent=2,
             ),
@@ -108,6 +123,136 @@ class TouchCalibration:
         sx = int(round(max(0.0, min(1.0, nx)) * (width - 1)))
         sy = int(round(max(0.0, min(1.0, ny)) * (height - 1)))
         return sx, sy
+
+
+def _spi_bus_dev_name(spi_dev: str) -> str:
+    base = os.path.basename(spi_dev)  # "spidev0.1"
+    if base.startswith("spidev"):
+        return f"spi{base[6:]}"  # "spi0.1"
+    return "spi0.1"
+
+
+def ensure_xpt2046_spidev(spi_dev: str = DEFAULT_SPI_TOUCH_DEV) -> bool:
+    """Bind the XPT2046 SPI chip-select (e.g. spi0.1) to spidev so we can poll it without PENIRQ."""
+    bus_dev = _spi_bus_dev_name(spi_dev)
+    if os.path.exists(spi_dev):
+        if os.geteuid() == 0:
+            try:
+                os.chmod(spi_dev, 0o666)
+            except Exception:
+                pass
+        return os.access(spi_dev, os.R_OK | os.W_OK)
+
+    if os.geteuid() != 0:
+        return False
+
+    try:
+        subprocess.run(["modprobe", "spidev"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ads_bound = f"/sys/bus/spi/drivers/ads7846/{bus_dev}"
+        if os.path.exists(ads_bound):
+            Path("/sys/bus/spi/drivers/ads7846/unbind").write_text(bus_dev, encoding="utf-8")
+        override = f"/sys/bus/spi/devices/{bus_dev}/driver_override"
+        if os.path.exists(override):
+            Path(override).write_text("spidev", encoding="utf-8")
+        bind_path = "/sys/bus/spi/drivers/spidev/bind"
+        if os.path.exists(bind_path) and not os.path.exists(f"/sys/bus/spi/drivers/spidev/{bus_dev}"):
+            Path(bind_path).write_text(bus_dev, encoding="utf-8")
+        for _ in range(30):
+            if os.path.exists(spi_dev):
+                try:
+                    os.chmod(spi_dev, 0o666)
+                except Exception:
+                    pass
+                return True
+            time.sleep(0.05)
+    except Exception as exc:
+        print(f"[TOUCH] Failed to bind {bus_dev} to spidev: {exc}")
+    return os.path.exists(spi_dev)
+
+
+class Xpt2046SpiReader:
+    """Direct SPI reader for XPT2046 touch controller (works even when GPIO 17 PENIRQ is stuck or dead)."""
+
+    Z1_PRESS_MIN = 65
+    Z1_CONFIRM_MIN = 50
+    Z2_PRESS_MAX = 4030
+
+    def __init__(self, spi_dev: str = DEFAULT_SPI_TOUCH_DEV, speed_hz: int = 500_000):
+        self.spi_dev = spi_dev
+        self.speed_hz = speed_hz
+        self._fd: int = -1
+
+    def open(self) -> None:
+        if self._fd >= 0:
+            return
+        fd = os.open(self.spi_dev, os.O_RDWR)
+        try:
+            fcntl.ioctl(fd, SPI_IOC_WR_MODE, struct.pack("B", 0))
+            fcntl.ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, struct.pack("B", 8))
+            fcntl.ioctl(fd, SPI_IOC_WR_MAX_SPEED_HZ, struct.pack("I", self.speed_hz))
+        except Exception:
+            os.close(fd)
+            raise
+        self._fd = fd
+        # Warm-up dummy read to wake ADC & leave PENIRQ enabled
+        try:
+            self._xfer(0x90)
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        if self._fd >= 0:
+            try:
+                os.close(self._fd)
+            except Exception:
+                pass
+            self._fd = -1
+
+    def _xfer(self, cmd: int) -> int:
+        tx = array.array("B", [cmd, 0x00, 0x00])
+        rx = array.array("B", [0x00, 0x00, 0x00])
+        tr = struct.pack(
+            "=QQIIHBBBBBB",
+            tx.buffer_info()[0],
+            rx.buffer_info()[0],
+            3,
+            self.speed_hz,
+            8,
+            8,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+        fcntl.ioctl(self._fd, SPI_IOC_MESSAGE_1, tr)
+        return (((rx[1] << 8) | rx[2]) >> 3) & 0x0FFF
+
+    def read_sample(self) -> tuple[int, int, int] | None:
+        """Return (raw_x, raw_y, z1) if screen is pressed, else None."""
+        if self._fd < 0:
+            return None
+        z1 = self._xfer(0xB1)
+        if z1 < self.Z1_PRESS_MIN:
+            return None
+        z2 = self._xfer(0xC1)
+        if z2 > self.Z2_PRESS_MAX:
+            return None
+
+        # 3-sample median removes resistive settling noise
+        xs = [self._xfer(0xD1), self._xfer(0xD1), self._xfer(0xD1)]
+        ys = [self._xfer(0x91), self._xfer(0x91), self._xfer(0x91)]
+        # Re-verify pressure after X/Y read (eliminates lift-off coordinate spikes)
+        z1_after = self._xfer(0xB0)
+        if z1_after < self.Z1_CONFIRM_MIN:
+            return None
+
+        xs.sort()
+        ys.sort()
+        rx, ry = xs[1], ys[1]
+        if rx <= 15 or rx >= 4085 or ry <= 15 or ry >= 4085:
+            return None
+        return rx, ry, (z1 + z1_after) // 2
 
 
 def find_xpt2046_device(preferred: str = "auto") -> str | None:
@@ -239,7 +384,7 @@ class GestureRecognizer:
 
 
 class TouchManager:
-    """Unified touch & keyboard input manager for XPT2046 evdev + optional Pygame mouse/keys."""
+    """Unified touch & keyboard input manager for XPT2046 (direct SPI or evdev) + optional Pygame mouse/keys."""
 
     def __init__(self, cfg: TouchConfig, width: int = 480, height: int = 320, use_pygame: bool = False):
         self.cfg = cfg
@@ -252,7 +397,21 @@ class TouchManager:
         self._thread: threading.Thread | None = None
         self._recognizer = GestureRecognizer(self._enqueue)
         self._pg_recognizer = GestureRecognizer(self._enqueue)
-        self.device_path = find_xpt2046_device(cfg.device)
+
+        self.spi_device: str | None = None
+        self.device_path: str | None = None
+        pref = (cfg.device or "auto").strip()
+        if pref.startswith("/dev/spidev"):
+            self.spi_device = pref
+        elif pref == "spidev" or self.cal.backend == "spidev":
+            self.spi_device = DEFAULT_SPI_TOUCH_DEV
+        elif pref == "auto" and os.path.exists(DEFAULT_SPI_TOUCH_DEV) and os.access(DEFAULT_SPI_TOUCH_DEV, os.R_OK | os.W_OK):
+            self.spi_device = DEFAULT_SPI_TOUCH_DEV
+
+        if self.spi_device:
+            ensure_xpt2046_spidev(self.spi_device)
+        if not self.spi_device or not os.path.exists(self.spi_device):
+            self.device_path = find_xpt2046_device(pref if not pref.startswith("/dev/spidev") and pref != "spidev" else "auto")
 
     def _enqueue(self, evt: TouchEvent) -> None:
         try:
@@ -261,12 +420,24 @@ class TouchManager:
             pass
 
     def start(self) -> None:
-        if self.device_path and not self.use_pygame:
+        if self.use_pygame:
+            return
+        if self.spi_device and os.path.exists(self.spi_device):
+            self._thread = threading.Thread(target=self._spidev_loop, name="xpt2046-spi-touch", daemon=True)
+            self._thread.start()
+            print(f"[TOUCH] Direct SPI polling XPT2046 on {self.spi_device} (swap_xy={self.cal.swap_xy})")
+        elif self.device_path:
             self._thread = threading.Thread(target=self._evdev_loop, name="xpt2046-touch", daemon=True)
             self._thread.start()
             print(f"[TOUCH] Listening on XPT2046 device {self.device_path} (swap_xy={self.cal.swap_xy})")
-        elif not self.use_pygame:
-            print("[TOUCH] No XPT2046 /dev/input/event* device found (running without evdev touch).")
+        else:
+            if self.spi_device:
+                print(
+                    f"[TOUCH] Direct SPI touch configured ({self.spi_device}), but device is not bound yet. "
+                    "Run: sudo python3 -m meteo_sk.hardware.touch --bind-spi"
+                )
+            else:
+                print("[TOUCH] No XPT2046 /dev/spidev0.1 or /dev/input/event* device found.")
 
     def stop(self) -> None:
         self._stop.set()
@@ -453,3 +624,75 @@ class TouchManager:
                     os.close(fd)
                 except Exception:
                     pass
+
+    def _spidev_loop(self) -> None:
+        """Direct XPT2046 SPI polling loop (works even when GPIO 17 PENIRQ is stuck or broken)."""
+        assert self.spi_device is not None
+        debug = os.environ.get("METEO_DEBUG_TOUCH", "") == "1"
+
+        while not self._stop.is_set():
+            reader = Xpt2046SpiReader(self.spi_device)
+            try:
+                reader.open()
+            except Exception as exc:
+                print(f"[TOUCH] Cannot open {self.spi_device}: {exc}")
+                time.sleep(2.0)
+                continue
+
+            touching = False
+            miss_count = 0
+            try:
+                while not self._stop.is_set():
+                    sample = reader.read_sample()
+                    if sample is not None:
+                        rx, ry, z1 = sample
+                        miss_count = 0
+                        touching = True
+                        sx, sy = self.cal.map_point(rx, ry, self.width, self.height)
+                        if debug:
+                            print(f"[TOUCH-SPI] raw=({rx},{ry}) z1={z1} -> ({sx},{sy})")
+                        self._recognizer.on_press(sx, sy)
+                        time.sleep(0.018)
+                    else:
+                        if touching:
+                            miss_count += 1
+                            if miss_count >= 2:
+                                touching = False
+                                miss_count = 0
+                                self._recognizer.on_release()
+                            time.sleep(0.018)
+                        else:
+                            time.sleep(0.025)
+            except Exception as exc:
+                print(f"[TOUCH] SPI read error on {self.spi_device}: {exc}")
+                time.sleep(1.0)
+            finally:
+                reader.close()
+
+
+def _cli_main(argv: list[str]) -> int:
+    if "--bind-spi" in argv:
+        ok = ensure_xpt2046_spidev(DEFAULT_SPI_TOUCH_DEV)
+        print(f"[TOUCH] bind {DEFAULT_SPI_TOUCH_DEV}: {'OK' if ok else 'FAILED'}")
+        return 0 if ok else 1
+
+    if "--bind-spi-if-configured" in argv:
+        idx = argv.index("--bind-spi-if-configured")
+        cal_path = Path(argv[idx + 1]) if idx + 1 < len(argv) else Path("touch_calibration.json")
+        want_spi = False
+        if cal_path.exists():
+            try:
+                data = json.loads(cal_path.read_text(encoding="utf-8"))
+                want_spi = str(data.get("backend", "")) == "spidev"
+            except Exception:
+                pass
+        if want_spi:
+            ensure_xpt2046_spidev(DEFAULT_SPI_TOUCH_DEV)
+        return 0
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_cli_main(sys.argv[1:]))
+

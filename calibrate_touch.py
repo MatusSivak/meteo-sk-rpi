@@ -20,13 +20,59 @@ from meteo_sk.hardware.touch import (
     ABS_X,
     ABS_Y,
     BTN_TOUCH,
+    DEFAULT_SPI_TOUCH_DEV,
     EV_ABS,
     EV_KEY,
     EV_SYN,
     TouchCalibration,
+    Xpt2046SpiReader,
+    ensure_xpt2046_spidev,
     find_xpt2046_device,
 )
 from meteo_sk.ui.theme import draw_text
+
+
+def _read_single_touch_spi(spi_path: str) -> tuple[int, int]:
+    reader = Xpt2046SpiReader(spi_path)
+    reader.open()
+    xs: list[int] = []
+    ys: list[int] = []
+    touching = False
+    miss_count = 0
+    try:
+        # Ensure panel is released before waiting for the new tap
+        idle_ok = 0
+        while idle_ok < 3:
+            if reader.read_sample() is None:
+                idle_ok += 1
+            else:
+                idle_ok = 0
+            time.sleep(0.02)
+
+        while True:
+            sample = reader.read_sample()
+            if sample is not None:
+                rx, ry, _z1 = sample
+                touching = True
+                miss_count = 0
+                xs.append(rx)
+                ys.append(ry)
+                time.sleep(0.018)
+            else:
+                if touching:
+                    miss_count += 1
+                    if miss_count >= 3:
+                        touching = False
+                        miss_count = 0
+                        if xs:
+                            sl = xs[1:] if len(xs) >= 3 else xs
+                            sy = ys[1:] if len(ys) >= 3 else ys
+                            return int(statistics.median(sl)), int(statistics.median(sy))
+                    time.sleep(0.018)
+                else:
+                    time.sleep(0.025)
+    finally:
+        reader.close()
 
 
 def _read_single_touch_raw(dev_path: str) -> tuple[int, int]:
@@ -117,15 +163,47 @@ def _read_single_touch_raw(dev_path: str) -> tuple[int, int]:
         os.close(fd)
 
 
+def _fix_file_owner(path: str) -> None:
+    """When run with sudo, keep touch_calibration.json owned by the regular user."""
+    if os.geteuid() != 0:
+        return
+    uid_s = os.environ.get("SUDO_UID")
+    gid_s = os.environ.get("SUDO_GID")
+    if uid_s and gid_s:
+        try:
+            os.chown(path, int(uid_s), int(gid_s))
+        except Exception:
+            pass
+
+
 def main() -> int:
     cfg = load_config()
-    dev = find_xpt2046_device(cfg.touch.device)
-    if not dev:
-        print("ERROR: XPT2046 / ADS7846 touch device not found in /dev/input/event*.")
-        print("Make sure dtoverlay=waveshare35a (or piscreen / ads7846) is enabled in /boot/firmware/config.txt.")
-        return 1
+    existing_cal = TouchCalibration.load(cfg.touch)
+    use_spi = (
+        "--spi" in sys.argv
+        or cfg.touch.device == "spidev"
+        or cfg.touch.device.startswith("/dev/spidev")
+        or existing_cal.backend == "spidev"
+        or os.path.exists(DEFAULT_SPI_TOUCH_DEV)
+    )
 
-    print(f"Using touch device: {dev}")
+    spi_dev = cfg.touch.device if cfg.touch.device.startswith("/dev/spidev") else DEFAULT_SPI_TOUCH_DEV
+    dev: str | None = None
+
+    if use_spi:
+        if not ensure_xpt2046_spidev(spi_dev):
+            print(f"ERROR: Could not bind or open {spi_dev}.")
+            print("Run with sudo once: sudo python3 calibrate_touch.py --spi")
+            return 1
+        print(f"Using direct SPI XPT2046 touch: {spi_dev}")
+    else:
+        dev = find_xpt2046_device(cfg.touch.device)
+        if not dev:
+            print("ERROR: XPT2046 / ADS7846 touch device not found in /dev/input/event*.")
+            print("Tip: If your board's GPIO 17 PENIRQ is stuck low, run: sudo python3 calibrate_touch.py --spi")
+            return 1
+        print(f"Using touch device: {dev}")
+
     display = create_display(cfg.display)
 
     margin = 40
@@ -141,18 +219,23 @@ def main() -> int:
         for idx, (label, tx, ty) in enumerate(targets, start=1):
             img = Image.new("RGB", (SCREEN_W, SCREEN_H), COL_BG)
             d = ImageDraw.Draw(img)
-            draw_text(d, (240, 120), f"Kalibrácia dotyku ({idx}/4)", size=18, color=COL_CYAN, weight="semibold", anchor="mm")
-            draw_text(d, (240, 152), f"Ťukni na krížik: {label}", size=15, color=COL_TXT, weight="medium", anchor="mm")
-            draw_text(d, (240, 182), "Použi prst alebo stylus a uvoľni", size=12, color=COL_MUTED, anchor="mm")
+            draw_text(d, (240, 118), f"Kalibrácia dotyku ({idx}/4)", size=18, color=COL_CYAN, weight="semibold", anchor="mm")
+            draw_text(d, (240, 150), f"Ťukni na krížik: {label}", size=15, color=COL_TXT, weight="medium", anchor="mm")
+            mode_txt = "Priame SPI (XPT2046)" if use_spi else "evdev (ADS7846)"
+            draw_text(d, (240, 180), f"Zatlač nechtom alebo stylusom • {mode_txt}", size=11, color=COL_MUTED, anchor="mm")
             d.ellipse((tx - 16, ty - 16, tx + 16, ty + 16), outline=COL_HILITE, width=2)
             d.line((tx - 24, ty, tx + 24, ty), fill=COL_HILITE, width=2)
             d.line((tx, ty - 24, tx, ty + 24), fill=COL_HILITE, width=2)
             display.present(img)
 
-            rx, ry = _read_single_touch_raw(dev)
-            print(f"  Corner {idx} ({label}): raw=({rx}, {ry})")
+            if use_spi:
+                rx, ry = _read_single_touch_spi(spi_dev)
+            else:
+                assert dev is not None
+                rx, ry = _read_single_touch_raw(dev)
+            print(f"  Corner {idx} ({label}): raw=({rx}, {ry})", flush=True)
             samples.append((rx, ry))
-            time.sleep(0.35)
+            time.sleep(0.30)
 
         tl, tr, br, bl = samples
         # Determine whether screen X axis maps to raw X or raw Y
@@ -190,14 +273,16 @@ def main() -> int:
             max_x=int(round(mid_x + span_x / 2.0)),
             min_y=int(round(mid_y - span_y / 2.0)),
             max_y=int(round(mid_y + span_y / 2.0)),
+            backend="spidev" if use_spi else "evdev",
         )
         cal.save(cfg.touch.calibration_file)
+        _fix_file_owner(cfg.touch.calibration_file)
         print(f"Saved calibration to {cfg.touch.calibration_file}: {cal}")
 
         img = Image.new("RGB", (SCREEN_W, SCREEN_H), COL_BG)
         d = ImageDraw.Draw(img)
         draw_text(d, (240, 140), "Kalibrácia uložená!", size=22, color=COL_HILITE, weight="semibold", anchor="mm")
-        draw_text(d, (240, 176), f"swap_xy={swap_xy} inv_x={invert_x} inv_y={invert_y}", size=13, color=COL_TXT, anchor="mm")
+        draw_text(d, (240, 176), f"{cal.backend} • swap={swap_xy} inv=({invert_x},{invert_y})", size=12, color=COL_TXT, anchor="mm")
         display.present(img)
         time.sleep(1.5)
     finally:
@@ -207,3 +292,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
