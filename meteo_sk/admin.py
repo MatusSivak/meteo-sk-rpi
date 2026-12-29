@@ -1,6 +1,7 @@
 """Optional local HTTPS administration. Only explicitly listed settings are writable."""
 
 import asyncio
+from concurrent.futures import Future
 import datetime as dt
 import getpass
 import hashlib
@@ -15,12 +16,13 @@ import threading
 import time
 
 from aiohttp import web
+from .hardware.touch import TouchEvent
 from .config import load_config, merge, write_private, valid_time, valid_shows
 from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
-from .constants import DEFAULT_ORDER, MENU_VERSION, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, app_pages
+from .constants import DEFAULT_ORDER, MENU_VERSION, SCREEN_H, SCREEN_W, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, app_pages
 from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
@@ -393,14 +395,48 @@ def application(path, state, display=None):
     async def overview(req):
         return web.json_response(dict(status(state), updates=update_status(path)))
 
-    @routes.get("/api/screen.jpg")
-    async def screen(req):
-        frame = state.screen
-        if frame is None:
-            raise web.HTTPServiceUnavailable()
+    def screen_response(after=None):
+        with state.lock:
+            frame = state.screen
+            if frame is None:
+                raise web.HTTPServiceUnavailable()
+            if after == str(state.screen_id):
+                return web.Response(status=204)
+            headers = {"X-Frame": str(state.screen_id), "X-Controls": str(state.controls_id)}
         buffer = io.BytesIO()
         frame.convert("RGB").save(buffer, "JPEG", quality=90)
-        return web.Response(body=buffer.getvalue(), content_type="image/jpeg")
+        return web.Response(body=buffer.getvalue(), content_type="image/jpeg", headers=headers)
+
+    @routes.get("/api/screen.jpg")
+    async def screen(req):
+        return screen_response(req.query.get("after"))
+
+    @routes.post("/api/touch")
+    async def touch(req):
+        data = await body(req)
+        kind, x, y, revision = (data.get(key) for key in ("kind", "x", "y", "controls"))
+        if (kind not in ("tap", "double_tap", "long_press", "swipe_left", "swipe_right", "swipe_up", "swipe_down")
+                or type(x) is not int or not 0 <= x < SCREEN_W
+                or type(y) is not int or not 0 <= y < SCREEN_H
+                or type(revision) is not int):
+            raise web.HTTPBadRequest()
+
+        done = Future()
+        with state.lock:
+            if not state.screen_id or revision != state.controls_id or state.pending_touch is not None:
+                raise web.HTTPConflict()
+            state.pending_touch = (revision, TouchEvent(kind, x, y, ts=time.monotonic()), done)
+        try:
+            # Acknowledge only after the new image is visible on the physical display.
+            if not await asyncio.wait_for(asyncio.wrap_future(done), timeout=3):
+                raise web.HTTPConflict()
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout()
+        finally:
+            with state.lock:
+                if state.pending_touch is not None and state.pending_touch[2] is done:
+                    state.pending_touch = None
+        return screen_response()
 
     @routes.post("/api/restart")
     async def restart(req):

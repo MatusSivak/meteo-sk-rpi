@@ -360,6 +360,9 @@ class AppState:
         self.update_restart = threading.Event()
         self.admin_ready = threading.Event()
         self.screen = None
+        self.screen_id = 0  # Changes on every presented frame, including animations.
+        self.controls_id = 0  # Changes when the targets for a touch change.
+        self.pending_touch = None
         self.launcher_page = 0
         self.orbit_ready = False
         self.orbit_index = 0

@@ -60,6 +60,17 @@ V hlavnom menu na displeji ťukni vľavo hore na **Stmievanie Zap** alebo **Stmi
 
 Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reštarte. Ak vidíš **Neuložené**, ostalo pôvodné nastavenie. Skontroluj oprávnenia na zápis do priečinka s konfiguráciou. V mobile nájdeš rovnakú voľbu v **Nastavenia → Displej → Nočné stmievanie**.
 
+## Ovládanie displeja z mobilu
+
+V mobilnej správe otvor **Prehľad** a ťukni na snímku alebo na **Ovládať displej**. Zväčšený náhľad sa obnovuje približne každých 0,4 sekundy. Na šírku máš väčšiu plochu na presné dotyky.
+
+- Ťukni priamo na aplikáciu alebo tlačidlo. Dotyk vykoná rovnakú akciu ako na Pi vrátane prepínania zásuviek a ovládania Spotify.
+- Potiahnutím do strán listuješ. Potiahnutím nadol otvoríš menu, nahor ho zavrieš. Dlhé podržanie trvá aspoň 0,65 sekundy.
+- Ak sa ovládacie prvky medzitým zmenili, panel starý dotyk odmietne. Po obnovení obrazu ho zopakuj.
+- Tlačidlom **Zavrieť** ukončíš ovládanie a vrátiš sa do Prehľadu. Na Pi zostane otvorená vybraná aplikácia.
+
+Ovládanie vyžaduje prihlásenie v lokálnej HTTPS správe. Pri prepnutí prehliadača do pozadia sa živý náhľad pozastaví.
+
 ## Aplikácie a Domov
 
 **Domov** je úvodný prehľad. Ťuknutím na čas alebo na **Hodiny** otvoríš detail s meninami, dĺžkou dňa, fázou Mesiaca a tlakom. Tlačidlom **Domov** v spodnej lište sa vrátiš na prehľad. V odporúčanom menu sa Hodiny pri listovaní ani automatickom striedaní nezobrazujú.

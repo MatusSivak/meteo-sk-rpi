@@ -437,10 +437,10 @@ def main() -> int:
                 break
 
             events = touch.drain_events()
-            for ev in events:
-                ui.handle_event(ev)
-
+            remote = ui.handle_inputs(events)
             dirty, br = ui.tick()
+            if remote is not None:
+                dirty = True
             if br != last_br:
                 display.set_backlight(br)
                 last_br = br
@@ -481,7 +481,9 @@ def main() -> int:
                 frame = ui.render()
                 display.present(frame, brightness_pct=br)
                 if cfg.admin.enabled:
-                    state.screen = frame
+                    ui.publish_screen(frame, interacted=bool(events) or remote is not None)
+                    if remote is not None:
+                        remote.set_result(True)
                 last_gen = gen
                 last_sec = now_sec
 

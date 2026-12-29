@@ -121,6 +121,12 @@ Or run in a desktop window (requires `pygame`):
 .venv/bin/python main.py --backend pygame
 ```
 
+## Live control from a phone
+
+In the authenticated local HTTPS panel, tap the preview or **Ovládať displej** in **Prehľad**. Tap, hold or swipe on the enlarged image to control the physical dashboard, including its device controls. Rotate the phone for a larger target. **Zavrieť** returns to the overview without changing the displayed app.
+
+The dialog polls for changed frames roughly every 400 ms while visible. The display loop rejects stale gestures when controls change and prioritizes local input. No additional port or cloud service is needed.
+
 ## Touch & Gesture Controls
 - **Bottom bar**: `◀` / `▶` switch views, `Menu` opens the launcher, `Domov` returns home, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
 - **Swipe Left / Right**: Next / previous view.

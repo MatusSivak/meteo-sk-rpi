@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import io
 import json
@@ -13,10 +14,11 @@ from aiohttp.test_utils import AioHTTPTestCase
 from PIL import Image
 
 from meteo_sk import admin
+from meteo_sk.constants import VIEW_CLOCK, VIEW_TAPO
 from meteo_sk.config import load_config
 from meteo_sk.hardware.touch import TouchEvent
 from meteo_sk.services import cinema, connectivity, fuel, internet, orbit
-from meteo_sk.state import AppState, MediaTitle
+from meteo_sk.state import AppState, MediaTitle, TapoPlug
 from meteo_sk.ui.renderer import UIController
 
 
@@ -144,10 +146,75 @@ class AdminTest(AioHTTPTestCase):
         self.display = load_config(self.p).display
         return admin.application(self.p, self.s, self.display)
 
+    async def test_live_touch(self):
+        ui = UIController(self.display, self.s)
+        headers = {"X-Meteo": "1", "Origin": f"https://127.0.0.1:{self.server.port}"}
+        r = await self.client.post("/api/login", headers=headers, json={"password": "example-test-password"})
+        headers["Cookie"] = admin.COOKIE + "=" + r.cookies[admin.COOKIE].value
+        ui.publish_screen(ui.render())
+        r = await self.client.get("/api/screen.jpg", headers=headers)
+        action = dict(kind="tap", x=75, y=55, controls=int(r.headers["X-Controls"]))
+        url = "/api/screen.jpg?after=" + r.headers["X-Frame"]
+        self.assertEqual((await self.client.get(url, headers=headers)).status, 204)
+        self.assertEqual((await self.client.post("/api/touch", headers={**headers, "Origin": "https://example.com"},
+                                                 json=action)).status, 403)
+
+        async def send(**changes):
+            return await self.client.post("/api/touch", headers=headers, json={**action, **changes})
+
+        for bad in (dict(x=-1), dict(y=320), dict(x=480), dict(x=True), dict(y=1.5),
+                    dict(kind="key"), dict(kind="down"), dict(controls=False)):
+            self.assertEqual((await send(**bad)).status, 400)
+        self.assertIsNone(self.s.pending_touch)
+
+        async def enqueue(**changes):
+            request = asyncio.create_task(send(**changes))
+            for _ in range(100):
+                await asyncio.sleep(.005)
+                if self.s.pending_touch:
+                    return request
+            self.fail("Gesture did not reach the display loop")
+
+        # A new clock frame without new controls still accepts taps.
+        ui.publish_screen(ui.render())
+        self.assertEqual(self.s.controls_id, action["controls"])
+        request = await enqueue()
+        self.assertEqual((await send()).status, 409)
+        ack = ui.handle_inputs([])
+        self.assertEqual(self.s.view_id, VIEW_CLOCK)
+        self.assertFalse(request.done())
+        ui.publish_screen(ui.render(), interacted=True)
+        ack.set_result(True)
+        r = await request
+        self.assertEqual(r.status, 200)
+        self.assertEqual(Image.open(io.BytesIO(await r.read())).size, (480, 320))
+        self.assertEqual(int(r.headers["X-Controls"]), self.s.controls_id)
+        self.assertEqual((await send()).status, 409)
+
+        request = await enqueue(controls=self.s.controls_id, kind="swipe_left", x=479, y=319)
+        self.assertIsNone(ui.handle_inputs([TouchEvent("swipe_down")]))
+        self.assertTrue(self.s.launcher_open)
+        self.assertEqual((await request).status, 409)
+
+        # A tap queued during rendering must not land on the newly presented menu.
+        request = await enqueue(controls=self.s.controls_id)
+        ui.publish_screen(ui.render())
+        self.assertIsNone(ui.handle_inputs([]))
+        self.assertEqual((await request).status, 409)
+
+        ui.switch_to_view(VIEW_TAPO)
+        self.s.tapo.plugs = [TapoPlug(ip="192.168.0.4")]
+        ui.publish_screen(ui.render())
+        request = await enqueue(controls=self.s.controls_id, x=100, y=120)
+        self.s.tapo.plugs[0].ip = "192.168.0.5"
+        self.assertIsNone(ui.handle_inputs([]))
+        self.assertEqual((await request).status, 409)
+        self.assertFalse(self.s.tapo.plugs[0].pending_cmd)
+
     async def test_access_control(self):
         self.assertFalse(admin.local("8.8.8.8"))
         self.assertTrue(admin.local("192.168.10.13"))
-        for endpoint in ("open","shows","update"):
+        for endpoint in ("open","shows","update","touch"):
             anonymous={"X-Meteo":"1","Origin":f"https://127.0.0.1:{self.server.port}"}
             self.assertEqual((await self.client.post("/api/"+endpoint,headers=anonymous,json={})).status,401)
         for endpoint in ("settings", "screen.jpg", "status"):

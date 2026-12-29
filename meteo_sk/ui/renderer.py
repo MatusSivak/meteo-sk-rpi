@@ -297,6 +297,8 @@ class UIController:
             state.launcher_open = True
         self.state = state
         self.hits: list[HitZone] = []
+        self._published_controls = None
+        self._plug_targets = ()
 
     def render(self) -> Image.Image:
         canvas = Image.new("RGBA", (SCREEN_W, SCREEN_H), (10, 14, 24, 255))
@@ -337,6 +339,8 @@ class UIController:
         elif vid == VIEW_MEDIA:
             render_media(canvas, self.state, hits)
         elif vid == VIEW_TAPO:
+            with self.state.lock:
+                self._plug_targets = self._plug_state()
             render_tapo(canvas, self.state, hits)
         elif vid == VIEW_SPOTIFY:
             render_spotify(canvas, self.state, hits)
@@ -359,6 +363,42 @@ class UIController:
 
         self.hits = hits
         return canvas.convert("RGB")
+
+    def _plug_state(self):
+        return tuple((p.ip, p.mac, p.target_on if p.pending_cmd else p.is_on)
+                     for p in self.state.tapo.plugs)
+
+    def publish_screen(self, frame, interacted=False):
+        """Publish the image and its touch map together, after display.present()."""
+        s = self.state
+        with s.lock:
+            plugs = self._plug_targets if s.view_id == VIEW_TAPO and not s.launcher_open else ()
+            controls = (s.view_id, s.launcher_open, s.launcher_page, self.hits, plugs)
+            if interacted or controls != self._published_controls:
+                s.controls_id += 1
+            self._published_controls = controls
+            s.screen = frame
+            s.screen_id += 1
+
+    def handle_inputs(self, events):
+        """Only the display thread may dispatch touches. Physical input takes priority."""
+        for event in events:
+            self.handle_event(event)
+        s = self.state
+        with s.lock:
+            if s.pending_touch is None:
+                return None
+            revision, event, done = s.pending_touch
+            s.pending_touch = None
+            if not done.set_running_or_notify_cancel():
+                return None
+            changed_plug = (s.view_id == VIEW_TAPO and not s.launcher_open
+                            and self._plug_targets != self._plug_state())
+            if events or s.pending_app is not None or revision != s.controls_id or changed_plug:
+                done.set_result(False)
+                return None
+            self.handle_event(event)
+            return done
 
     def _step(self, direction):
         if self.state.launcher_open:

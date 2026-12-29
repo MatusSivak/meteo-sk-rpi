@@ -34,6 +34,26 @@ nav .selected{color:var(--a);border-color:var(--a)}
 #login input,.key input{width:100%;margin:7px 0 14px}
 #overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
 #summary{font-size:13px;color:var(--a)}
+#control{width:100%;border:0;padding:0;background:transparent;color:var(--a);-webkit-tap-highlight-color:transparent}
+#control span{color:inherit;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+#remote{padding:14px;border:1px solid var(--line);border-radius:18px;background:#101c2c;color:inherit;
+ width:min(100% - 12px,980px,150dvh - 300px);max-width:100%;max-height:100dvh}
+#remote::backdrop{background:#030912ed}
+body:has(#remote[open]){overflow:hidden}
+#remoteStatus{font-size:13px;color:var(--a)}
+#remoteStatus.warn{color:#ffc444}
+#mirror{width:100%;height:auto;display:block;margin:12px 0;background:#060c17;border-radius:10px;
+ touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#mirror:active{outline:2px solid var(--a)}
+#remoteKeys button{flex:1;font-size:14px;padding:8px 4px}
+#remoteKeys button:nth-child(2){color:var(--a)}
+#remote p{margin:12px 0 0;font-size:13px}
+@media(max-height:560px) and (orientation:landscape){
+ #remote{width:min(100% - 12px,150dvh - 105px);padding:4px 8px;border-radius:12px}
+ #remoteKeys,#remote p{display:none}
+ #mirror{margin:4px 0}
+ #closeRemote{padding:5px 12px;min-height:36px}
+}
 #services{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 0}
 #services span{display:flex;align-items:center;gap:8px;font-size:14px}
 #services span:before{content:"";height:8px;width:8px;border-radius:100%;background:#556277}
@@ -107,7 +127,10 @@ select{max-width:62%}
 <nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button><button>Fotky</button></nav>
 <section id="overview">
 <div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
-<img id="screen" alt="Čakám na snímku displeja"></div>
+<button id="control" aria-label="Ovládať displej" aria-haspopup="dialog">
+<img id="screen" alt="Čakám na snímku displeja">
+<span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg>Ovládať displej</span>
+</button></div>
 <div class="card"><h2>Otvoriť na displeji</h2><div id="apps"></div></div>
 <div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
 </section>
@@ -176,6 +199,17 @@ select{max-width:62%}
 </div>
 <div id="notice" role="status"></div>
 </main>
+<dialog id="remote" aria-labelledby="remoteTitle">
+<div class="row"><div><h2 id="remoteTitle">Ovládanie displeja</h2>
+<span id="remoteStatus" role="status"></span></div><button id="closeRemote">Zavrieť</button></div>
+<canvas id="mirror" width="480" height="320" aria-label="Živý dotykový obraz displeja"></canvas>
+<div class="row" id="remoteKeys">
+<button data-gesture="swipe_right" aria-label="Predošlá obrazovka">‹ Predošlá</button>
+<button data-gesture="swipe_down">Menu</button>
+<button data-gesture="swipe_left" aria-label="Ďalšia obrazovka">Ďalšia ›</button>
+</div>
+<p>Ťukni na obraz, potiahni prstom alebo ho podrž. Zmeny sa prejavia priamo na zariadení. Pre väčší obraz otoč mobil nabok.</p>
+</dialog>
 <script>
 const $=id=>document.getElementById(id);
 let timer, dirty=false, busy=false;
@@ -188,6 +222,7 @@ function signedIn(ok){
   $('panel').hidden=$('logout').hidden=!ok;
   $('login').hidden=ok;
   if(!ok){
+    if(remote.open)remote.close();
     $('screen').removeAttribute('src');
     $('album').replaceChildren();albumData=null;choosing=false;selection=[];
     $('keys').querySelectorAll('input').forEach(el=>el.value='');
@@ -216,6 +251,113 @@ document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
   if(index===4)syncPhotos();
   refresh();
 });
+// Use one request at a time. A gesture supersedes a pending image read.
+const remote=$('remote'),mirror=$('mirror'),ctx=mirror.getContext('2d');
+let frameId=null,controls=null,remoteTimer,request,press,lastTap,sending=false,retryUntil=0;
+function remoteStatus(message,warn=false){
+ $('remoteStatus').textContent=message;
+ $('remoteStatus').classList.toggle('warn',warn);
+}
+function stopMirror(){
+ clearTimeout(remoteTimer);
+ request?.abort();
+ request=null;press=lastTap=frameId=controls=null;sending=false;retryUntil=0;
+ ctx.clearRect(0,0,mirror.width,mirror.height);
+}
+async function live(touch){
+ if(!remote.open||document.hidden||sending)return;
+ clearTimeout(remoteTimer);
+ request?.abort();
+ const job=request=new AbortController();
+ const timeout=setTimeout(()=>job.abort(),5000);
+ sending=!!touch;
+ let delay=400;
+ try{
+   const res=await fetch(touch?'/api/touch':'/api/screen.jpg?after='+(frameId??''),{
+     signal:job.signal,cache:'no-store',...(touch?{method:'POST',
+       headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(touch)}:{})
+   });
+   if(request!==job)return;
+   if(res.status===401){signedIn(false);notice('Prihlás sa znova.');return}
+   if(res.status===409){
+     retryUntil=Date.now()+1800;
+     remoteStatus('Obraz sa zmenil. Skús znova.',true);
+     controls=frameId=lastTap=null;delay=100;return;
+   }
+   if(!res.ok)throw Error();
+   if(res.status!==204){
+     const picture=new Image(),url=URL.createObjectURL(await res.blob());
+     try{
+       picture.src=url;
+       await picture.decode();
+       if(request!==job)return;
+       ctx.drawImage(picture,0,0);
+       controls=Number(res.headers.get('X-Controls'));
+       frameId=res.headers.get('X-Frame');
+     }finally{URL.revokeObjectURL(url)}
+   }
+   if(touch||Date.now()>=retryUntil){retryUntil=0;remoteStatus('● Naživo')}
+ }catch(e){
+   if(request!==job)return;
+   controls=frameId=lastTap=press=null;retryUntil=0;
+   remoteStatus('Čakám na displej…',true);
+   delay=1200;
+ }finally{
+   clearTimeout(timeout);
+   if(request===job){
+     sending=false;request=null;
+     remoteTimer=setTimeout(()=>live(),delay);
+   }
+ }
+}
+$('control').onclick=()=>{
+ remote.showModal();
+ remoteStatus('Pripájam…');
+ live();
+};
+$('closeRemote').onclick=()=>remote.close();
+remote.onclose=()=>{stopMirror();refresh()};
+document.addEventListener('visibilitychange',()=>{
+ if(!remote.open)return;
+ if(document.hidden)stopMirror();
+ else live();
+});
+function gesture(kind,x=0,y=0,revision=controls){
+ if(revision===null||controls===null||sending)return;
+ live({kind,x,y,controls:revision});
+}
+for(const button of $('remoteKeys').children)button.onclick=()=>gesture(button.dataset.gesture);
+function point(e){
+ const r=mirror.getBoundingClientRect();
+ return {x:Math.floor((e.clientX-r.left)*mirror.width/r.width),
+         y:Math.floor((e.clientY-r.top)*mirror.height/r.height),time:e.timeStamp};
+}
+mirror.oncontextmenu=e=>e.preventDefault();
+mirror.onpointerdown=e=>{
+ if(!e.isPrimary){press=null;return}
+ if(e.button!==0||sending||controls===null)return;
+ mirror.setPointerCapture(e.pointerId);
+ press={...point(e),id:e.pointerId,controls};
+};
+mirror.onlostpointercapture=mirror.onpointercancel=()=>{press=null};
+mirror.onpointerup=e=>{
+ const start=press;
+ press=null;
+ if(!start||start.id!==e.pointerId)return;
+ const end=point(e),dx=end.x-start.x,dy=end.y-start.y;
+ const ax=Math.abs(dx),ay=Math.abs(dy);
+ // Match the physical panel's 48 px swipe and 650 ms long press.
+ let kind;
+ if(Math.max(ax,ay)>=48){
+   kind=ax>=ay?(dx<0?'swipe_left':'swipe_right'):(dy<0?'swipe_up':'swipe_down');
+ }else if(end.x<0||end.x>=mirror.width||end.y<0||end.y>=mirror.height)return;
+ else if(end.time-start.time>=650)kind='long_press';
+ else if(lastTap&&end.time-lastTap.time<=320&&Math.abs(lastTap.x-end.x)<=48&&Math.abs(lastTap.y-end.y)<=48)kind='double_tap';
+ else kind='tap';
+ lastTap=kind==='tap'?end:null;
+ const at=kind==='tap'||kind==='double_tap'?end:start;
+ gesture(kind,at.x,at.y,start.controls);
+};
 let albumData=null, choosing=false, selection=[], photoBusy=false, photoRevision=0;
 function drawAlbum(data){
  const rebuild=!albumData||albumData.ids.join()!==data.ids.join();
@@ -529,7 +671,7 @@ for(const button of $('operations').children)button.onclick=async()=>{
  try{await api('update',{action});notice('Požiadavka prijatá.');await refresh()}catch(e){handle(e)}
 };
 async function refresh(){
- if(busy||document.hidden||$('panel').hidden)return;
+ if(busy||document.hidden||$('panel').hidden||remote.open)return;
  busy=true;
  try{
    const s=await api('status');
