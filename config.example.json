@@ -1,4 +1,5 @@
 {
+  "admin": { "enabled": false, "port": 8080 },
   "location": {
     "place": "Hamuliakovo",
     "district": "Senec",
@@ -42,12 +43,15 @@
   },
   "media": {
     "enabled": true,
-    "base_url": "https://piratebay.party"
+    "base_url": "https://piratebay.party",
+    "tmdb_key": "",
+    "interval_minutes": 30
   },
   "internet": {
     "enabled": true,
     "interval_minutes": 10,
-    "size_mib": 16
+    "size_mib": 16,
+    "upload_mib": 2
   },
   "display": {
     "backend": "auto",
@@ -63,7 +67,8 @@
     "day_brightness": 100,
     "night_brightness": 24,
     "backlight_gpio": -1,
-    "fps": 15
+    "fps": 15,
+    "views": null
   },
   "touch": {
     "device": "auto",
@@ -75,5 +80,14 @@
     "max_x": 3900,
     "min_y": 200,
     "max_y": 3900
+  },
+  "weather": {
+    "interval_minutes": 15
+  },
+  "orbit": {
+    "starlink_ids": [
+      44714,
+      44718
+    ]
   }
 }

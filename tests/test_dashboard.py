@@ -3,7 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from meteo_sk.config import DisplayConfig, InternetConfig
 from meteo_sk.constants import VIEW_COUNT, VIEW_INTERNET, VIEW_MEDIA
@@ -38,7 +38,7 @@ class InternetTests(unittest.TestCase):
         now = time.time()
         with tempfile.TemporaryDirectory() as root:
             db = Path(root) / "speed.db"
-            history(db, SpeedSample(now - 8 * DAY, 10, 23))
+            history(db, SpeedSample(now - 31 * DAY, 10, 23))
             samples = [SpeedSample(now - 600, 73.2, 110), SpeedSample(now, None, None)]
             for s in samples:
                 history(db, s)
@@ -72,10 +72,17 @@ class UiTests(unittest.TestCase):
         ui = UIController(DisplayConfig(), state)
         state.launcher_open = True
         ui.render()
-        self.assertEqual({h.payload for h in ui.hits if h.action == "goto"}, set(range(VIEW_COUNT)))
+        page = {h.payload for h in ui.hits if h.action == "goto"}
+        self.assertEqual(len(page),12)
+        ui.handle_event(TouchEvent("swipe_left", 180, 90))
+        ui.render()
+        page.update(h.payload for h in ui.hits if h.action=="goto")
+        self.assertEqual(page, set(range(VIEW_COUNT)))
+        ui.handle_event(TouchEvent("swipe_right", 180, 90))
+        ui.render()
         ui.handle_event(TouchEvent("tap", 134, 18))
         self.assertTrue(state.auto_cycle)
-        ui.handle_event(TouchEvent("tap", 420, 270))
+        ui.handle_event(TouchEvent("tap", 65, 270))
         self.assertEqual(state.view_id, VIEW_MEDIA)
         state.media = ([], [MediaTitle("Title")] * 8)
         ui.render()
@@ -90,12 +97,12 @@ class UiTests(unittest.TestCase):
         state.launcher_open = True
         state.internet_enabled = True
         ui.render()
-        ui.handle_event(TouchEvent("tap", 220, 18))
+        ui.handle_event(TouchEvent("tap", 180, 270))
         self.assertEqual(state.view_id, VIEW_INTERNET)
         ui.render()
         ui.handle_event(TouchEvent("tap", 411, 20))
         self.assertTrue(state.measure_now.is_set())
-        for hours in (1, 6, 24):
+        for hours in (168, 720, 1, 6, 24):
             ui.handle_event(TouchEvent("tap", 389, 303))
             self.assertEqual(state.internet_hours, hours)
 

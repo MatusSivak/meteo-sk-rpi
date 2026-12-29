@@ -1,4 +1,4 @@
-"""Thread-safe shared application state for all 17 Meteo SK views."""
+"""Thread-safe shared application state for all 19 Meteo SK views."""
 
 from __future__ import annotations
 
@@ -273,6 +273,7 @@ class SpeedSample:
     at: float
     mbps: float | None
     ttfb: int | None
+    upload: float | None = None
 
 
 class AppState:
@@ -319,6 +320,26 @@ class AppState:
         self.force_waste_refresh = threading.Event()
         self.force_calendar_refresh = threading.Event()
         self.force_media = threading.Event()
+        self.force_fuel = threading.Event()
+        self.orbit_wake = threading.Event()
+        self.detail_wake = threading.Event()
+        self.restart = threading.Event()
+        self.screen = None
+        self.launcher_page = 0
+        self.orbit_ready = False
+        self.orbit_index = 0
+        self.orbit_names = ["ISS"]
+        self.orbit_data = None
+        self.orbit_message = "Načítavam dráhu…"
+        self.fuel_data = []
+        self.fuel_error = ""
+        self.fuel_weeks = 12
+        self.detail_request = None
+        self.detail_data = None
+        self.detail_page = 0
+        self.previous_chart = None
+        self.net_stats = {}
+        self.net_page = 0
         self.measure_now = threading.Event()
         self.stop_event = threading.Event()
 
@@ -335,6 +356,7 @@ class AppState:
         self.media_status = "Načítavam…"
         self.speed_samples: list[SpeedSample] = []
         self.internet_enabled = False
+        self.upload_enabled = False
         self.internet_interval = 600
         self.internet_hours = 24
         self.internet_status = "Meranie vypnuté"

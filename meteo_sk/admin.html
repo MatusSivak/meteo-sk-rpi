@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="sk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Meteo SK · Správa</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#65ead1;--line:#253448;--dim:#a7b9cd}
+body{margin:0;background:#09111e;color:#f4f8ff;font:15px/1.45 system-ui,sans-serif}
+main{width:min(560px,100%);margin:auto;padding:20px 16px 40px}
+[hidden]{display:none!important}
+header,nav,.row,label,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:20px}
+header strong{display:flex;align-items:center;gap:10px;font-size:21px;letter-spacing:-.7px}
+svg{color:var(--a)}
+h1,h2,p{margin:0}
+h1{font-size:23px;letter-spacing:-.6px}
+h2{font-size:17px}
+p,small,span{color:var(--dim)}
+p{font-size:14px;margin:6px 0 14px}
+button,input,select{font:inherit;border:1px solid var(--line);border-radius:11px;padding:10px;background:#162337;color:inherit;min-height:44px}
+button{font-weight:600;cursor:pointer}
+button:disabled{opacity:.35}
+button:active{transform:translateY(1px)}
+button:hover{border-color:var(--a)}
+nav{border-bottom:1px solid var(--line);margin-bottom:18px}
+nav button,#logout{color:var(--dim);background:transparent;border:0;font-size:14px}
+nav button{flex:1;padding:11px 0;border-radius:0;border-bottom:2px solid transparent}
+nav .selected{color:var(--a);border-color:var(--a)}
+.primary{background:var(--a);color:#082825;border:0;width:100%}
+.card{border-radius:18px;background:#101c2c;border:1px solid var(--line);padding:16px;margin:14px 0}
+#login{margin-top:12vh}
+#login input,.key input{width:100%;margin:7px 0 14px}
+#overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
+#summary{font-size:13px;color:var(--a)}
+#services{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 0}
+#services span{display:flex;align-items:center;gap:8px;font-size:14px}
+#services span:before{content:"";height:8px;width:8px;border-radius:100%;background:#556277}
+#services .ready{color:#eaf1ff}
+#services .ready:before{background:var(--a)}
+label,.item{padding:9px 0;min-height:54px}
+.item+ .item,label+label{border-top:1px solid var(--line)}
+.item label{flex:1;justify-content:start;padding:0;gap:10px;min-height:44px}
+.item button{width:44px;font-size:19px;padding:0}
+input[type=checkbox]{width:21px;height:21px;min-height:0;margin:0;accent-color:var(--a)}
+input[type=number]{width:85px;text-align:right}
+input,select{font-size:16px;background:#0a1422}
+.key{display:block}
+footer:has(#save[hidden]){position:static}
+footer{position:sticky;bottom:0;padding:12px 0;background:#09111ef5}
+footer button{flex:1}
+#notice{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:#d6fff5;color:#12333a;max-width:90%;width:max-content;padding:12px 17px;border-radius:12px;box-shadow:0 6px 26px #0007}
+#notice:empty{display:none}
+#cost{display:block;color:var(--a);margin:8px 0}
+</style>
+<main>
+<header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
+<button id="logout" hidden>Odhlásiť</button></header>
+<form id="login" class="card" hidden>
+<h1>Správa displeja</h1><p>Prihlás sa heslom nastaveným na Raspberry Pi.</p>
+<label for="password">Heslo</label><input id="password" type="password" autocomplete="current-password" required maxlength="256">
+<button class="primary">Prihlásiť sa</button>
+</form>
+<div id="panel" hidden>
+<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button></nav>
+<section id="overview">
+<div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
+<img id="screen" alt="Čakám na snímku displeja"></div>
+<div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
+</section>
+<section hidden>
+<h1>Poradie obrazoviek</h1><p>Šípkami upravíš poradie. Prvých 12 zapnutých obrazoviek nájdeš na prvej strane menu.</p>
+<div class="card"><label>Po spustení <select id="first"></select></label></div>
+<div id="views" class="card"></div>
+</section>
+<section hidden>
+<h1>Nastavenia</h1>
+<div class="card" id="display"><h2>Displej</h2></div>
+<div class="card" id="internet"><h2>Meranie internetu</h2></div>
+<div class="card" id="sources"><h2>Aktualizácie</h2></div>
+<div class="card" id="keys"><h2>API kľúče</h2><p>Prázdne polia ponechajú existujúce hodnoty.</p></div>
+</section>
+<footer><button id="restart">Reštartovať aplikáciu</button><button class="primary" id="save" hidden>Uložiť</button></footer>
+</div>
+<div id="notice" role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let timer, dirty=false, busy=false;
+function notice(message){
+  $('notice').textContent=message;
+  clearTimeout(timer);
+  timer=setTimeout(()=>$('notice').textContent='',5000);
+}
+function signedIn(ok){
+  $('panel').hidden=$('logout').hidden=!ok;
+  $('login').hidden=ok;
+  if(!ok){
+    $('screen').removeAttribute('src');
+    $('keys').querySelectorAll('input').forEach(el=>el.value='');
+  }
+}
+async function api(path,data){
+  const res=await fetch('/api/'+path,data===undefined?{}:{
+    method:'POST',headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(data)
+  });
+  if(res.status===401){
+    signedIn(false);
+    throw Error(path==='login'?'Nesprávne heslo.':'Prihlás sa znova.');
+  }
+  if(res.status===429) throw Error('Priveľa pokusov. Počkaj minútu.');
+  if(!res.ok) throw Error('Požiadavka zlyhala. Skontroluj zadané hodnoty.');
+  return res.json();
+}
+function handle(error){notice(error instanceof TypeError?'Displej neodpovedá.':error.message)}
+document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
+  document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==index);
+  document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('selected',i===index));
+  $('save').hidden=index===0;
+  if(!index) refresh();
+});
+const fields=[
+ ['display','display.day_brightness','Denný jas (%)'],['display','display.auto_night_dim','Nočné stlmenie'],
+ ['display','display.night_brightness','Nočný jas (%)'],['display','display.start_auto_cycle','Striedanie po štarte'],
+ ['display','display.auto_cycle_sec','Striedať každých (s)'],
+ ['internet','internet.enabled','Pravidelné testy'],['internet','internet.interval_minutes','Interval (min)'],
+ ['internet','internet.size_mib','Príjem (MiB)'],['internet','internet.upload_mib','Upload (MiB, 0 vypne)'],
+ ['sources','weather.interval_minutes','Počasie (min)'],['sources','media.enabled','Filmy a seriály'],
+ ['sources','media.interval_minutes','Rebríček (min)'],
+ ['keys','media.tmdb_key','TMDB API kľúč (v3)'],['keys','spotify.client_id','Spotify Client ID'],
+ ['keys','spotify.client_secret','Spotify Client Secret'],['keys','spotify.refresh_token','Spotify Refresh Token']
+];
+for(const [group,k,name] of fields){
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.textContent=name;
+  if(group==='keys') label.className='key';
+  input.id=k;
+  label.append(input);
+  $(group).append(label);
+}
+const cost=document.createElement('small');
+cost.id='cost';
+$('internet').append(cost);
+function estimate(){
+ const daily=(+$('internet.size_mib').value + +$('internet.upload_mib').value)*1440/+$('internet.interval_minutes').value/1024;
+ cost.textContent=$('internet.enabled').checked&&isFinite(daily)?'Približne '+daily.toFixed(2).replace('.',',')+' GiB denne':'';
+}
+function selected(){return Array.from($('views').querySelectorAll('input:checked'),el=>+el.value)}
+let names;
+function updateFirst(value=+$('first').value){
+ const ids=selected();
+ $('first').replaceChildren(...ids.map(i=>new Option(names[i],i)));
+ if(ids.includes(value)) $('first').value=value;
+ const rows=Array.from($('views').children);
+ rows.forEach((row,i)=>{
+   row.children[1].disabled=i===0;
+   row.children[2].disabled=i===rows.length-1;
+ });
+}
+function populate(data){
+ const v=data.values,ids=v['display.views'];
+ names=data.names;
+ $('views').replaceChildren();
+ for(const id of new Set([...ids,...data.order])){
+   const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input');
+   row.className='row item';
+   input.type='checkbox';input.value=id;input.checked=ids.includes(id);
+   label.append(input,names[id]);row.append(label);
+   for(const up of [true,false]){
+     const btn=document.createElement('button');
+     btn.textContent=up?'↑':'↓';
+     btn.setAttribute('aria-label',names[id]+(up?' nahor':' nadol'));
+     btn.onclick=()=>{
+       if(up) row.previousElementSibling.before(row);
+       else row.nextElementSibling.after(row);
+       dirty=true;updateFirst();
+     };
+     row.append(btn);
+   }
+   $('views').append(row);
+ }
+ updateFirst(v['display.start_view']);
+ for(const [group,k] of fields){
+   const el=$(k);
+   if(group==='keys'){
+     el.type='password';el.autocomplete='new-password';el.value='';
+     el.placeholder=data.configured.includes(k)?'Nastavené':'Nevyplnené';
+   }else if(data.limits[k]){
+     el.type='number';el.required=true;
+     [el.min,el.max]=data.limits[k];el.value=v[k];
+   }else{el.type='checkbox';el.checked=v[k]}
+ }
+ estimate();dirty=false;
+}
+$('panel').oninput=e=>{
+ dirty=true;
+ if($('views').contains(e.target)){
+   if(!selected().length){e.target.checked=true;notice('Ponechaj aspoň jednu obrazovku.')}
+   updateFirst();
+ }
+ estimate();
+};
+$('save').onclick=async()=>{
+ const v={'display.views':selected(),'display.start_view':+$('first').value};
+ for(const [group,k] of fields){
+   const el=$(k);
+   if(!el.checkValidity()){
+     document.querySelectorAll('nav button')[2].click();el.reportValidity();return;
+   }
+   if(group==='keys'){if(el.value.trim()) v[k]=el.value.trim()}
+   else v[k]=el.type==='checkbox'?el.checked:+el.value;
+ }
+ try{
+   populate(await api('settings',v));
+   notice('Uložené. Zmeny sa prejavia po reštarte aplikácie.');
+ }catch(e){handle(e)}
+};
+$('restart').onclick=async()=>{
+ if(!confirm((dirty?'Neuložené zmeny sa stratia. ':'')+'Reštartovať aplikáciu a odhlásiť sa?')) return;
+ try{
+   await api('restart',{});signedIn(false);
+   notice('Aplikácia sa reštartuje. O chvíľu sa prihlás znova.');
+ }catch(e){handle(e)}
+};
+async function refresh(){
+ if(busy||document.hidden||$('overview').hidden||$('panel').hidden)return;
+ busy=true;
+ try{
+   const s=await api('status');
+   $('summary').textContent=s.view+'  ·  jas '+s.brightness+' %';
+   $('screen').src='/api/screen.jpg?t='+Date.now();
+   $('services').replaceChildren(...Object.entries(s.services).map(([name,ok])=>{
+     const span=document.createElement('span');span.textContent=name;
+     span.className=ok?'ready':'';span.setAttribute('aria-label',name+(ok?' dostupné':' bez údajov'));return span;
+   }));
+ }catch(e){handle(e)}finally{busy=false}
+}
+async function openPanel(){
+ populate(await api('settings'));signedIn(true);document.querySelector('nav button').click();
+}
+$('login').onsubmit=async e=>{
+ e.preventDefault();
+ try{await api('login',{password:$('password').value});await openPanel()}catch(err){handle(err)}
+ finally{$('password').value=''}
+};
+$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(err){handle(err)}};
+openPanel().catch(e=>{signedIn(false);if(e.message!=='Prihlás sa znova.')handle(e)});
+setInterval(refresh,5000);
+</script>
+</html>

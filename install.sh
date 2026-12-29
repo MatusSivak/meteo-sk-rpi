@@ -10,7 +10,10 @@ echo "[1/4] Installing system dependencies via apt..."
 sudo apt-get update
 sudo apt-get install -y \
   python3 python3-pil python3-numpy python3-cryptography python3-evdev \
-  fonts-dejavu-core fonts-inter || true
+  python3-dev python3-venv build-essential python3-aiohttp python3-qrcode iputils-ping fonts-dejavu-core
+sudo apt-get install -y fonts-inter || true
+/usr/bin/python3 -m venv --system-site-packages "$APP_DIR/.venv"
+"$APP_DIR/.venv/bin/python" -m pip install 'ephem>=4.1,<5'
 
 echo "[2/4] Adding $USER_NAME to video, input & spi groups (for /dev/fb*, /dev/input/event*, /dev/spidev0.1)..."
 sudo usermod -aG video,input,spi "$USER_NAME"
@@ -35,4 +38,4 @@ echo "Done! Next steps:"
 echo "  1. Edit $APP_DIR/config.json"
 echo "  2. Calibrate your XPT2046 touchscreen: python3 $APP_DIR/calibrate_touch.py"
 echo "  3. Start now: sudo systemctl start meteo-sk.service"
-echo "     (or test interactively: python3 $APP_DIR/main.py)"
+echo "     (or test interactively: $APP_DIR/.venv/bin/python $APP_DIR/main.py)"

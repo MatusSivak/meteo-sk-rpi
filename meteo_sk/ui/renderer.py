@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 from ..config import DisplayConfig
 from ..constants import (
-    AUTO_CYCLE_SEQ,
+    DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -48,7 +48,6 @@ from .theme import (
     M_SUN,
     M_TEAL,
     M_TXT,
-    M_TXT_MUTED,
     M_TXT_SUB,
     draw_aa_circle,
     draw_bin_icon,
@@ -68,6 +67,8 @@ from .views.radar_view import render_radar, render_satellite
 from .views.spotify_view import render_spotify
 from .views.tapo_view import render_tapo
 from .views.internet_view import render_internet
+from .views.fuel_view import render_fuel
+from .views.orbit_view import render_orbit
 from .views.media_view import render_media
 from .views.waste_view import render_waste
 from .views.weather_view import (
@@ -94,6 +95,7 @@ _APP_ACCENTS = [
     M_TEAL,    # 13 Radar Obec
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
+    M_MINT, M_ACCENT, M_ORANGE,
 ]
 
 
@@ -142,6 +144,18 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         draw_aa_circle(canvas, cx, cy, 2, fill=(*M_TXT, 255))
     elif vid == VIEW_SATELLITE:  # Satellite
         draw_aa_circle(canvas, cx, cy, 7, fill=(*col, 150), outline=(255, 255, 255, 200), outline_w=1)
+    elif vid == VIEW_INTERNET:
+        d.arc((cx-9,cy-7,cx+9,cy+11),180,360,fill=col,width=2)
+        d.line((cx,cy+3,cx+5,cy-3),fill=M_TXT,width=2)
+        d.ellipse((cx-2,cy+1,cx+2,cy+5),fill=col)
+    elif vid == VIEW_ORBIT:
+        d.ellipse((cx-6,cy-6,cx+6,cy+6),fill=col)
+        d.ellipse((cx-11,cy-3,cx+11,cy+3),outline=M_TXT)
+        d.ellipse((cx+6,cy-10,cx+9,cy-7),fill=M_TXT)
+    elif vid == VIEW_FUEL:
+        d.rounded_rectangle((cx-8,cy-9,cx+2,cy+7),radius=2,outline=col,width=2)
+        d.rectangle((cx-5,cy-6,cx-1,cy-3),fill=M_TXT)
+        d.line([(cx+2,cy),(cx+5,cy),(cx+5,cy+5),(cx+8,cy+5),(cx+8,cy-5),(cx+5,cy-8)],fill=col,width=2)
     elif vid == VIEW_MEDIA:
         d.rounded_rectangle((cx - 9, cy - 7, cx + 9, cy + 7), radius=3, outline=col, width=2)
         d.polygon([(cx - 2, cy - 4), (cx - 2, cy + 4), (cx + 4, cy)], fill=col)
@@ -152,7 +166,7 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx + 5, cy - 5, cx - 5, cy + 5), fill=(*col, 250), width=2)
 
 
-def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order) -> None:
     canvas.paste(
         make_ambient_bg(
             "launcher_bg",
@@ -170,9 +184,11 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    # Dedicated Internet shortcut keeps all 16 grid tiles available.
-    draw_glass_surface(canvas, (182, 7, 259, 31), radius=12, fill=(*M_MINT, 30), border=(*M_MINT, 85), shadow=False)
-    hits.append(HitZone(179, 0, 262, 36, "goto", VIEW_INTERNET))
+    page_count = (len(order)+11)//12
+    page = state.launcher_page % page_count
+    if page_count > 1:
+        draw_glass_surface(canvas,(181,6,261,34),radius=12,fill=(*M_ACCENT,40),shadow=False)
+        hits.append(HitZone(179,0,263,39,"launcher_page"))
     auto_color = M_MINT if auto_cycle else M_TXT_SUB
     draw_glass_surface(canvas, (98, 7, 174, 31), radius=12, fill=(*auto_color, 30), border=(*auto_color, 85), shadow=False)
     hits.append(HitZone(94, 0, 178, 36, "toggle_auto"))
@@ -184,17 +200,18 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
     draw_text(draw, (136, 19), "Auto: Zap" if auto_cycle else "Auto: Vyp", size=11, color=auto_color, weight="semibold", anchor="mm")
-    draw_text(draw, (220, 19), "↓ Internet", size=12, color=M_MINT, weight="semibold", anchor="mm")
+    if page_count > 1:
+        draw_text(draw, (221, 19), f"‹   {page+1} / {page_count}   ›", 13, M_ACCENT, "bold", "mm")
     draw_text(draw, (308, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_AMBER if night_dim else M_TXT_SUB, weight="semibold", anchor="rm")
     draw_text(draw, (355, 19), "↻ Obnoviť", size=11, color=M_AMBER, weight="semibold", anchor="mm")
     draw_text(draw, (433, 19), "× Zavrieť", size=11, color=M_CORAL, weight="semibold", anchor="mm")
 
-    cols, rows = 4, 4
-    pad_x, pad_y, gap = 12, 40, 8
+    cols, rows = 4, 3
+    pad_x, pad_y, gap = 12, 44, 8
     tw = (SCREEN_W - 2 * pad_x - (cols - 1) * gap) // cols
     th = (SCREEN_H - pad_y - 12 - (rows - 1) * gap) // rows
 
-    tiles = (vid for vid in range(VIEW_COUNT) if vid != VIEW_INTERNET)
+    tiles = order[page*12:(page+1)*12]
     for idx, vid in enumerate(tiles):
         label, col = VIEW_NAMES[vid], _APP_ACCENTS[vid]
         r, c = divmod(idx, cols)
@@ -205,9 +222,9 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         fill = (*col, 38) if is_cur else (255, 255, 255, 14)
         bord = (*col, 130) if is_cur else (255, 255, 255, 24)
         draw_glass_surface(canvas, (x0, y0, x1, y1), radius=14, fill=fill, border=bord, shadow=False)
-        _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 23, col)
+        _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 28, col)
         draw = ImageDraw.Draw(canvas)
-        draw_text(draw, ((x0 + x1) // 2, y1 - 12), label, size=11, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
+        draw_text(draw, ((x0 + x1) // 2, y1 - 18), label, size=12, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
         hits.append(HitZone(x0, y0, x1, y1, "goto", vid))
 
 
@@ -216,19 +233,25 @@ class UIController:
 
     def __init__(self, cfg: DisplayConfig, state: AppState):
         self.cfg = cfg
+        self.order = cfg.views or DEFAULT_ORDER
+        self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM)] or self.order
+        if state.view_id not in self.order:
+            state.view_id = self.order[0]
+        state.launcher_page = self.order.index(state.view_id)//12
         self.state = state
         self.hits: list[HitZone] = []
 
     def render(self) -> Image.Image:
         canvas = Image.new("RGBA", (SCREEN_W, SCREEN_H), (10, 14, 24, 255))
         hits: list[HitZone] = []
+        canvas.info["navigation_order"] = self.order
 
         with self.state.lock:
             launcher = self.state.launcher_open
             vid = self.state.view_id % VIEW_COUNT
 
         if launcher:
-            _render_launcher(canvas, self.state, hits)
+            _render_launcher(canvas, self.state, hits, self.order)
         elif vid == VIEW_CAMERA:
             render_camera(canvas, self.state, hits)
         elif vid == VIEW_PRINTER_CAM:
@@ -239,6 +262,10 @@ class UIController:
             render_calendar(canvas, self.state, hits)
         elif vid == VIEW_FLIGHTS:
             render_flights(canvas, self.state, hits)
+        elif vid == VIEW_ORBIT:
+            render_orbit(canvas, self.state, hits)
+        elif vid == VIEW_FUEL:
+            render_fuel(canvas, self.state, hits)
         elif vid == VIEW_INTERNET:
             render_internet(canvas, self.state, hits)
         elif vid == VIEW_MEDIA:
@@ -267,11 +294,25 @@ class UIController:
         self.hits = hits
         return canvas.convert("RGB")
 
+    def _step(self, direction):
+        if self.state.launcher_open:
+            self._execute_action("launcher_page", None, 0, 0)
+        else:
+            idx = self.order.index(self.state.view_id)
+            self.switch_to_view(self.order[(idx + direction) % len(self.order)])
+
     def switch_to_view(self, new_view: int) -> None:
         now = time.monotonic()
         nv = new_view % VIEW_COUNT
+        if nv not in self.order:
+            return
         with self.state.lock:
             self.state.view_id = nv
+            self.state.launcher_page = self.order.index(nv)//12
+            self.state.detail_request = None
+            self.state.detail_data = None
+            if nv == VIEW_ORBIT:
+                self.state.orbit_wake.set()
             self.state.launcher_open = False
             self.state.generation += 1
             if nv == VIEW_CAMERA:
@@ -293,10 +334,10 @@ class UIController:
     def _execute_action(self, action: str, payload, tx: int, ty: int) -> bool:
         now = time.monotonic()
         if action == "prev":
-            self.switch_to_view(self.state.view_id - 1)
+            self._step(-1)
             return True
         if action == "next":
-            self.switch_to_view(self.state.view_id + 1)
+            self._step(1)
             return True
         if action == "launcher":
             with self.state.lock:
@@ -311,6 +352,8 @@ class UIController:
                 self.state.cam_wake.set()
             elif self.state.view_id == VIEW_PRINTER_CAM:
                 self.state.printer_cam_wake.set()
+            elif self.state.view_id == VIEW_ORBIT:
+                self.state.orbit_wake.set()
             return True
         if action == "goto":
             self.switch_to_view(int(payload))
@@ -336,6 +379,32 @@ class UIController:
             self.state.force_tapo_refresh.set()
             self.state.force_spotify_refresh.set()
             self.state.force_media.set()
+            self.state.force_fuel.set()
+            self.state.orbit_wake.set()
+            return True
+        if action == "launcher_page":
+            self.state.launcher_page = (self.state.launcher_page+1) % ((len(self.order)+11)//12)
+            self.state.bump()
+            return True
+        if action in ("detail","detail_back","trailer","net_tab","fuel_range","next_sat","orbit_refresh"):
+            with self.state.lock:
+                if action == "net_tab":
+                    self.state.net_page = payload
+                elif action == "fuel_range":
+                    self.state.fuel_weeks = 52 if self.state.fuel_weeks == 12 else 12
+                elif action in ("next_sat","orbit_refresh"):
+                    if action == "next_sat":
+                        self.state.orbit_index = (self.state.orbit_index+1) % len(self.state.orbit_names)
+                        self.state.orbit_data = None
+                    self.state.orbit_wake.set()
+                elif action == "trailer":
+                    self.state.detail_page ^= 1
+                else:
+                    self.state.detail_request = payload if action == "detail" else None
+                    self.state.detail_data = None
+                    self.state.detail_page = 0
+                    self.state.detail_wake.set()
+                self.state.generation += 1
             return True
         if action == "internet_test":
             with self.state.lock:
@@ -344,7 +413,7 @@ class UIController:
             return True
         if action == "internet_range":
             with self.state.lock:
-                self.state.internet_hours = {24: 1, 1: 6, 6: 24}[self.state.internet_hours]
+                self.state.internet_hours = {24: 168, 168: 720, 720: 1, 1: 6, 6: 24}[self.state.internet_hours]
                 self.state.generation += 1
             return True
         if action == "media_refresh":
@@ -533,9 +602,9 @@ class UIController:
         if ev.kind == "key":
             k = ev.key
             if k == "next":
-                self.switch_to_view(self.state.view_id + 1)
+                self._step(1)
             elif k == "prev":
-                self.switch_to_view(self.state.view_id - 1)
+                self._step(-1)
             elif k == "menu":
                 with self.state.lock:
                     self.state.launcher_open = not self.state.launcher_open
@@ -558,18 +627,8 @@ class UIController:
             self._execute_action("close_launcher", None, 0, 0)
             return
 
-        if ev.kind == "swipe_left":
-            if self.state.launcher_open:
-                self._execute_action("close_launcher", None, 0, 0)
-            else:
-                self.switch_to_view(self.state.view_id + 1)
-            return
-
-        if ev.kind == "swipe_right":
-            if self.state.launcher_open:
-                self._execute_action("close_launcher", None, 0, 0)
-            else:
-                self.switch_to_view(self.state.view_id - 1)
+        if ev.kind in ("swipe_left", "swipe_right"):
+            self._step(1 if ev.kind == "swipe_left" else -1)
             return
 
         if ev.kind == "long_press":
@@ -603,6 +662,10 @@ class UIController:
             self._execute_action("printer_cam_reconnect", None, 0, 0)
         elif vid == VIEW_FLIGHTS:
             self._execute_action("flight_range", None, 0, 0)
+        elif vid == VIEW_FUEL:
+            self.state.force_fuel.set()
+        elif vid == VIEW_ORBIT:
+            self.state.orbit_wake.set()
         elif vid == VIEW_INTERNET:
             self._execute_action("internet_range", None, 0, 0)
         elif vid == VIEW_MEDIA:
@@ -655,8 +718,8 @@ class UIController:
                 and now >= self.state.auto_cycle_next
             ):
                 cur_v = self.state.view_id
-                idx = AUTO_CYCLE_SEQ.index(cur_v) if cur_v in AUTO_CYCLE_SEQ else -1
-                nxt_v = AUTO_CYCLE_SEQ[(idx + 1) % len(AUTO_CYCLE_SEQ)]
+                idx = self.cycle.index(cur_v) if cur_v in self.cycle else -1
+                nxt_v = self.cycle[(idx + 1) % len(self.cycle)]
                 self.state.auto_cycle_next = now + float(self.cfg.auto_cycle_sec)
                 self.switch_to_view(nxt_v)
                 dirty = True

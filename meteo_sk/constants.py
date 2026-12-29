@@ -24,6 +24,8 @@ VIEW_RADAR_LOCAL = 13
 VIEW_SATELLITE = 14
 VIEW_MEDIA = 15
 VIEW_INTERNET = 16
+VIEW_ORBIT = 17
+VIEW_FUEL = 18
 
 VIEW_NAMES = [
     "Kamera",      # 0
@@ -43,24 +45,17 @@ VIEW_NAMES = [
     "Družica",     # 14
     "Filmy a seriály",  # 15
     "Internet",    # 16
+    "ISS a satelity",
+    "Ceny palív",
 ]
 VIEW_SHORT = [
     "KAM", "3D", "ČAS", "KAL", "LETY", "TAPO", "SPT", "ODP",
-    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ",
+    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
+# First page: everyday tools. Second page: detailed weather and maps.
+DEFAULT_ORDER = [2, 3, 8, 7, 0, 1, 5, 6, 15, 16, 17, 18, 4, 9, 10, 11, 12, 13, 14]
 
-# Auto-cycle sequence (skips live cameras 0 & 1)
-AUTO_CYCLE_SEQ = [
-    VIEW_CLOCK,
-    VIEW_CALENDAR,
-    VIEW_FLIGHTS,
-    VIEW_WASTE,
-    VIEW_WEATHER,
-    VIEW_HOURLY,
-    VIEW_RADAR_SK,
-    VIEW_RADAR_LOCAL,
-]
 
 FLIGHT_RANGES_KM = (30, 60, 120)
 FLIGHT_RANGES_NM = (17, 33, 65)

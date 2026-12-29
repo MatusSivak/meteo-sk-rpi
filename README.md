@@ -4,13 +4,15 @@ Full-featured port & landscape upgrade of **Meteo SK 8.0** from ESP32-C3 (240×2
 
 Runs directly on the Linux framebuffer (`/dev/fb1` or `/dev/fb0`) with zero X11/Wayland desktop overhead (works great on **Raspberry Pi OS Lite**), and also supports Pygame/X11 for desktop testing.
 
-## Film and series charts and internet speed
+## Dashboard, monitoring and mobile administration
 
 [Slovenský návod na aktualizáciu a nastavenie](PREHLAD.md)
 
-The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/day plus overhead), including with older configuration files. Set `internet.enabled` to `false` to disable it. The media view keeps the site's ordering of videos posted within 48 hours and shows up to ten distinct films and ten series.
+Default speed tests transfer 16 MiB down and 2 MiB up every ten minutes (2.53 GiB/day plus overhead), even with an existing config. Set `internet.enabled` to `false` to disable both tests and minute connectivity checks. Use `internet.upload_mib` of zero for download only.
 
-## Features (17 views + Quick Launcher)
+Run `bash install.sh` after updating to install the new dependencies. Mobile administration is disabled by default. Run `.venv/bin/python main.py --setup-admin` as the service user, restart the service and verify the displayed SHA-256 certificate fingerprint before logging in from your private network. Keep the port private. The live preview can include camera and calendar data. See [PREHLAD.md](PREHLAD.md) for all settings and data sources.
+
+## Features (19 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -29,9 +31,11 @@ The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/d
 | 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
 | 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
 | 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
-| 15 | **Filmy a seriály** | Two tabs, five entries per page, automatic refresh every 30 minutes |
-| 16 | **Internet** | Download rate, time to first byte and selectable 1/6/24-hour charts |
-| — | **Rýchle Menu** | 4×4 touch grid plus Internet, Auto, Refresh and Close in the header |
+| 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
+| 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
+| 17 | **ISS a satelity** | Day/night world map, orbital tracks, local viewing predictions and selected Starlinks |
+| 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
+| — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
 
 Plus:
 - **Automatic Night Dimming** based on sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
@@ -63,6 +67,8 @@ You should see `/dev/fb1` (or `/dev/fb0` at 480×320) and an input device named 
 
 ## 2. Install & Configure
 
+Use Raspberry Pi OS Bookworm or newer. Run the installer as the regular Raspberry Pi user. It calls sudo where needed.
+
 ```bash
 chmod +x install.sh calibrate_touch.py main.py get_spotify_token.py
 ./install.sh
@@ -88,7 +94,7 @@ Tap each of the 4 corner crosshairs with your finger or stylus. This creates `to
 
 Run interactively to test:
 ```bash
-python3 main.py
+.venv/bin/python main.py
 ```
 
 Or start the systemd background service (enabled automatically by `install.sh`):
@@ -98,17 +104,17 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 17 screens offline to PNG files:
+You can also render all 19 screens offline to PNG files:
 ```bash
-python3 main.py --render-demo ./preview_shots
+.venv/bin/python main.py --render-demo ./preview_shots
 ```
 Or run in a desktop window (requires `pygame`):
 ```bash
-python3 main.py --backend pygame
+.venv/bin/python main.py --backend pygame
 ```
 
 ## Touch & Gesture Controls
-- **Bottom bar**: `◀` / `▶` switch views, `MENU` opens 4×4 launcher, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
+- **Bottom bar**: `◀` / `▶` switch views, `MENU` opens the paged launcher, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
 - **Swipe Left / Right**: Next / previous view.
-- **Swipe Down** (or double-tap empty space): Open 4×4 Launcher menu.
+- **Swipe Down** (or double-tap empty space): Open the launcher. Swipe horizontally or tap the page indicator to change pages.
 - **Long Press** (0.65 s): Context action (Camera rescan, Flight range, Tapo rescan, Spotify shuffle, Waste 14d/28d, Radar play/pause, Weather refresh).

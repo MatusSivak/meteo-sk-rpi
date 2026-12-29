@@ -123,8 +123,11 @@ def refresh_media(cfg: MediaConfig, state: AppState) -> bool:
     return True
 
 
-def run_media(cfg: MediaConfig, state: AppState) -> None:
+def run_media(cfg: MediaConfig, state: AppState, path) -> None:
+    from .cinema import remember_chart
     while not state.stop_event.is_set():
         state.force_media.clear()
         ok = refresh_media(cfg, state)
-        state.force_media.wait(1800 if ok else 300)
+        if ok:
+            remember_chart(path, state)
+        state.force_media.wait(60 * cfg.interval_minutes if ok else 300)

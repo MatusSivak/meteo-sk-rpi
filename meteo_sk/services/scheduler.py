@@ -18,6 +18,10 @@ from .shmu import refresh_alerts, refresh_radar, refresh_satellite
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
 from .media import run_media
+from .cinema import run_details
+from .orbit import run_orbit
+from .fuel import run_fuel
+from .connectivity import run_connectivity
 from .internet import run_internet
 from .waste import rebuild_waste_offline, refresh_waste
 from .weather import init_location, refresh_air, refresh_forecast, resolve_place_shmu
@@ -46,6 +50,8 @@ class ServiceScheduler:
 
         workers = [
             ("meteo-core", self._meteo_loop),
+            ("orbit", lambda: run_orbit(self.cfg.orbit, self.state)),
+            ("fuel", lambda: run_fuel(self.state)),
             ("flights-adsb", self._flight_loop),
             ("ip-camera", self.camera_worker.run_forever),
             ("printer-camera", self.printer_camera_worker.run_forever),
@@ -55,13 +61,16 @@ class ServiceScheduler:
         ]
         if self.cfg.internet.enabled is True:
             self.state.internet_enabled = True
+            self.state.upload_enabled = bool(self.cfg.internet.upload_mib)
             minutes = self.cfg.internet.interval_minutes
             self.state.internet_interval = 60 * (minutes if type(minutes) is int and 1 <= minutes <= 1440 else 10)
             self.state.internet_status = "Načítavam…"
             path = Path(self.cfg.cache_path).with_name(".internet.sqlite3")
+            workers.append(("connectivity", lambda: run_connectivity(self.state, path)))
             workers.append(("internet", lambda: run_internet(self.cfg.internet, self.state, path)))
         if self.cfg.media.enabled is True:
-            workers.append(("media", lambda: run_media(self.cfg.media, self.state)))
+            workers.append(("media", lambda: run_media(self.cfg.media, self.state, Path(self.cfg.cache_path))))
+            workers.append(("details", lambda: run_details(self.cfg.media, self.state)))
         else:
             self.state.media_status = "Prehľad je vypnutý"
         for name, target in workers:
@@ -73,6 +82,9 @@ class ServiceScheduler:
         self.state.stop_event.set()
         self.state.measure_now.set()
         self.state.force_media.set()
+        self.state.force_fuel.set()
+        self.state.orbit_wake.set()
+        self.state.detail_wake.set()
         self.state.cam_wake.set()
         self.state.printer_cam_wake.set()
         self.state.tapo_cmd_event.set()
@@ -103,7 +115,7 @@ class ServiceScheduler:
             if manual or now >= due_wx:
                 self.state.set_status("Načítavam počasie...")
                 ok = refresh_forecast(self.state)
-                due_wx = time.monotonic() + (900.0 if ok else 60.0)
+                due_wx = time.monotonic() + (60 * self.cfg.weather.interval_minutes if ok else 60.0)
 
             if manual or self.state.force_calendar_refresh.is_set() or now >= due_cal:
                 self.state.force_calendar_refresh.clear()

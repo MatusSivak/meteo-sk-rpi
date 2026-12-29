@@ -704,12 +704,13 @@ def draw_modern_dock(
     draw_text(od, (center_x, 11), title, size=11, color=M_TXT_SUB, weight="semibold", anchor="mm")
 
     step = 10
-    total_w = (VIEW_COUNT - 1) * step
+    order = canvas.info.get("navigation_order", range(VIEW_COUNT))
+    total_w = (len(order) - 1) * step
     dx0 = center_x - total_w // 2
     dy = 25
-    for i in range(VIEW_COUNT):
+    for i, current in enumerate(order):
         x = dx0 + i * step
-        if i == view_id:
+        if current == view_id:
             od.rounded_rectangle((x - 6, dy - 2, x + 6, dy + 2), radius=2, fill=(*(M_ACCENT if auto_cycle else M_TXT), 240))
         else:
             od.ellipse((x - 2, dy - 2, x + 2, dy + 2), fill=(255, 255, 255, 52))

@@ -21,3 +21,6 @@ devices.json
 tuya-raw.json
 snapshot.json
 .internet.sqlite3*
+.meteo-admin/
+.meteo-private-*
+.media-history.*

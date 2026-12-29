@@ -1,53 +1,80 @@
-# Filmy, seriály a meranie internetu
+# Meteo SK pre Raspberry Pi
 
-## Aktualizácia na Raspberry Pi
+## Aktualizácia
 
-V priečinku projektu si najprv ulož prípadné vlastné zmeny. Potom spusti nasledujúce príkazy.
+V priečinku projektu si ulož vlastné úpravy sledovaných súborov. Na Raspberry Pi OS Bookworm alebo novšom spusti príkazy ako používateľ, pod ktorým beží služba.
 
 ```bash
 git fetch origin
 git switch tuya-internet
 git pull --ff-only origin tuya-internet
+bash install.sh
 sudo systemctl restart meteo-sk.service
 ```
 
-Ak si predtým inštaloval službu s virtuálnym prostredím pre termostaty, pred reštartom znovu spusti `bash install.sh`. Inštalátor nastaví systémový Python a zachová existujúci súbor `config.json`. Staré nastavenia termostatov sa ignorujú. Lokálne údaje ani kľúče sa nemažú.
+Inštalátor zachová existujúci `config.json` a kalibráciu dotyku. Pre výpočty dráh nainštaluje PyEphem do `.venv` a nastaví službu na používanie tohto prostredia. Pri aktualizácii zo ZIP súboru v priečinku projektu stačia posledné dva príkazy. Staré nastavenia termostatov sa ignorujú.
+
+**Pred prvým spustením na dátovo obmedzenom pripojení** skontroluj časť Internet. Predvolené testy prenesú približne 2,53 GiB denne aj pri staršom nastavení.
+
+## Správa z mobilu
+
+Správa je voliteľná. Na Raspberry Pi si nastav vlastné heslo s dĺžkou 12 až 256 znakov.
+
+```bash
+.venv/bin/python main.py --setup-admin
+sudo systemctl restart meteo-sk.service
+```
+
+1. Pripoj mobil k rovnakej domácej sieti a otvor vypísanú HTTPS adresu. Predvolený port je 8080. Certifikát je podpísaný lokálne. Pred zadaním hesla skontroluj, že jeho odtlačok SHA-256 sa zhoduje s výpisom na Pi.
+2. V **Prehľade** uvidíš aktuálny obraz každých päť sekúnd aj dostupnosť údajov služieb. Snímka môže obsahovať súkromné údaje kalendára alebo obraz kamery. Správa prijíma iba lokálne a súkromné IPv4 adresy. Port nesprístupňuj cez internet ani cez verejnú proxy.
+3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Prvých dvanásť je na prvej strane. Na Pi prepni stranu potiahnutím do boku alebo ťuknutím na číslo strany. Automatické striedanie vynecháva kamery. Skrytie dlaždice ponechá službu na pozadí aktívnu.
+4. V **Nastaveniach** zmeníš jas, nočné stlmenie, čas striedania, intervaly počasia, rebríčka a testov siete. Prázdne polia kľúčov zachovajú pôvodnú hodnotu. Na odstránenie kľúča ho vymaž priamo v `config.json`.
+5. Stlač **Uložiť** a potom **Reštartovať aplikáciu**. Zmeny sa použijú po reštarte. Prihlásenie platí najviac hodinu.
+
+Heslo zmeníš opakovaním nastavenia. Vygeneruje sa aj nový certifikát s platnosťou rok. Súbory v `.meteo-admin/` a `config.json` patria iba používateľovi služby. API kľúče sú v lokálnom konfiguračnom súbore uložené v otvorenom tvare. Správu vypneš nastavením `admin.enabled` na `false` a reštartom služby.
 
 ## Filmy a seriály
 
-V menu otvor dlaždicu **Filmy a seriály** vpravo dole. Kategóriu vyber hore, tlačidlom vpravo hore prepínaj strany po piatich tituloch. **Obnoviť** alebo dlhé podržanie spustí nové načítanie.
+Rebríček číta poradie [videí pridaných za 48 hodín](https://piratebay.party/top/48h200). Zdroj neuvádza presné počty stiahnutí. Panel ponechá najviac desať rôznych titulov v každej kategórii. Názvy a epizódy rozpoznáva z textu, pri podobných názvoch sa môže pomýliť. Aplikácia číta iba HTML tabuľku, videá nesťahuje. Predvolená obnova je každých 30 minút. Pri chybe skúsi zdroj o päť minút a po dvoch hodinách staré výsledky skryje. Zdroj nemusí byť dostupný v každej sieti.
 
-Panel číta [Top 100 videí za 48 hodín](https://piratebay.party/top/48h200). Zdroj zoraďuje položky pridané počas posledných 48 hodín. Presné počty stiahnutí neuvádza. Poradie ostáva zachované v každej kategórii. Program vyberá najviac desať rôznych titulov. Viac vydaní filmu s rovnakým názvom a rokom spojí. Pri seriáli zobrazí najvyššie umiestnenú epizódu. Rozpoznávanie názvu, roka a epizódy vychádza z textu na stránke, preto sa pri neobvyklých názvoch môže pomýliť.
-
-Po spustení sa každých 30 minút načíta iba HTML tabuľka rebríčka. Aplikácia nespúšťa skripty stránky, neotvára odkazy na súbory a nesťahuje videá. Pri výpadku označí posledné výsledky, skúsi obnovu po piatich minútach a po dvoch hodinách staré údaje skryje. Zdroj môže byť v niektorých sieťach nedostupný.
-
-Voliteľná sekcia `media` v `config.json` umožňuje vypnúť načítanie pomocou `enabled: false`. Prípadná alternatívna adresa musí mať rovnakú štruktúru HTML a cestu `/top/48h200`.
-
-```json
-{
-  "media": {
-    "enabled": true,
-    "base_url": "https://piratebay.party"
-  }
-}
-```
-
-Offline ukážky všetkých obrazoviek vytvoríš príkazom `python3 main.py --render-demo preview_shots`. Testy spustíš cez `python3 -m unittest discover -s tests`.
+- Hore prepni kategóriu alebo stranu. Šípky a označenie **NOVÉ** porovnávajú poradie s poslednou uloženou snímkou zo včera v `.media-history.json`. Objavia sa po nazbieraní údajov.
+- Ťuknutím na názov otvoríš detail. Bez kľúča používa Cinemeta a plagáty z MetaHub. Popis býva anglický. Ak existuje trailer, **Trailer QR** ukáže odkaz na YouTube.
+- Pre slovenské popisy, hodnotenie TMDB a slovenské predplatné podľa JustWatch doplň [TMDB API kľúč v3](https://www.themoviedb.org/settings/api) v správe alebo do `media.tmdb_key`. Pri chýbajúcom preklade sa použije čeština alebo angličtina. Pri chybe TMDB sa skúsi Cinemeta. Dostupnosť údajov závisí od titulu.
+- This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by JustWatch.
 
 ## Internet
-
-Východiskové nastavenie platí aj pre starší `config.json`. Na obmedzenom pripojení ho zmeň pred spustením. Hodnota `enabled` nastavená na `false` meranie vypne.
 
 ```json
 {
   "internet": {
     "enabled": true,
     "interval_minutes": 10,
-    "size_mib": 16
+    "size_mib": 16,
+    "upload_mib": 2
   }
 }
 ```
 
-- Interval môže byť 1 až 1440 celých minút a objem dát 1 až 64 celých MiB. Pri 16 MiB každých 10 minút je to 144 testov, 2,25 GiB denne a 67,5 GiB za 30 dní plus sieťová réžia. Manuálne merania spotrebujú ďalšie dáta.
-- **Zmerať** spustí test hneď a posunie nasledujúce automatické meranie. Tlačidlom v dolnej lište prepínaš poslednú 1 hodinu, 6 hodín a 24 hodín. Výsledky sa ukladajú na 7 dní v súbore `.internet.sqlite3` vedľa lokálnej cache. Červená značka označuje neúspešný test. Priemer zahŕňa iba úspešné merania.
-- Meria sa prenos jedného úseku súboru cez HTTPS zo servera `fsn1-speed.hetzner.com` na Raspberry Pi. **Prvé dáta** udávajú čas od začatia požiadavky po prvý bajt vrátane spojenia a TLS. Výsledok ovplyvňuje Wi-Fi, sieťová karta Pi, zaťaženie aj trasa k serveru. Meranie nepokrýva upload ani ICMP ping. Ak server nevráti požadovaný rozsah, panel test ukončí.
+- Interval môže byť 1 až 1440 minút, príjem 1 až 64 MiB a upload 0 až 16 MiB. Nula vypne upload. Nastavenie `internet.enabled` na `false` vypne aj kontroly spojenia. Predvolene ide o 144 meraní denne, približne 75,94 GiB za 30 dní plus sieťová réžia. Manuálne merania spotrebujú ďalšie dáta.
+- **Príjem** meria jeden úsek súboru z Hetzneru. **Upload** odošle prázdne bajty na testovací server WTNNet a zahŕňa čas spojenia cez HTTPS. **Prvé dáta** udávajú čas do prvého bajtu pri sťahovaní. Výsledky ovplyvňuje aj Wi-Fi, sieťová karta Pi a trasa k serveru.
+- **Zmerať** začne nový test a posunie ďalšie plánované meranie. V dolnej lište vyber 1, 6 či 24 hodín alebo 7 či 30 dní. Lokálna databáza `.internet.sqlite3` zachová pri aktualizácii pôvodné merania. Chýbajúce výsledky sa do priemeru nezapočítajú.
+- **Stav siete** každú minútu kontroluje spojenie štyrmi ICMP paketmi na 1.1.1.1. Zobrazuje posledný priemerný ping, priemer absolútnych rozdielov susedných odoziev a stratu paketov. Ak ICMP zlyhá, skúsi TCP na porte 443 na 1.1.1.1 a 8.8.8.8 a pri neúspechu lokálny router. Router môže mať ICMP zablokované.
+- Počet výpadkov, ich trvanie a dostupnosť sú odhady za posledných 24 hodín sledovania s minútovým rozlíšením. Krátke výpadky môže kontrola vynechať. Dlhé medzery medzi kontrolami sa nezapočítavajú ako výpadok.
+
+## ISS a satelity
+
+Ťukni na **Satelit** vpravo hore. Zlatá čiara je predošlých 20 minút, biela ukazuje ďalších 80 minút a zelený bod je tvoja poloha z nastavení. Mapa používa dáta Natural Earth 1:110m. PyEphem vypočíta polohu približne každé štyri sekundy z dráhových údajov Where the ISS at a CelesTrak. Tie sa obnovujú každých šesť hodín. Ak časť zdroja vypadne, aplikácia používa posledné dostupné dráhy najviac desať dní od ich epochy.
+
+Predpoveď hľadá počas nasledujúcich siedmich dní osvetlený prelet aspoň 10° nad obzorom, keď je Slnko nižšie ako 6° pod obzorom. Viditeľnosť závisí aj od oblačnosti a jasnosti satelitu. Skontroluj časové pásmo Raspberry Pi. Pre Hamuliakovo použi `Europe/Bratislava`. Položka `orbit.starlink_ids` obsahuje najviac šesť čísel NORAD, predvolene 44714 a 44718. Prázdny zoznam ponechá len ISS.
+
+## Ceny palív
+
+Panel zobrazuje celoštátne týždenné priemery benzínu 95 a nafty z Oil Bulletin cez [fuel-prices.eu](https://www.fuel-prices.eu/Slovakia/), dátum údajov, zmenu v centoch na liter a cenu 50 litrov. Tlačidlom vpravo dole prepneš 12 a 52 týždňov. Obnova sa skúša každých šesť hodín. Ceny konkrétnych čerpacích staníc sa môžu líšiť.
+
+## Overenie
+
+```bash
+.venv/bin/python main.py --render-demo preview_shots
+.venv/bin/python -m unittest discover -s tests
+sudo journalctl -u meteo-sk.service -n 50
+```
