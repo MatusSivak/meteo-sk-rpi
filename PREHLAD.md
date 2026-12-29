@@ -28,10 +28,16 @@ sudo systemctl restart meteo-sk.service
 1. Pripoj mobil k rovnakej domácej sieti a otvor vypísanú HTTPS adresu. Predvolený port je 8080. Certifikát je podpísaný lokálne. Pred zadaním hesla skontroluj, že jeho odtlačok SHA-256 sa zhoduje s výpisom na Pi.
 2. V **Prehľade** uvidíš aktuálny obraz každých päť sekúnd aj dostupnosť údajov služieb. Snímka môže obsahovať súkromné údaje kalendára alebo obraz kamery. Správa prijíma iba lokálne a súkromné IPv4 adresy. Port nesprístupňuj cez internet ani cez verejnú proxy.
 3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Prvých dvanásť je na prvej strane. Na Pi prepni stranu potiahnutím do boku alebo ťuknutím na číslo strany. Automatické striedanie vynecháva kamery. Skrytie dlaždice ponechá službu na pozadí aktívnu.
-4. V **Nastaveniach** zmeníš jas, nočné stlmenie, čas striedania, intervaly počasia, rebríčka a testov siete. Prázdne polia kľúčov zachovajú pôvodnú hodnotu. Na odstránenie kľúča ho vymaž priamo v `config.json`.
-5. Stlač **Uložiť** a potom **Reštartovať aplikáciu**. Zmeny sa použijú po reštarte. Prihlásenie platí najviac hodinu.
+4. V **Nastaveniach** zmeníš jas, nočné stmievanie, čas striedania, intervaly počasia, rebríčka a testov siete. Prázdne polia kľúčov zachovajú pôvodnú hodnotu. Na odstránenie kľúča ho vymaž priamo v `config.json`.
+5. Stlač **Uložiť**. Jas a stmievanie sa upravia hneď. Pri ostatných zmenách stlač aj **Reštartovať aplikáciu**. Prihlásenie platí najviac hodinu.
 
 Heslo zmeníš opakovaním nastavenia. Vygeneruje sa aj nový certifikát s platnosťou rok. Súbory v `.meteo-admin/` a `config.json` patria iba používateľovi služby. API kľúče sú v lokálnom konfiguračnom súbore uložené v otvorenom tvare. Správu vypneš nastavením `admin.enabled` na `false` a reštartom služby.
+
+## Nočné stmievanie
+
+V hlavnom menu na displeji ťukni vľavo hore na **Stmievanie Zap** alebo **Stmievanie Vyp**. Nápis ukazuje aktuálne nastavenie. Pri vypnutí zostane celý deň aj noc nastavený denný jas. Pri zapnutí sa po západe slnka použije nočný jas. Dotyk obrazovku na 15 sekúnd rozjasní. Bez údajov o slnku sa nočný jas používa od 21.00 do 6.30.
+
+Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reštarte. Ak vidíš **Neuložené**, ostalo pôvodné nastavenie. Skontroluj oprávnenia na zápis do priečinka s konfiguráciou. V mobile nájdeš rovnakú voľbu v **Nastavenia → Displej → Nočné stmievanie**.
 
 ## Domov a oznamy
 

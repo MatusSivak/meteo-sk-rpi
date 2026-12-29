@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from meteo_sk.config import DisplayConfig, InternetConfig
+from meteo_sk.config import DisplayConfig, InternetConfig, load_config
 from meteo_sk.constants import VIEW_COUNT, VIEW_INTERNET, VIEW_MEDIA
 from meteo_sk.hardware.touch import TouchEvent
 from meteo_sk.services.internet import DAY, history, measure, run_internet
@@ -67,6 +67,46 @@ class InternetTests(unittest.TestCase):
 
 
 class UiTests(unittest.TestCase):
+    @patch("meteo_sk.ui.renderer.datetime.datetime")
+    def test_persistent_dimming(self, clock):
+        clock.now.return_value.hour = 23
+        clock.now.return_value.minute = 30
+        clock.now.return_value.strftime.return_value = "23:30"
+        clock.now.return_value.day = 1
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "custom.json"
+            path.write_text('{"display":{"day_brightness":81,"night_brightness":21},"camera":{"ip":"example"}}')
+            state = AppState(start_view=19)
+            state.launcher_open = True
+            ui = UIController(load_config(path).display, state, config_path=path)
+            for _ in range(20):
+                ui.tick()
+            self.assertEqual(state.brightness_pct, 21)
+            for expected, brightness in ((False, 81), (True, 21)):
+                ui.render()
+                ui.handle_event(TouchEvent("tap", 55, 20))
+                self.assertEqual(ui.cfg.auto_night_dim, expected)
+                self.assertTrue(state.launcher_open)
+                state.wake_until = 0  # Simulate the end of the temporary wake period.
+                for _ in range(20):
+                    ui.tick()
+                self.assertEqual(state.night_dimmed, expected)
+                self.assertEqual(state.brightness_pct, brightness)
+                cfg = load_config(path)
+                self.assertEqual(cfg.display.auto_night_dim, expected)
+                self.assertEqual(cfg.camera.ip, "example")
+                ui = UIController(cfg.display, state, config_path=path)
+
+    def test_dimming_save_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            state = AppState(start_view=19)
+            state.launcher_open = True
+            ui = UIController(DisplayConfig(), state, config_path=Path(root) / "missing" / "config.json")
+            ui.render()
+            ui.handle_event(TouchEvent("tap", 55, 20))
+            self.assertTrue(ui.cfg.auto_night_dim)
+            self.assertGreater(ui.dim_save_error_until, time.monotonic())
+
     def test_navigation(self):
         state = AppState()
         state.view_id = 19

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -221,6 +222,25 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     else:
         cfg.calendar.ical_urls = [u.strip() for u in cfg.calendar.ical_urls if isinstance(u, str) and u.strip()]
     return cfg
+
+
+def write_private(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".meteo-private-", delete=False) as f:
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(f.name, path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def merge(path, updates):
+    raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for key, value in updates.items():
+        section, name = key.split(".")
+        raw.setdefault(section, {})[name] = value
+    write_private(path, json.dumps(raw, indent=2, ensure_ascii=False).encode() + b"\n")
 
 
 class LocalCache:

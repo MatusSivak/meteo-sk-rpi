@@ -21,7 +21,7 @@ p,small,span{color:var(--dim)}
 p{font-size:14px;margin:6px 0 14px}
 button,input,select{font:inherit;border:1px solid var(--line);border-radius:11px;padding:10px;background:#162337;color:inherit;min-height:44px}
 button{font-weight:600;cursor:pointer}
-button:disabled{opacity:.35}
+button:disabled,input:disabled{opacity:.45}
 button:active{transform:translateY(1px)}
 button:hover{border-color:var(--a)}
 nav{border-bottom:1px solid var(--line);margin-bottom:18px}
@@ -121,7 +121,7 @@ document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
   if(!index) refresh();
 });
 const fields=[
- ['display','display.day_brightness','Denný jas (%)'],['display','display.auto_night_dim','Nočné stlmenie'],
+ ['display','display.day_brightness','Denný jas (%)'],['display','display.auto_night_dim','Nočné stmievanie'],
  ['display','display.night_brightness','Nočný jas (%)'],['display','display.start_auto_cycle','Striedanie po štarte'],
  ['display','display.auto_cycle_sec','Striedať každých (s)'],
  ['internet','internet.enabled','Pravidelné testy'],['internet','internet.interval_minutes','Interval (min)'],
@@ -148,7 +148,7 @@ function estimate(){
  cost.textContent=$('internet.enabled').checked&&isFinite(daily)?'Približne '+daily.toFixed(2).replace('.',',')+' GiB denne':'';
 }
 function selected(){return Array.from($('views').querySelectorAll('input:checked'),el=>+el.value)}
-let names;
+let names, initialDimming;
 function updateFirst(value=+$('first').value){
  const ids=selected();
  $('first').replaceChildren(...ids.map(i=>new Option(names[i],i)));
@@ -162,6 +162,7 @@ function updateFirst(value=+$('first').value){
 function populate(data){
  const v=data.values,ids=v['display.views'];
  names=data.names;
+ initialDimming=v['display.auto_night_dim'];
  $('views').replaceChildren();
  for(const id of new Set([...ids,...data.order])){
    const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input');
@@ -192,9 +193,13 @@ function populate(data){
      [el.min,el.max]=data.limits[k];el.value=v[k];
    }else{el.type='checkbox';el.checked=v[k]}
  }
- estimate();dirty=false;
+ updateDimming();estimate();dirty=false;
+}
+function updateDimming(){
+ $('display.night_brightness').disabled=!$('display.auto_night_dim').checked;
 }
 $('panel').oninput=e=>{
+ if(e.target.id==='display.auto_night_dim') updateDimming();
  dirty=true;
  if($('views').contains(e.target)){
    if(!selected().length){e.target.checked=true;notice('Ponechaj aspoň jednu obrazovku.')}
@@ -206,6 +211,7 @@ $('save').onclick=async()=>{
  const v={'display.views':selected(),'display.start_view':+$('first').value};
  for(const [group,k] of fields){
    const el=$(k);
+   if(el.disabled) continue;
    if(!el.checkValidity()){
      document.querySelectorAll('nav button')[2].click();el.reportValidity();return;
    }
@@ -213,8 +219,10 @@ $('save').onclick=async()=>{
    else v[k]=el.type==='checkbox'?el.checked:+el.value;
  }
  try{
+   // Preserve changes made on the touchscreen while this form was open.
+   if(v['display.auto_night_dim']===initialDimming) delete v['display.auto_night_dim'];
    populate(await api('settings',v));
-   notice('Uložené. Zmeny sa prejavia po reštarte aplikácie.');
+   notice('Jas a stmievanie platia hneď. Ostatné zmeny po reštarte.');
  }catch(e){handle(e)}
 };
 $('restart').onclick=async()=>{

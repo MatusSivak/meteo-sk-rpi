@@ -141,7 +141,8 @@ class AdminTest(AioHTTPTestCase):
         with patch("getpass.getpass", return_value="example-test-password"), patch("builtins.print"):
             admin.setup(self.p)
         self.s = AppState()
-        return admin.application(self.p, self.s)
+        self.display = load_config(self.p).display
+        return admin.application(self.p, self.s, self.display)
 
     async def test_access_control(self):
         self.assertFalse(admin.local("8.8.8.8"))
@@ -176,8 +177,13 @@ class AdminTest(AioHTTPTestCase):
             self.assertEqual(r.status, 400)
         values["display.views"] = [18, 2]
         values["display.start_view"] = 2
+        values["display.auto_night_dim"] = False
+        values["display.day_brightness"] = 83
         r = await self.client.post("/api/settings", headers=headers, json=values)
         self.assertEqual(r.status, 200)
+        self.assertFalse(self.display.auto_night_dim)
+        self.assertFalse(load_config(self.p).display.auto_night_dim)
+        self.assertEqual(self.display.day_brightness, 83)
         self.assertEqual(load_config(self.p).media.tmdb_key, "secret-api")
         self.assertEqual(load_config(self.p).camera.password, "secret-camera")
         self.assertEqual(load_config(self.p).display.views, [18, 2])

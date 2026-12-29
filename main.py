@@ -395,7 +395,7 @@ def main() -> int:
     display = create_display(cfg.display, fullscreen=args.fullscreen)
     is_pygame = isinstance(display, PygameDisplay)
     touch = TouchManager(cfg.touch, width=cfg.display.width, height=cfg.display.height, use_pygame=is_pygame)
-    ui = UIController(cfg.display, state)
+    ui = UIController(cfg.display, state, config_path=config_path)
     scheduler = ServiceScheduler(cfg, cache, state)
 
     running = True

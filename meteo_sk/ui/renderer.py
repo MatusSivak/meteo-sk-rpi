@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime
+from pathlib import Path
 import time
 
 from PIL import Image, ImageDraw
 
-from ..config import DisplayConfig
+from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL,
     VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES,
@@ -187,7 +188,7 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx + 5, cy - 5, cx - 5, cy + 5), fill=(*col, 250), width=2)
 
 
-def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order) -> None:
+def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order, dim_enabled: bool, save_error: bool) -> None:
     canvas.paste(
         make_ambient_bg(
             "launcher_bg",
@@ -205,27 +206,25 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    page_count = (len(order)+11)//12
+    page_count = (len(order) + 11) // 12
     page = state.launcher_page % page_count
+    dim_label = "Stmievanie " + ("Zap" if dim_enabled else "Vyp")
+    controls = [
+        (8, 118, "Neuložené" if save_error else dim_label,
+         M_CORAL if save_error else M_MINT if dim_enabled else M_TXT_SUB, "toggle_dim"),
+        (124, 201, "Auto Zap" if auto_cycle else "Auto Vyp", M_MINT if auto_cycle else M_TXT_SUB, "toggle_auto"),
+        (318, 392, "↻ Obnoviť", M_AMBER, "refresh"),
+        (398, 472, "× Zavrieť", M_CORAL, "close_launcher"),
+    ]
     if page_count > 1:
-        draw_glass_surface(canvas,(181,6,261,34),radius=12,fill=(*M_ACCENT,40),shadow=False)
-        hits.append(HitZone(179,0,263,39,"launcher_page"))
-    auto_color = M_MINT if auto_cycle else M_TXT_SUB
-    draw_glass_surface(canvas, (98, 7, 174, 31), radius=12, fill=(*auto_color, 30), border=(*auto_color, 85), shadow=False)
-    hits.append(HitZone(94, 0, 178, 36, "toggle_auto"))
-    draw_glass_surface(canvas, (318, 7, 392, 31), radius=12, fill=(*M_AMBER, 30), border=(*M_AMBER, 85), shadow=False)
-    hits.append(HitZone(314, 0, 394, 36, "refresh"))
-    draw_glass_surface(canvas, (398, 7, 468, 31), radius=12, fill=(*M_CORAL, 34), border=(*M_CORAL, 95), shadow=False)
-    hits.append(HitZone(395, 0, 480, 36, "close_launcher"))
-
-    draw = ImageDraw.Draw(canvas)
-    draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
-    draw_text(draw, (136, 19), "Auto: Zap" if auto_cycle else "Auto: Vyp", size=11, color=auto_color, weight="semibold", anchor="mm")
-    if page_count > 1:
-        draw_text(draw, (221, 19), f"‹   {page+1} / {page_count}   ›", 13, M_ACCENT, "bold", "mm")
-    draw_text(draw, (308, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_AMBER if night_dim else M_TXT_SUB, weight="semibold", anchor="rm")
-    draw_text(draw, (355, 19), "↻ Obnoviť", size=11, color=M_AMBER, weight="semibold", anchor="mm")
-    draw_text(draw, (433, 19), "× Zavrieť", size=11, color=M_CORAL, weight="semibold", anchor="mm")
+        controls.append((207, 268, f"‹  {page + 1}/{page_count}  ›", M_ACCENT, "launcher_page"))
+    for left, right, label, color, action in controls:
+        draw_glass_surface(canvas, (left, 5, right, 36), radius=12, fill=(*color, 32),
+                           border=(*color, 95), shadow=False)
+        draw_text(ImageDraw.Draw(canvas), ((left + right) // 2, 20), label, 12, color, "semibold", "mm")
+        hits.append(HitZone(left - 2, 0, right + 2, 40, action))
+    draw_text(ImageDraw.Draw(canvas), (293, 20), datetime.datetime.now().strftime("%H:%M"),
+              12, M_AMBER if night_dim else M_TXT_SUB, "semibold", "mm")
 
     cols, rows = 4, 3
     pad_x, pad_y, gap = 12, 44, 8
@@ -254,8 +253,10 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
 class UIController:
     """Renders the active view onto a 480x320 RGBA canvas and dispatches touch/gesture actions."""
 
-    def __init__(self, cfg: DisplayConfig, state: AppState):
+    def __init__(self, cfg: DisplayConfig, state: AppState, config_path: Path | None = None):
         self.cfg = cfg
+        self.config_path = config_path
+        self.dim_save_error_until = 0.0
         self.order = cfg.views or DEFAULT_ORDER
         self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM)] or self.order
         if state.view_id not in self.order:
@@ -274,7 +275,8 @@ class UIController:
             vid = self.state.view_id % VIEW_COUNT
 
         if launcher:
-            _render_launcher(canvas, self.state, hits, self.order)
+            _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
+                             self.dim_save_error_until > time.monotonic())
         elif vid == VIEW_HOME:
             render_home(canvas, self.state, hits)
         elif vid == VIEW_INBOX:
@@ -396,6 +398,19 @@ class UIController:
             return True
         if action.startswith("goto_"):
             self.switch_to_view(int(action.split("_", 1)[1]))
+            return True
+        if action == "toggle_dim":
+            with self.state.lock:
+                enabled = not self.cfg.auto_night_dim
+                try:
+                    if self.config_path is not None:
+                        merge(self.config_path, {"display.auto_night_dim": enabled})
+                except (OSError, ValueError, TypeError, AttributeError):
+                    self.dim_save_error_until = now + 3
+                else:
+                    self.cfg.auto_night_dim = enabled
+                    self.dim_save_error_until = 0.0
+                self.state.generation += 1
             return True
         if action == "toggle_auto":
             with self.state.lock:
@@ -772,6 +787,9 @@ class UIController:
         dirty = False
 
         with self.state.lock:
+            if self.dim_save_error_until and now >= self.dim_save_error_until:
+                self.dim_save_error_until = 0.0
+                dirty = True
             if self.cfg.auto_night_dim:
                 loc = datetime.datetime.now()
                 cur_m = loc.hour * 60 + loc.minute

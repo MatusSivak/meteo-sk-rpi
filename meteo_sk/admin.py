@@ -6,19 +6,16 @@ import getpass
 import hashlib
 import io
 import ipaddress
-import json
 import logging
-import os
 from pathlib import Path
 import secrets
 import socket
 import ssl
-import tempfile
 import threading
 import time
 
 from aiohttp import web
-from .config import load_config
+from .config import load_config, merge, write_private
 from .constants import DEFAULT_ORDER, VIEW_NAMES
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
@@ -44,25 +41,6 @@ def local(addr):
         return any(ip in net for net in NETWORKS)
     except ValueError:
         return False
-
-
-def write_private(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".meteo-private-", delete=False) as f:
-        try:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-            os.replace(f.name, path)
-        finally:
-            Path(f.name).unlink(missing_ok=True)
-
-
-def merge(path, updates):
-    raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    for field, value in updates.items():
-        section, name = field.split(".")
-        raw.setdefault(section, {})[name] = value
-    write_private(path, json.dumps(raw, indent=2, ensure_ascii=False).encode() + b"\n")
 
 
 def digest(password, salt):
@@ -182,7 +160,7 @@ def status(state):
         )
 
 
-def application(path, state):
+def application(path, state, display=None):
     stored = (path.parent / ".meteo-admin" / "password").read_bytes()
     if len(stored) != 48:
         raise ValueError("Invalid password file")
@@ -276,7 +254,14 @@ def application(path, state):
             validate(data)
         except ValueError:
             raise web.HTTPBadRequest()
-        merge(path, {**data,"display.menu_version":2})
+        with state.lock:
+            merge(path, {**data, "display.menu_version": 2})
+            if display is not None:
+                for field in ("auto_night_dim", "day_brightness", "night_brightness"):
+                    key = "display." + field
+                    if key in data:
+                        setattr(display, field, data[key])
+                state.generation += 1
         return web.json_response(settings(path))
 
     @routes.get("/api/status")
@@ -308,7 +293,7 @@ def start(path, cfg, state):
             context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(path.parent / ".meteo-admin" / "tls.pem")
             web.run_app(
-                application(path, state),
+                application(path, state, cfg.display),
                 host="0.0.0.0",
                 port=int(cfg.admin.port),
                 ssl_context=context,

@@ -42,7 +42,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 | — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
 
 Plus:
-- **Automatic Night Dimming** based on sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
+- **Automatic Night Dimming** toggled by **Stmievanie** in the launcher or in mobile settings. The choice is saved immediately. When enabled it follows sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
 - **XPT2046 Resistive Touch Driver** with median noise filtering, 4-point calibration tool, tap / double-tap / long-press / 4-way swipes, and large dedicated bottom navigation buttons.
 
 ---
