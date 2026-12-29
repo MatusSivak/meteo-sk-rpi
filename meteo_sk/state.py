@@ -263,12 +263,9 @@ class CalendarData:
 
 
 @dataclass(frozen=True)
-class Thermostat:
-    name: str
-    current: float | None = None
-    target: float | None = None
-    action: str = ""
-    error: str = ""
+class MediaTitle:
+    title: str
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -321,7 +318,7 @@ class AppState:
         self.spotify_cmd_event = threading.Event()
         self.force_waste_refresh = threading.Event()
         self.force_calendar_refresh = threading.Event()
-        self.force_thermostats = threading.Event()
+        self.force_media = threading.Event()
         self.measure_now = threading.Event()
         self.stop_event = threading.Event()
 
@@ -331,9 +328,11 @@ class AppState:
         self.alert = AlertData()
         self.waste = WasteData()
         self.calendar = CalendarData()
-        self.thermostats: list[Thermostat] = []
-        self.thermostat_status = "Termostaty nie sú pripojené"
-        self.thermostat_page = 0
+        self.media: tuple[list[MediaTitle], list[MediaTitle]] = ([], [])
+        self.media_tab = 0
+        self.media_page = 0
+        self.media_updated = 0.0
+        self.media_status = "Načítavam…"
         self.speed_samples: list[SpeedSample] = []
         self.internet_enabled = False
         self.internet_interval = 600

@@ -4,11 +4,11 @@ Full-featured port & landscape upgrade of **Meteo SK 8.0** from ESP32-C3 (240×2
 
 Runs directly on the Linux framebuffer (`/dev/fb1` or `/dev/fb0`) with zero X11/Wayland desktop overhead (works great on **Raspberry Pi OS Lite**), and also supports Pygame/X11 for desktop testing.
 
-## Tuya thermostats and internet speed
+## Film and series charts and internet speed
 
-[Slovenský návod na aktualizáciu a nastavenie](TERMOSTATY.md)
+[Slovenský návod na aktualizáciu a nastavenie](PREHLAD.md)
 
-The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/day plus overhead), including with older configuration files. Set `internet.enabled` to `false` to disable it. Tuya room monitoring is optional and read-only.
+The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/day plus overhead), including with older configuration files. Set `internet.enabled` to `false` to disable it. The media view keeps the site's ordering of videos posted within 48 hours and shows up to ten distinct films and ten series.
 
 ## Features (17 views + Quick Launcher)
 
@@ -29,7 +29,7 @@ The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/d
 | 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
 | 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
 | 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
-| 15 | **Termostaty** | Current and target room temperatures from local Tuya devices |
+| 15 | **Filmy a seriály** | Two tabs, five entries per page, automatic refresh every 30 minutes |
 | 16 | **Internet** | Download rate, time to first byte and selectable 1/6/24-hour charts |
 | — | **Rýchle Menu** | 4×4 touch grid plus Internet, Auto, Refresh and Close in the header |
 

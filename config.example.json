@@ -40,9 +40,9 @@
     "days_ahead": 7,
     "timezone": "Europe/Bratislava"
   },
-  "thermostats": {
-    "devices_file": ".tuya/devices.json",
-    "rooms": {}
+  "media": {
+    "enabled": true,
+    "base_url": "https://piratebay.party"
   },
   "internet": {
     "enabled": true,

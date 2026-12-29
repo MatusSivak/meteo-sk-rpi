@@ -203,7 +203,7 @@ def _populate_demo_state(state: AppState) -> None:
     from meteo_sk.state import CalendarData, CalendarEvent
     now_dt = datetime.datetime.now()
     today_dt = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
-    from meteo_sk.state import SpeedSample, Thermostat
+    from meteo_sk.state import SpeedSample, MediaTitle
     import math
     state.internet_enabled = True
     state.internet_status = "Ukážkové údaje"
@@ -212,13 +212,16 @@ def _populate_demo_state(state: AppState) -> None:
                     - (23 if 78 <= i < 94 else 0), 67 + i % 12)
         for i in range(144)
     ]
-    state.thermostat_status = "Ukážkové údaje"
-    state.thermostats = [
-        Thermostat("Obývačka", 25.0, 23.0, "idle"),
-        Thermostat("Kúpeľňa", 22.5, 24.0, "heating"),
-        Thermostat("Spálňa", 20.0, 20.0, "idle"),
-        Thermostat("Detská izba", 21.5, 22.0, "heating"),
-    ]
+    state.media_status = "Ukážka"
+    state.media_updated = now
+    state.media = (
+        [MediaTitle("Interstellar", "2014"), MediaTitle("Duna", "2021"),
+         MediaTitle("Oppenheimer", "2023"), MediaTitle("Marťan", "2015"),
+         MediaTitle("Tenet", "2020"), MediaTitle("Prvý kontakt", "2016")],
+        [MediaTitle("Severance", "S02E04"), MediaTitle("The Last of Us", "S02E02"),
+         MediaTitle("Slow Horses", "S04E01"), MediaTitle("Silo", "S02E08"),
+         MediaTitle("Fallout", "S01E03"), MediaTitle("Dark", "S03E01")],
+    )
     state.calendar = CalendarData(
         configured=True,
         valid=True,

@@ -27,7 +27,7 @@ from ..constants import (
     VIEW_SATELLITE,
     VIEW_SPOTIFY,
     VIEW_TAPO,
-    VIEW_THERMOSTATS,
+    VIEW_MEDIA,
     VIEW_INTERNET,
     VIEW_WASTE,
     VIEW_WEATHER,
@@ -68,7 +68,7 @@ from .views.radar_view import render_radar, render_satellite
 from .views.spotify_view import render_spotify
 from .views.tapo_view import render_tapo
 from .views.internet_view import render_internet
-from .views.thermostat_view import ROOMS_PER_PAGE, render_thermostats
+from .views.media_view import render_media
 from .views.waste_view import render_waste
 from .views.weather_view import (
     render_air_quality,
@@ -93,7 +93,7 @@ _APP_ACCENTS = [
     M_ACCENT,  # 12 Radar SK
     M_TEAL,    # 13 Radar Obec
     M_PURPLE,  # 14 Družica
-    M_ORANGE,  # 15 Termostaty
+    M_PURPLE,  # 15 Filmy a seriály
 ]
 
 
@@ -142,10 +142,9 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         draw_aa_circle(canvas, cx, cy, 2, fill=(*M_TXT, 255))
     elif vid == VIEW_SATELLITE:  # Satellite
         draw_aa_circle(canvas, cx, cy, 7, fill=(*col, 150), outline=(255, 255, 255, 200), outline_w=1)
-    elif vid == VIEW_THERMOSTATS:
-        d.rounded_rectangle((cx - 3, cy - 9, cx + 3, cy + 4), radius=3, outline=col, width=2)
-        d.ellipse((cx - 5, cy + 1, cx + 5, cy + 10), fill=col)
-        d.line((cx, cy - 3, cx, cy + 5), fill=col, width=2)
+    elif vid == VIEW_MEDIA:
+        d.rounded_rectangle((cx - 9, cy - 7, cx + 9, cy + 7), radius=3, outline=col, width=2)
+        d.polygon([(cx - 2, cy - 4), (cx - 2, cy + 4), (cx + 4, cy)], fill=col)
     elif vid == 101:  # Refresh
         d.arc((cx - 7, cy - 7, cx + 7, cy + 7), start=30, end=315, fill=(*col, 245), width=2)
     elif vid == 102:  # Close
@@ -242,8 +241,8 @@ class UIController:
             render_flights(canvas, self.state, hits)
         elif vid == VIEW_INTERNET:
             render_internet(canvas, self.state, hits)
-        elif vid == VIEW_THERMOSTATS:
-            render_thermostats(canvas, self.state, hits)
+        elif vid == VIEW_MEDIA:
+            render_media(canvas, self.state, hits)
         elif vid == VIEW_TAPO:
             render_tapo(canvas, self.state, hits)
         elif vid == VIEW_SPOTIFY:
@@ -336,7 +335,7 @@ class UIController:
             self.state.force_flight_refresh.set()
             self.state.force_tapo_refresh.set()
             self.state.force_spotify_refresh.set()
-            self.state.force_thermostats.set()
+            self.state.force_media.set()
             return True
         if action == "internet_test":
             with self.state.lock:
@@ -348,13 +347,16 @@ class UIController:
                 self.state.internet_hours = {24: 1, 1: 6, 6: 24}[self.state.internet_hours]
                 self.state.generation += 1
             return True
-        if action == "thermostat_refresh":
-            self.state.force_thermostats.set()
+        if action == "media_refresh":
+            self.state.force_media.set()
             return True
-        if action == "thermostat_page":
+        if action in ("media_tab", "media_page"):
             with self.state.lock:
-                pages = max(1, (len(self.state.thermostats) + ROOMS_PER_PAGE - 1) // ROOMS_PER_PAGE)
-                self.state.thermostat_page = (self.state.thermostat_page + 1) % pages
+                if action == "media_tab":
+                    self.state.media_tab = payload
+                    self.state.media_page = 0
+                else:
+                    self.state.media_page = 1 - self.state.media_page
                 self.state.generation += 1
             return True
         if action == "cal_refresh":
@@ -603,8 +605,8 @@ class UIController:
             self._execute_action("flight_range", None, 0, 0)
         elif vid == VIEW_INTERNET:
             self._execute_action("internet_range", None, 0, 0)
-        elif vid == VIEW_THERMOSTATS:
-            self._execute_action("thermostat_refresh", None, 0, 0)
+        elif vid == VIEW_MEDIA:
+            self._execute_action("media_refresh", None, 0, 0)
         elif vid == VIEW_TAPO:
             self._execute_action("tapo_rescan", None, 0, 0)
         elif vid == VIEW_SPOTIFY:
