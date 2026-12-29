@@ -30,16 +30,62 @@ from meteo_sk.ui.theme import draw_text
 
 
 def _read_single_touch_raw(dev_path: str) -> tuple[int, int]:
+    try:
+        import evdev  # type: ignore
+        from evdev import ecodes  # type: ignore
+    except ImportError:
+        evdev = None
+        ecodes = None
+
+    if evdev is not None and ecodes is not None:
+        dev = evdev.InputDevice(dev_path)
+        xs: list[int] = []
+        ys: list[int] = []
+        rx = ry = 0
+        has_x = has_y = False
+        try:
+            ax = dev.absinfo(ecodes.ABS_X)
+            ay = dev.absinfo(ecodes.ABS_Y)
+            if ax is not None:
+                rx, has_x = ax.value, True
+            if ay is not None:
+                ry, has_y = ay.value, True
+        except Exception:
+            pass
+        touching = False
+        try:
+            for ev in dev.read_loop():
+                if ev.type == ecodes.EV_ABS:
+                    if ev.code in (ecodes.ABS_X, getattr(ecodes, "ABS_MT_POSITION_X", 0x35)):
+                        rx, has_x = ev.value, True
+                    elif ev.code in (ecodes.ABS_Y, getattr(ecodes, "ABS_MT_POSITION_Y", 0x36)):
+                        ry, has_y = ev.value, True
+                elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_TOUCH:
+                    if ev.value == 1:
+                        touching = True
+                        xs.clear()
+                        ys.clear()
+                    elif ev.value == 0 and touching:
+                        touching = False
+                        if xs:
+                            sl = xs[1:] if len(xs) >= 3 else xs
+                            sy = ys[1:] if len(ys) >= 3 else ys
+                            return int(statistics.median(sl)), int(statistics.median(sy))
+                elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT and touching and has_x and has_y:
+                    xs.append(rx)
+                    ys.append(ry)
+        finally:
+            dev.close()
+
     is_64 = struct.calcsize("P") == 8
     fmt = "llHHi" if is_64 else "iiHHi"
     ev_size = struct.calcsize(fmt)
     fd = os.open(dev_path, os.O_RDONLY | os.O_NONBLOCK)
-    xs: list[int] = []
-    ys: list[int] = []
+    xs = []
+    ys = []
     rx = ry = 0
     has_x = has_y = False
     touching = False
-    pressure = 255
     try:
         while True:
             rlist, _, _ = select.select([fd], [], [], 0.2)
@@ -49,12 +95,10 @@ def _read_single_touch_raw(dev_path: str) -> tuple[int, int]:
             for off in range(0, len(data) - (len(data) % ev_size), ev_size):
                 _s, _u, etype, code, val = struct.unpack_from(fmt, data, off)
                 if etype == EV_ABS:
-                    if code == ABS_X:
+                    if code in (ABS_X, 0x35):
                         rx, has_x = val, True
-                    elif code == ABS_Y:
+                    elif code in (ABS_Y, 0x36):
                         ry, has_y = val, True
-                    elif code == ABS_PRESSURE:
-                        pressure = val
                 elif etype == EV_KEY and code == BTN_TOUCH:
                     if val == 1:
                         touching = True
@@ -62,9 +106,11 @@ def _read_single_touch_raw(dev_path: str) -> tuple[int, int]:
                         ys.clear()
                     elif val == 0 and touching:
                         touching = False
-                        if len(xs) >= 3:
-                            return int(statistics.median(xs[1:])), int(statistics.median(ys[1:]))
-                elif etype == EV_SYN and touching and has_x and has_y and pressure > 15:
+                        if xs:
+                            sl = xs[1:] if len(xs) >= 3 else xs
+                            sy = ys[1:] if len(ys) >= 3 else ys
+                            return int(statistics.median(sl)), int(statistics.median(sy))
+                elif etype == EV_SYN and code == 0 and touching and has_x and has_y:
                     xs.append(rx)
                     ys.append(ry)
     finally:

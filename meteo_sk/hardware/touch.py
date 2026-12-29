@@ -317,7 +317,89 @@ class TouchManager:
 
     def _evdev_loop(self) -> None:
         assert self.device_path is not None
-        # Struct input_event size: 24 bytes on 64-bit Linux (qqHHi), 16 bytes on 32-bit Linux (iiHHi)
+        if evdev is not None:
+            self._evdev_loop_lib()
+        else:
+            self._evdev_loop_raw()
+
+    def _evdev_loop_lib(self) -> None:
+        """Primary XPT2046/ADS7846 reader using python-evdev (ABI-safe on 32-bit, time64, and 64-bit RPi OS)."""
+        assert self.device_path is not None and evdev is not None and ecodes is not None
+        debug = os.environ.get("METEO_DEBUG_TOUCH", "") == "1"
+
+        while not self._stop.is_set():
+            try:
+                dev = evdev.InputDevice(self.device_path)
+            except Exception as exc:
+                print(f"[TOUCH] Cannot open {self.device_path}: {exc} (check 'input' group membership)")
+                time.sleep(2.0)
+                continue
+
+            try:
+                # Seed initial coordinates from kernel absinfo so repeated taps at identical X/Y always register
+                raw_x = 0
+                raw_y = 0
+                has_x = False
+                has_y = False
+                try:
+                    ax = dev.absinfo(ecodes.ABS_X)
+                    ay = dev.absinfo(ecodes.ABS_Y)
+                    if ax is not None:
+                        raw_x, has_x = ax.value, True
+                    if ay is not None:
+                        raw_y, has_y = ay.value, True
+                except Exception:
+                    pass
+
+                touching = False
+                saw_btn_touch = False
+                pressure = 1
+
+                while not self._stop.is_set():
+                    rlist, _, _ = select.select([dev.fd], [], [], 0.25)
+                    if not rlist:
+                        continue
+                    for ev in dev.read():
+                        if ev.type == ecodes.EV_ABS:
+                            if ev.code in (ecodes.ABS_X, getattr(ecodes, "ABS_MT_POSITION_X", 0x35)):
+                                raw_x = ev.value
+                                has_x = True
+                            elif ev.code in (ecodes.ABS_Y, getattr(ecodes, "ABS_MT_POSITION_Y", 0x36)):
+                                raw_y = ev.value
+                                has_y = True
+                            elif ev.code == ecodes.ABS_PRESSURE:
+                                pressure = ev.value
+                                if not saw_btn_touch:
+                                    if pressure > 0:
+                                        touching = True
+                                    elif touching:
+                                        touching = False
+                                        self._recognizer.on_release()
+                        elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_TOUCH:
+                            saw_btn_touch = True
+                            if ev.value == 1:
+                                touching = True
+                            else:
+                                touching = False
+                                self._recognizer.on_release()
+                        elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+                            if touching and has_x and has_y:
+                                sx, sy = self.cal.map_point(raw_x, raw_y, self.width, self.height)
+                                if debug:
+                                    print(f"[TOUCH] raw=({raw_x},{raw_y}) p={pressure} -> ({sx},{sy})")
+                                self._recognizer.on_press(sx, sy)
+            except Exception as exc:
+                print(f"[TOUCH] Read error on {self.device_path}: {exc}")
+                time.sleep(1.0)
+            finally:
+                try:
+                    dev.close()
+                except Exception:
+                    pass
+
+    def _evdev_loop_raw(self) -> None:
+        """Fallback raw /dev/input/eventX reader when python-evdev is unavailable."""
+        assert self.device_path is not None
         is_64 = struct.calcsize("P") == 8
         fmt = "llHHi" if is_64 else "iiHHi"
         ev_size = struct.calcsize(fmt)
@@ -327,7 +409,6 @@ class TouchManager:
         has_x = False
         has_y = False
         touching = False
-        pressure = 255
 
         while not self._stop.is_set():
             try:
@@ -348,23 +429,20 @@ class TouchManager:
                     for off in range(0, len(data) - (len(data) % ev_size), ev_size):
                         _sec, _usec, etype, code, val = struct.unpack_from(fmt, data, off)
                         if etype == EV_ABS:
-                            if code == ABS_X:
+                            if code in (ABS_X, 0x35):
                                 raw_x = val
                                 has_x = True
-                            elif code == ABS_Y:
+                            elif code in (ABS_Y, 0x36):
                                 raw_y = val
                                 has_y = True
-                            elif code == ABS_PRESSURE:
-                                pressure = val
                         elif etype == EV_KEY and code == BTN_TOUCH:
                             if val == 1:
                                 touching = True
                             else:
                                 touching = False
                                 self._recognizer.on_release()
-                                has_x = has_y = False
-                        elif etype == EV_SYN:
-                            if touching and has_x and has_y and pressure > 10:
+                        elif etype == EV_SYN and code == 0:
+                            if touching and has_x and has_y:
                                 sx, sy = self.cal.map_point(raw_x, raw_y, self.width, self.height)
                                 self._recognizer.on_press(sx, sy)
             except Exception as exc:
