@@ -1,0 +1,16 @@
+[Unit]
+Description=Meteo SK 8.0 Dashboard (3.5" 480x320 XPT2046)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/python3 __APP_DIR__/main.py --config __APP_DIR__/config.json
+Restart=always
+RestartSec=5
+SupplementaryGroups=video input
+
+[Install]
+WantedBy=multi-user.target

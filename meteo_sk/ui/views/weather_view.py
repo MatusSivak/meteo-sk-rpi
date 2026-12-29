@@ -1,0 +1,466 @@
+"""Views 6, 7, 8, 9: Modern Apple Weather-inspired Current, 12h Spline, 5-Day Gradient Bars, and AQI Arc."""
+
+from __future__ import annotations
+
+import datetime
+import math
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from ...constants import (
+    POLLEN_NAMES_SK,
+    aqi_info_sk,
+    uv_color,
+    weekday_sk,
+    wind_dir_sk,
+    wmo_label_sk,
+)
+from ...state import AppState
+from ..theme import (
+    HitZone,
+    M_ACCENT,
+    M_AMBER,
+    M_CORAL,
+    M_MINT,
+    M_ORANGE,
+    M_PURPLE,
+    M_SUN,
+    M_TXT,
+    M_TXT_MUTED,
+    M_TXT_SUB,
+    alert_color,
+    catmull_rom_points,
+    draw_aa_circle,
+    draw_glass_surface,
+    draw_gradient_bar,
+    draw_modern_dock,
+    draw_text,
+    draw_translucent_line,
+    draw_translucent_pill,
+    draw_trend_arrow,
+    draw_weather_icon,
+    make_ambient_bg,
+    temp_rgb_smooth,
+)
+
+
+def _wx_bg(key: str = "wx_sky") -> Image.Image:
+    return make_ambient_bg(
+        key,
+        base=(10, 18, 32),
+        glows=(
+            (110, 75, 220, (34, 108, 206), 85),
+            (400, 210, 190, (24, 124, 152), 55),
+        ),
+    )
+
+
+# -------------------- VIEW 6: AKTUÁLNE POČASIE ------------------------------
+
+def render_weather_now(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    canvas.paste(_wx_bg("wx_now"), (0, 0))
+
+    with state.lock:
+        fc = state.forecast
+        al = state.alert
+        rain_near = state.radar.rain_near
+        place = state.place_name
+        auto_cycle = state.auto_cycle
+        status_msg = state.status_msg
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 14), place, size=16, color=M_TXT, weight="semibold")
+    draw_text(draw, (464, 16), datetime.datetime.now().strftime("%H:%M"), size=14, color=M_TXT_SUB, weight="medium", anchor="ra")
+
+    if not fc.valid:
+        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 128), "Open-Meteo Počasie", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
+        draw_text(draw, (240, 158), fc.error or status_msg, size=13, color=M_AMBER if fc.error else M_TXT_SUB, anchor="mm")
+        draw_modern_dock(canvas, 6, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
+        return
+
+    # Left Hero Frosted Card
+    draw_glass_surface(
+        canvas, (14, 42, 228, 230), radius=18,
+        fill=(255, 255, 255, 16), border=(255, 255, 255, 28),
+        tint_top=(*temp_rgb_smooth(fc.temp), 28),
+    )
+    draw_weather_icon(canvas, 68, 102, fc.wmo, fc.is_day, size=74)
+
+    # Right 2x2 Frosted Metric Cards
+    cw, ch, gap = 110, 90, 8
+    x1, x2 = 238, 238 + cw + gap
+    y1, y2 = 42, 42 + ch + gap
+    for rx, ry in ((x1, y1), (x2, y1), (x1, y2), (x2, y2)):
+        draw_glass_surface(canvas, (rx, ry, rx + cw, ry + ch), radius=16, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
+    draw_trend_arrow(canvas, x1 + 22, y2 + 48, fc.pressure_trend, size=16)
+
+    # Bottom Glass Status Pill
+    has_alert = al.valid and al.level > 0
+    next_rain_h = next((i for i, h in enumerate(fc.hours[:6]) if h.rain_prob >= 45), -1)
+    max_p6 = max((h.rain_prob for h in fc.hours[:6]), default=0)
+
+    if has_alert:
+        ac = alert_color(al.level)
+        draw_glass_surface(canvas, (14, 240, 466, 274), radius=14, fill=(*ac, 30), border=(*ac, 80), shadow=False)
+    elif rain_near:
+        draw_glass_surface(canvas, (14, 240, 466, 274), radius=14, fill=(*M_AMBER, 26), border=(*M_AMBER, 70), shadow=False)
+    elif next_rain_h >= 0:
+        draw_glass_surface(canvas, (14, 240, 466, 274), radius=14, fill=(*M_ACCENT, 26), border=(*M_ACCENT, 70), shadow=False)
+    else:
+        draw_glass_surface(canvas, (14, 240, 466, 274), radius=14, fill=(255, 255, 255, 11), border=(255, 255, 255, 20), shadow=False)
+
+    draw = ImageDraw.Draw(canvas)
+    # Hero copy
+    draw_text(draw, (168, 92), f"{round(fc.temp):d}°", size=54, color=M_TXT, weight="display_light", anchor="mm")
+    draw_text(draw, (168, 130), f"Pocitovo {round(fc.feels_like):d}°", size=11, color=M_TXT_SUB, anchor="mm")
+    draw_text(draw, (121, 168), wmo_label_sk(fc.wmo, fc.is_day), size=16, color=M_TXT, weight="semibold", anchor="mm")
+    if fc.days:
+        d0 = fc.days[0]
+        draw_text(draw, (121, 198), f"Min {round(d0.t_min):d}°   •   Max {round(d0.t_max):d}°", size=12, color=M_ACCENT, weight="medium", anchor="mm")
+
+    # Metrics copy
+    draw_text(draw, (x1 + cw // 2, y1 + 18), "Vlhkosť", size=11, color=M_TXT_MUTED, weight="medium", anchor="mm")
+    draw_text(draw, (x1 + cw // 2, y1 + 48), f"{fc.humidity}%", size=24, color=M_ACCENT, weight="display_semibold", anchor="mm")
+    draw_text(draw, (x1 + cw // 2, y1 + 72), f"Zrážky {fc.rain_mm:.1f} mm", size=10, color=M_TXT_SUB, anchor="mm")
+
+    draw_text(draw, (x2 + cw // 2, y1 + 18), f"Vietor • {wind_dir_sk(fc.wind_deg)}", size=11, color=M_TXT_MUTED, weight="medium", anchor="mm")
+    draw_text(draw, (x2 + cw // 2, y1 + 48), f"{round(fc.wind_kmh)}", size=24, color=M_MINT, weight="display_semibold", anchor="mm")
+    draw_text(draw, (x2 + cw // 2, y1 + 72), "km/h", size=10, color=M_TXT_SUB, anchor="mm")
+
+    draw_text(draw, (x1 + cw // 2, y2 + 18), "Tlak", size=11, color=M_TXT_MUTED, weight="medium", anchor="mm")
+    draw_text(draw, (x1 + 70, y2 + 48), f"{fc.pressure}", size=21, color=M_TXT, weight="display_semibold", anchor="mm")
+    tr_lbl = "Stúpa" if fc.pressure_trend > 0 else ("Klesá" if fc.pressure_trend < 0 else "Stály")
+    draw_text(draw, (x1 + cw // 2, y2 + 72), f"hPa • {tr_lbl}", size=10, color=M_AMBER, weight="medium", anchor="mm")
+
+    draw_text(draw, (x2 + cw // 2, y2 + 18), "Slnko", size=11, color=M_TXT_MUTED, weight="medium", anchor="mm")
+    draw_text(draw, (x2 + cw // 2, y2 + 44), f"↑ {fc.sunrise}", size=14, color=M_SUN, weight="semibold", anchor="mm")
+    draw_text(draw, (x2 + cw // 2, y2 + 68), f"↓ {fc.sunset}", size=14, color=M_ACCENT, weight="semibold", anchor="mm")
+
+    # Bottom banner copy
+    if has_alert:
+        draw_text(draw, (240, 257), f"Výstraha SHMÚ {al.level}. st.: {al.event} {al.until}", size=12, color=alert_color(al.level), weight="semibold", anchor="mm")
+    elif rain_near:
+        draw_text(draw, (240, 257), "Radar SHMÚ: Zrážky v okolí obce", size=12, color=M_AMBER, weight="semibold", anchor="mm")
+    elif next_rain_h >= 0:
+        draw_text(draw, (240, 257), f"Očakávaný dážď ({max_p6}%) približne o {next_rain_h + 1} hod.", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
+    else:
+        upd = datetime.datetime.fromtimestamp(fc.updated_at).strftime("%H:%M") if fc.updated_at else "--:--"
+        draw_text(draw, (240, 257), f"Najbližších 6 hodín bez zrážok  •  Aktualizácia {upd}", size=11, color=M_TXT_SUB, anchor="mm")
+
+    draw_modern_dock(canvas, 6, auto_cycle, hits, ctx_label="12 hod", ctx_action="goto_7", ctx_color=M_ACCENT)
+
+
+# -------------------- VIEW 7: 12-HODINOVÁ PREDPOVEĎ (SMOOTH SPLINE) ---------
+
+def render_weather_hourly(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    canvas.paste(_wx_bg("wx_12h"), (0, 0))
+
+    with state.lock:
+        fc = state.forecast
+        place = state.place_name
+        auto_cycle = state.auto_cycle
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 13), "12-hodinová predpoveď", size=15, color=M_TXT, weight="semibold")
+    draw_text(draw, (464, 15), place, size=12, color=M_TXT_SUB, weight="medium", anchor="ra")
+
+    if not fc.valid or len(fc.hours) < 2:
+        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 152), "Načítavam 12-hodinovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
+        draw_modern_dock(canvas, 7, auto_cycle, hits)
+        return
+
+    hours = fc.hours[:12]
+    n = len(hours)
+    min_t = min(h.temp for h in hours)
+    max_t = max(h.temp for h in hours)
+    max_p = max(h.rain_prob for h in hours)
+    span = max(2.0, max_t - min_t)
+
+    # Top Smooth Spline Card (y=40..176)
+    draw_glass_surface(canvas, (14, 40, 466, 176), radius=16, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
+    # Bottom Precipitation Bars Card (y=184..274)
+    draw_glass_surface(canvas, (14, 184, 466, 274), radius=16, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
+
+    x_l, x_r = 36, 444
+    y_top, y_bot = 74, 132
+    ctrl_pts = []
+    for i, h in enumerate(hours):
+        x = x_l + i * (x_r - x_l) / (n - 1)
+        y = y_bot - (h.temp - min_t) / span * (y_bot - y_top)
+        ctrl_pts.append((x, y))
+
+    spline = catmull_rom_points(ctrl_pts, samples_per_seg=10)
+
+    # Soft translucent vertical gradient area under the spline!
+    s = 2
+    area_hi = Image.new("RGBA", (480 * s, 320 * s), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(area_hi)
+    base_y = (y_bot + 10) * s
+    poly = [(int(px * s), int(py * s)) for px, py in spline] + [(int(x_r * s), base_y), (int(x_l * s), base_y)]
+    ad.polygon(poly, fill=(72, 224, 158, 70))
+
+    # Fade alpha vertically from curve down to base_y
+    grad_mask = Image.new("L", (480 * s, 320 * s), 0)
+    gm_d = ImageDraw.Draw(grad_mask)
+    for y_px in range(y_top * s - 8, base_y + 1):
+        frac = 1.0 - max(0.0, min(1.0, (y_px - y_top * s) / max(1, base_y - y_top * s)))
+        gm_d.line((x_l * s, y_px, x_r * s, y_px), fill=int(255 * frac * 0.78))
+    a_ch = area_hi.getchannel("A")
+    area_hi.putalpha(Image.composite(grad_mask, Image.new("L", area_hi.size, 0), a_ch))
+
+    # Smooth 2x AA spline stroke
+    line_pts = [(px * s, py * s) for px, py in spline]
+    for i in range(1, len(line_pts)):
+        t_frac = i / max(1, len(line_pts) - 1)
+        idx_f = t_frac * (n - 1)
+        i0 = min(n - 1, int(idx_f))
+        col = temp_rgb_smooth(hours[i0].temp)
+        ad.line((line_pts[i - 1], line_pts[i]), fill=(*col, 255), width=6)
+
+    canvas.alpha_composite(area_hi.resize((480, 320), Image.Resampling.LANCZOS))
+
+    # Control nodes & mini weather icons
+    for i, ((x, y), h) in enumerate(zip(ctrl_pts, hours)):
+        if i % 2 == 0 or i == n - 1:
+            draw_aa_circle(canvas, int(round(x)), int(round(y)), 4, fill=(255, 255, 255, 255), outline=(*temp_rgb_smooth(h.temp), 255), outline_w=2)
+            draw_weather_icon(canvas, int(round(x)), 157, h.wmo, True, size=26)
+
+    # Smooth 2x AA rounded rain bars
+    r_top, r_bot = 208, 248
+    bars_hi = Image.new("RGBA", (480 * s, 320 * s), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(bars_hi)
+    for i, ((x, _), h) in enumerate(zip(ctrl_pts, hours)):
+        bh = max(4 if h.rain_prob > 0 else 0, int(round(h.rain_prob * (r_bot - r_top) / 100.0)))
+        ix = int(round(x))
+        # Subtle full-height track
+        bd.rounded_rectangle(((ix - 7) * s, r_top * s, (ix + 7) * s, r_bot * s), radius=5 * s, fill=(255, 255, 255, 10))
+        if bh > 0:
+            rc = (74, 212, 255, 235) if h.rain_prob >= 55 else (68, 152, 255, 215)
+            bd.rounded_rectangle(((ix - 7) * s, (r_bot - bh) * s, (ix + 7) * s, r_bot * s), radius=5 * s, fill=rc)
+    canvas.alpha_composite(bars_hi.resize((480, 320), Image.Resampling.LANCZOS))
+
+    # Labels
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (28, 49), f"Max {max_t:.1f}°", size=11, color=temp_rgb_smooth(max_t), weight="semibold")
+    draw_text(draw, (452, 49), f"Min {min_t:.1f}°", size=11, color=temp_rgb_smooth(min_t), weight="semibold", anchor="ra")
+    for i, ((x, y), h) in enumerate(zip(ctrl_pts, hours)):
+        ix = int(round(x))
+        if i % 2 == 0 or i == n - 1:
+            draw_text(draw, (ix, int(round(y)) - 14), f"{round(h.temp)}°", size=10, color=M_TXT, weight="semibold", anchor="mm")
+        if h.rain_prob >= 25:
+            bh = int(round(h.rain_prob * (r_bot - r_top) / 100.0))
+            draw_text(draw, (ix, r_bot - bh - 7), f"{h.rain_prob}%", size=9, color=M_ACCENT, weight="semibold", anchor="mm")
+        draw_text(draw, (ix, 260), f"{h.hour:02d}", size=10, color=M_TXT if i % 2 == 0 else M_TXT_MUTED, weight="medium", anchor="mm")
+
+    p_lbl = f"Zrážky  •  max {max_p}%" if max_p >= 15 else "Bez zrážok najbližších 12 hodín"
+    draw_text(draw, (28, 193), p_lbl, size=11, color=M_ACCENT if max_p >= 40 else M_MINT, weight="semibold")
+
+    draw_modern_dock(canvas, 7, auto_cycle, hits, ctx_label="5 dní", ctx_action="goto_8", ctx_color=M_AMBER)
+
+
+# -------------------- VIEW 8: 5-DŇOVÁ PREDPOVEĎ (APPLE WEATHER BARS) --------
+
+def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    canvas.paste(_wx_bg("wx_5d"), (0, 0))
+
+    with state.lock:
+        fc = state.forecast
+        place = state.place_name
+        auto_cycle = state.auto_cycle
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 13), "5-dňová predpoveď", size=15, color=M_TXT, weight="semibold")
+    upd = datetime.datetime.fromtimestamp(fc.updated_at).strftime("%H:%M") if fc.updated_at else "--:--"
+    draw_text(draw, (464, 15), f"{place}  •  {upd}", size=11, color=M_TXT_SUB, weight="medium", anchor="ra")
+
+    if not fc.valid or not fc.days:
+        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 152), "Načítavam 5-dňovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
+        draw_modern_dock(canvas, 8, auto_cycle, hits)
+        return
+
+    # Single unified frosted glass card with clean horizontal dividers (modern iOS Weather look!)
+    draw_glass_surface(canvas, (14, 42, 466, 274), radius=18, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
+
+    days = fc.days[:5]
+    g_min = min(d.t_min for d in days)
+    g_max = max(d.t_max for d in days)
+    span = max(2.0, g_max - g_min)
+
+    row_h = 46
+    for i, d in enumerate(days):
+        y0 = 43 + i * row_h
+        cy = y0 + row_h // 2
+
+        if i == 0:
+            draw_glass_surface(canvas, (20, y0 + 3, 460, y0 + row_h - 3), radius=12, fill=(255, 255, 255, 12), border=(255, 255, 255, 18), shadow=False)
+        else:
+            draw_translucent_line(canvas, (28, y0, 452, y0), fill=(255, 255, 255, 18), width=1)
+
+        draw_weather_icon(canvas, 134, cy, d.wmo, True, size=34)
+
+        # Apple Weather multi-stop gradient range bar
+        bx0, bw = 256, 154
+        draw_translucent_pill(canvas, (bx0, cy - 4, bx0 + bw, cy + 4), fill=(255, 255, 255, 26), radius=4)
+        p0 = int(round((d.t_min - g_min) / span * bw))
+        p1 = min(bw, max(p0 + 14, int(round((d.t_max - g_min) / span * bw))))
+        c_lo = temp_rgb_smooth(d.t_min)
+        c_mid = temp_rgb_smooth((d.t_min + d.t_max) * 0.5)
+        c_hi = temp_rgb_smooth(d.t_max)
+        draw_gradient_bar(canvas, bx0 + p0, cy - 4, bx0 + p1, cy + 4, [(0.0, c_lo), (0.5, c_mid), (1.0, c_hi)], radius=4)
+
+        draw = ImageDraw.Draw(canvas)
+        day_lbl = "Dnes" if i == 0 else weekday_sk(d.wday, full=True)
+        draw_text(draw, (30, cy), day_lbl, size=14, color=M_TXT if i == 0 else M_TXT_SUB, weight="semibold" if i == 0 else "medium", anchor="lm")
+        if d.rain_prob >= 15:
+            draw_text(draw, (186, cy), f"{d.rain_prob}%", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
+        draw_text(draw, (244, cy), f"{round(d.t_min):d}°", size=14, color=M_TXT_SUB, weight="medium", anchor="rm")
+        draw_text(draw, (450, cy), f"{round(d.t_max):d}°", size=14, color=M_TXT, weight="semibold", anchor="rm")
+
+    draw_modern_dock(canvas, 8, auto_cycle, hits, ctx_label="Ovzdušie", ctx_action="goto_9", ctx_color=M_MINT)
+
+
+# -------------------- VIEW 9: KVALITA OVZDUŠIA (SMOOTH GRADIENT ARC) --------
+
+def _draw_aqi_gradient_arc(canvas: Image.Image, cx: int, cy: int, r: int, aqi: int) -> None:
+    """Render a smooth 2x anti-aliased multi-color AQI spectrum arc with glowing thumb dot."""
+    s = 2
+    sz = (r + 18) * 2
+    hi = Image.new("RGBA", (sz * s, sz * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(hi)
+    c = sz * s // 2
+    rr = r * s
+    bbox = (c - rr, c - rr, c + rr, c + rr)
+    thick = 11 * s
+
+    # Background muted arc track
+    d.arc(bbox, start=140, end=400, fill=(255, 255, 255, 22), width=thick)
+
+    # Multi-stop spectrum segments along 260-degree sweep
+    stops = [
+        (0.0, M_MINT),
+        (0.25, (162, 236, 72)),
+        (0.45, M_AMBER),
+        (0.65, M_ORANGE),
+        (0.85, M_CORAL),
+        (1.0, M_PURPLE),
+    ]
+    steps = 52
+    for i in range(steps):
+        t = i / float(steps - 1)
+        a0 = 140 + t * 260
+        a1 = 140 + min(1.0, (i + 1.35) / float(steps - 1)) * 260
+        # Interpolate color
+        col = stops[-1][1]
+        for j in range(1, len(stops)):
+            if t <= stops[j][0]:
+                f = (t - stops[j - 1][0]) / max(1e-6, stops[j][0] - stops[j - 1][0])
+                c0, c1 = stops[j - 1][1], stops[j][1]
+                col = (int(c0[0] + (c1[0] - c0[0]) * f), int(c0[1] + (c1[1] - c0[1]) * f), int(c0[2] + (c1[2] - c0[2]) * f))
+                break
+        d.arc(bbox, start=a0, end=a1, fill=(*col, 235), width=thick)
+
+    # Glowing white thumb marker at current AQI fraction
+    frac = max(0.02, min(0.98, aqi / 120.0))
+    ang_deg = 140.0 + frac * 260.0
+    rad = math.radians(ang_deg)
+    tx = c + int(round((rr - thick * 0.5) * math.cos(rad)))
+    ty = c + int(round((rr - thick * 0.5) * math.sin(rad)))
+    tr = 8 * s
+    d.ellipse((tx - tr, ty - tr, tx + tr, ty + tr), fill=(255, 255, 255, 255), outline=(14, 20, 34, 255), width=3)
+
+    arc_img = hi.resize((sz, sz), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(arc_img, (cx - sz // 2, cy - sz // 2))
+
+
+def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    canvas.paste(
+        make_ambient_bg(
+            "air_bg",
+            base=(10, 16, 26),
+            glows=(
+                (115, 155, 190, (36, 154, 118), 72),
+                (385, 95, 180, (44, 112, 186), 54),
+            ),
+        ),
+        (0, 0),
+    )
+
+    with state.lock:
+        aq = state.air
+        place = state.place_name
+        auto_cycle = state.auto_cycle
+        status_msg = state.status_msg
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 13), f"Kvalita ovzdušia  •  {place}", size=15, color=M_TXT, weight="semibold")
+
+    if not aq.valid:
+        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 130), "Kvalita ovzdušia (AQI + UV)", size=17, color=M_MINT, weight="semibold", anchor="mm")
+        draw_text(draw, (240, 160), aq.error or status_msg, size=13, color=M_AMBER if aq.error else M_TXT_SUB, anchor="mm")
+        draw_modern_dock(canvas, 9, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
+        return
+
+    lbl, ac = aqi_info_sk(aq.aqi)
+    upd = datetime.datetime.fromtimestamp(aq.updated_at).strftime("%H:%M") if aq.updated_at else "--:--"
+    draw_text(draw, (464, 15), upd, size=12, color=M_TXT_SUB, weight="medium", anchor="ra")
+
+    # Left EAQI Arc Gauge Glass Card
+    draw_glass_surface(canvas, (14, 42, 214, 274), radius=18, fill=(255, 255, 255, 15), border=(255, 255, 255, 26), tint_top=(*ac, 26))
+    _draw_aqi_gradient_arc(canvas, 114, 156, 72, aq.aqi)
+
+    # Right 2x2 Metric Glass Cards
+    cw, ch, gap = 116, 111, 10
+    x1, x2 = 226, 226 + cw + gap
+    y1, y2 = 42, 42 + ch + gap
+    for rx, ry in ((x1, y1), (x2, y1), (x1, y2), (x2, y2)):
+        draw_glass_surface(canvas, (rx, ry, rx + cw, ry + ch), radius=16, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
+
+    # Colored status dots
+    pm25_c = M_CORAL if aq.pm25 >= 25 else (M_AMBER if aq.pm25 >= 15 else M_ACCENT)
+    pm10_c = M_CORAL if aq.pm10 >= 50 else (M_AMBER if aq.pm10 >= 30 else M_MINT)
+    uv_c = uv_color(aq.uv)
+    pol_c = M_CORAL if aq.pollen_max >= 50 else (M_ORANGE if aq.pollen_max >= 20 else M_AMBER)
+
+    draw_aa_circle(canvas, x1 + 18, y1 + 20, 4, fill=(*pm25_c, 255))
+    draw_aa_circle(canvas, x2 + 18, y1 + 20, 4, fill=(*pm10_c, 255))
+    draw_aa_circle(canvas, x1 + 18, y2 + 20, 4, fill=(*uv_c, 255))
+    draw_aa_circle(canvas, x2 + 18, y2 + 20, 4, fill=(*(pol_c if aq.pollen_kind > 0 and aq.pollen_max >= 5 else M_ACCENT), 255))
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (114, 122), "EAQI", size=11, color=M_TXT_MUTED, weight="semibold", anchor="mm")
+    draw_text(draw, (114, 158), str(aq.aqi), size=46, color=M_TXT, weight="display_semibold", anchor="mm")
+    draw_text(draw, (114, 198), lbl, size=15, color=ac, weight="semibold", anchor="mm")
+    draw_text(draw, (114, 254), "Európsky index", size=10, color=M_TXT_MUTED, anchor="mm")
+
+    draw_text(draw, (x1 + 28, y1 + 20), "PM 2.5", size=11, color=M_TXT_SUB, weight="medium", anchor="lm")
+    draw_text(draw, (x1 + cw // 2, y1 + 58), f"{aq.pm25:.1f}", size=28, color=M_TXT, weight="display_semibold", anchor="mm")
+    draw_text(draw, (x1 + cw // 2, y1 + 88), "µg/m³", size=11, color=M_TXT_MUTED, anchor="mm")
+
+    draw_text(draw, (x2 + 28, y1 + 20), "PM 10", size=11, color=M_TXT_SUB, weight="medium", anchor="lm")
+    draw_text(draw, (x2 + cw // 2, y1 + 58), f"{aq.pm10:.1f}", size=28, color=M_TXT, weight="display_semibold", anchor="mm")
+    draw_text(draw, (x2 + cw // 2, y1 + 88), "µg/m³", size=11, color=M_TXT_MUTED, anchor="mm")
+
+    draw_text(draw, (x1 + 28, y2 + 20), "UV Index", size=11, color=M_TXT_SUB, weight="medium", anchor="lm")
+    draw_text(draw, (x1 + cw // 2, y2 + 58), f"{aq.uv:.1f}", size=28, color=M_TXT, weight="display_semibold", anchor="mm")
+    uv_lbl = "Nízke" if aq.uv < 3 else ("Stredné" if aq.uv < 6 else ("Vysoké" if aq.uv < 8 else "Extrémne"))
+    draw_text(draw, (x1 + cw // 2, y2 + 88), uv_lbl, size=11, color=uv_c, weight="semibold", anchor="mm")
+
+    if aq.pollen_kind > 0 and aq.pollen_max >= 5:
+        pname = POLLEN_NAMES_SK[aq.pollen_kind] if aq.pollen_kind < len(POLLEN_NAMES_SK) else "Peľ"
+        draw_text(draw, (x2 + 28, y2 + 20), f"Peľ • {pname}", size=11, color=M_TXT_SUB, weight="medium", anchor="lm")
+        draw_text(draw, (x2 + cw // 2, y2 + 58), str(aq.pollen_max), size=28, color=M_TXT, weight="display_semibold", anchor="mm")
+        draw_text(draw, (x2 + cw // 2, y2 + 88), "zŕn / m³", size=11, color=pol_c, weight="medium", anchor="mm")
+    else:
+        draw_text(draw, (x2 + 28, y2 + 20), "Ozón / NO₂", size=11, color=M_TXT_SUB, weight="medium", anchor="lm")
+        draw_text(draw, (x2 + cw // 2, y2 + 54), f"O₃ {round(aq.o3)}", size=17, color=M_TXT, weight="semibold", anchor="mm")
+        draw_text(draw, (x2 + cw // 2, y2 + 80), f"NO₂ {round(aq.no2)}", size=15, color=M_TXT_SUB, weight="medium", anchor="mm")
+
+    draw_modern_dock(canvas, 9, auto_cycle, hits, ctx_label="Radar", ctx_action="goto_10", ctx_color=M_ACCENT)

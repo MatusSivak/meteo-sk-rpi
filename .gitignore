@@ -1,0 +1,15 @@
+# Secrets & local runtime config (NEVER commit!)
+config.json
+.meteo_cache.json
+touch_calibration.json
+
+# Python bytecode & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Preview outputs
+preview_shots/
+*.png

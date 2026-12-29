@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+USER_NAME="${SUDO_USER:-$USER}"
+
+echo "=== Meteo SK 8.0 Installer for Raspberry Pi 3B + 3.5\" 480x320 XPT2046 ==="
+
+echo "[1/4] Installing system dependencies via apt..."
+sudo apt-get update
+sudo apt-get install -y \
+  python3 python3-pil python3-numpy python3-cryptography python3-evdev \
+  fonts-dejavu-core fonts-inter || true
+
+echo "[2/4] Adding $USER_NAME to video & input groups (for /dev/fb1 and /dev/input/event*)..."
+sudo usermod -aG video,input "$USER_NAME"
+
+if [ ! -f "$APP_DIR/config.json" ]; then
+  echo "[3/4] Creating config.json from config.example.json..."
+  cp "$APP_DIR/config.example.json" "$APP_DIR/config.json"
+  chmod 600 "$APP_DIR/config.json"
+  echo "  -> Edit $APP_DIR/config.json with your camera / Tapo / Spotify credentials!"
+else
+  echo "[3/4] config.json already exists, leaving untouched."
+fi
+
+echo "[4/4] Installing systemd service (meteo-sk.service)..."
+sed "s|__USER__|$USER_NAME|g; s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/meteo-sk.service" \
+  | sudo tee /etc/systemd/system/meteo-sk.service >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable meteo-sk.service
+
+echo ""
+echo "Done! Next steps:"
+echo "  1. Edit $APP_DIR/config.json"
+echo "  2. Calibrate your XPT2046 touchscreen: python3 $APP_DIR/calibrate_touch.py"
+echo "  3. Start now: sudo systemctl start meteo-sk.service"
+echo "     (or test interactively: python3 $APP_DIR/main.py)"

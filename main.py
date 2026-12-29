@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Meteo SK 8.0 for Raspberry Pi 3B + 3.5" 480x320 XPT2046 Touch Display."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import signal
+import sys
+import time
+from pathlib import Path
+
+from meteo_sk.config import LocalCache, load_config
+from meteo_sk.constants import VIEW_COUNT, VIEW_NAMES
+from meteo_sk.hardware.display import PygameDisplay, create_display
+from meteo_sk.hardware.touch import TouchManager
+from meteo_sk.services.scheduler import ServiceScheduler
+from meteo_sk.state import AppState
+from meteo_sk.ui.renderer import UIController
+
+
+def _populate_demo_state(state: AppState) -> None:
+    """Populate realistic Slovak demo data for --render-demo offline preview."""
+    from PIL import Image, ImageDraw
+    from meteo_sk.services.waste import rebuild_waste_offline
+    from meteo_sk.state import AirData, AlertData, DaySlot, Flight, ForecastData, HourSlot, RadarFrame, RouteInfo, TapoPlug
+
+    now = time.time()
+    state.located = True
+    state.home_lat, state.home_lon = 48.0439, 17.2533
+    state.place_name = "Hamuliakovo"
+    state.district_name = "Senec"
+    state.status_msg = "OK"
+
+    state.forecast = ForecastData(
+        valid=True,
+        updated_at=now,
+        temp=16.4,
+        feels_like=15.8,
+        humidity=62,
+        wind_kmh=14.2,
+        wind_deg=315,
+        pressure=1019,
+        pressure_trend=1,
+        pressure_delta=1.4,
+        rain_mm=0.0,
+        wmo=2,
+        is_day=True,
+        sunrise="06:42",
+        sunset="19:14",
+        sunrise_min=6 * 60 + 42,
+        sunset_min=19 * 60 + 14,
+        hours=[
+            HourSlot((10 + i) % 24, 14.0 + 4.0 * (1 - abs(i - 5) / 5.0), [10, 15, 25, 45, 70, 55, 30, 15, 10, 5, 5, 10][i], 0.0, [1, 2, 2, 3, 61, 80, 2, 1, 0, 0, 0, 1][i])
+            for i in range(12)
+        ],
+        days=[
+            DaySlot(0, "2026-12-29", 9.0, 18.0, 35, 2),
+            DaySlot(1, "2026-12-30", 11.0, 20.0, 15, 1),
+            DaySlot(2, "2026-12-31", 8.0, 15.0, 75, 61),
+            DaySlot(3, "2027-01-01", 6.0, 13.0, 40, 80),
+            DaySlot(4, "2027-01-02", 7.0, 17.0, 10, 0),
+        ],
+    )
+    state.air = AirData(valid=True, updated_at=now, aqi=24, pm25=7.4, pm10=14.2, uv=4.3, o3=62.0, no2=11.0, pollen_max=28, pollen_kind=2)
+    state.alert = AlertData(valid=True, level=1, event="Silný vietor", until="do 18:00", updated_at=now)
+    rebuild_waste_offline(state)
+
+    state.flights.valid = True
+    state.flights.updated_at = time.monotonic()
+    state.flights.range_idx = 1
+    state.flights.total_seen = 6
+    state.flights.aircraft = [
+        Flight("RYR4821", "B738", 48.16, 17.19, 3450, 512, 295, 7.2, 14.2, 1000, False, False),
+        Flight("AUA803", "A320", 48.09, 16.82, 7820, 748, 112, -4.5, 31.5, 2214, False, False),
+        Flight("WZZ291", "A21N", 47.92, 17.56, 10950, 842, 48, 0.0, 26.8, 3412, False, False),
+        Flight("OMA143", "B789", 48.32, 17.64, 11580, 895, 305, 0.2, 41.2, 5122, False, False),
+    ]
+    state.flights.route_cache["RYR4821"] = RouteInfo("RYR4821", "BTS", "STN", "Ryanair", True, time.monotonic())
+
+    state.tapo.auth_ready = True
+    state.tapo.scanned = True
+    state.tapo.status = "Pripravené"
+    state.tapo.plugs = [
+        TapoPlug("192.168.0.141", "Obývačka lampa", "P110", "", True, True, True, True, 42000, 380),
+        TapoPlug("192.168.0.142", "Akvárium", "P110", "", True, True, True, True, 118000, 1420),
+        TapoPlug("192.168.0.143", "Terasa svetlo", "P100", "", True, False, False, True, 0, 0),
+        TapoPlug("192.168.0.144", "Kávovar", "P115", "", True, False, True, True, 0, 210),
+    ]
+
+    state.spotify.configured = True
+    state.spotify.active = True
+    state.spotify.playing = True
+    state.spotify.shuffle = True
+    state.spotify.volume = 65
+    state.spotify.progress_ms = 112000
+    state.spotify.duration_ms = 228000
+    state.spotify.sync_ts = time.monotonic()
+    state.spotify.track = "Blinding Lights"
+    state.spotify.artist = "The Weeknd"
+    state.spotify.device = "Obývačka Repro"
+    state.spotify.status = "OK"
+    cov = Image.new("RGB", (148, 148), (18, 22, 44))
+    cd = ImageDraw.Draw(cov)
+    cd.ellipse((24, 24, 124, 124), fill=(220, 48, 92), outline=(255, 200, 70), width=4)
+    cd.ellipse((58, 58, 90, 90), fill=(18, 22, 44))
+    state.spotify.cover_img = cov
+
+    # Synthetic radar echo blob over western Slovakia for visual check
+    raw_rad = Image.new("RGBA", (800, 550), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(raw_rad)
+    rd.ellipse((240, 250, 410, 360), fill=(0, 214, 244, 210))
+    rd.ellipse((275, 275, 365, 335), fill=(104, 252, 52, 225))
+    rd.ellipse((300, 290, 340, 320), fill=(255, 220, 0, 235))
+    state.radar.frames = [RadarFrame(stamp=now - i * 300, raw_png=raw_rad) for i in range(6)]
+    state.radar.rain_near = True
+
+    # Sample live IP camera scene to demonstrate the fullscreen translucent HUD
+    cam_bg = Image.new("RGB", (480, 320), (34, 46, 62))
+    cd2 = ImageDraw.Draw(cam_bg)
+    for y in range(180):
+        c = (24 + y // 4, 44 + y // 3, 74 + y // 3)
+        cd2.line((0, y, 480, y), fill=c)
+    cd2.rectangle((0, 180, 480, 320), fill=(46, 56, 48))
+    cd2.polygon([(0, 185), (160, 145), (340, 165), (480, 138), (480, 190), (0, 190)], fill=(38, 52, 46))
+    cd2.polygon([(140, 320), (215, 195), (275, 195), (360, 320)], fill=(68, 72, 78))
+    cd2.rectangle((56, 118, 170, 215), fill=(76, 84, 96), outline=(110, 120, 134), width=2)
+    cd2.polygon([(48, 120), (113, 82), (178, 120)], fill=(94, 52, 44))
+    cd2.rectangle((84, 144, 118, 174), fill=(224, 196, 124))
+    cd2.rectangle((128, 144, 152, 174), fill=(224, 196, 124))
+    state.camera.found = True
+    state.camera.is_mjpeg = True
+    state.camera.fps = 12.0
+    state.camera.status = "LIVE"
+    state.camera.frame_img = cam_bg
+
+    # Sample EUMETSAT satellite cloud preview
+    sat = Image.new("RGB", (480, 284), (16, 36, 62))
+    sd = ImageDraw.Draw(sat)
+    for cx, cy, rx, ry, col in (
+        (110, 90, 95, 48, (186, 198, 214)),
+        (160, 105, 80, 38, (226, 232, 240)),
+        (330, 150, 115, 58, (168, 184, 204)),
+        (355, 138, 72, 34, (232, 238, 246)),
+        (240, 220, 90, 40, (148, 166, 188)),
+    ):
+        sd.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=col)
+    state.radar.satellite_img = sat
+    state.radar.satellite_at = now - 600
+
+
+def render_demo_shots(out_dir: Path, cfg) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    state = AppState()
+    _populate_demo_state(state)
+    ui = UIController(cfg.display, state)
+
+    for vid in range(VIEW_COUNT):
+        state.view_id = vid
+        state.launcher_open = False
+        img = ui.render()
+        fname = out_dir / f"view_{vid:02d}_{VIEW_NAMES[vid].lower().replace(' ', '_')}.png"
+        img.save(fname)
+        print(f"Saved {fname}")
+
+    state.launcher_open = True
+    img = ui.render()
+    fname = out_dir / "view_launcher.png"
+    img.save(fname)
+    print(f"Saved {fname}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Meteo SK 8.0 for Raspberry Pi 3B + 3.5\" 480x320 XPT2046")
+    parser.add_argument("--config", type=str, default=None, help="Path to config.json")
+    parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
+    parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..12)")
+    parser.add_argument("--render-demo", type=str, default=None, help="Render all 13 demo views + launcher to directory and exit")
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    if args.backend:
+        cfg.display.backend = args.backend
+    if args.view is not None:
+        cfg.display.start_view = args.view % VIEW_COUNT
+
+    if args.render_demo:
+        render_demo_shots(Path(args.render_demo), cfg)
+        return 0
+
+    cache = LocalCache(cfg.cache_path)
+    state = AppState(
+        start_view=cfg.display.start_view % VIEW_COUNT,
+        start_anim=cfg.display.start_animation,
+        start_auto_cycle=cfg.display.start_auto_cycle,
+    )
+    state.auto_cycle_next = time.monotonic() + float(cfg.display.auto_cycle_sec)
+    state.brightness_pct = cfg.display.day_brightness
+
+    display = create_display(cfg.display, fullscreen=args.fullscreen)
+    is_pygame = isinstance(display, PygameDisplay)
+    touch = TouchManager(cfg.touch, width=cfg.display.width, height=cfg.display.height, use_pygame=is_pygame)
+    ui = UIController(cfg.display, state)
+    scheduler = ServiceScheduler(cfg, cache, state)
+
+    running = True
+
+    def _handle_sig(_sig, _frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGINT, _handle_sig)
+    signal.signal(signal.SIGTERM, _handle_sig)
+
+    touch.start()
+    scheduler.start()
+    if state.view_id == 0:
+        state.cam_wake.set()
+
+    last_gen = -1
+    last_sec = -1
+    last_br = -1
+    next_flight_anim = 0.0
+    next_spotify_anim = 0.0
+    next_radar_frame = 0.0
+    target_dt = 1.0 / max(5, min(30, cfg.display.fps))
+
+    try:
+        while running:
+            loop_t0 = time.monotonic()
+
+            if is_pygame and not touch.poll_pygame():
+                break
+
+            events = touch.drain_events()
+            for ev in events:
+                ui.handle_event(ev)
+
+            dirty, br = ui.tick()
+            if br != last_br:
+                display.set_backlight(br)
+                last_br = br
+                dirty = True
+
+            now_sec = int(time.time())
+            with state.lock:
+                vid = state.view_id
+                launcher = state.launcher_open
+                gen = state.generation
+                rad_n = len(state.radar.frames)
+                rad_play = state.radar_play
+                spt_play = state.spotify.active and state.spotify.playing
+
+            if gen != last_gen:
+                dirty = True
+            if not launcher and vid in (0, 1, 6) and now_sec != last_sec:
+                dirty = True
+            if not launcher and vid == 2 and loop_t0 >= next_flight_anim:
+                with state.lock:
+                    state.flights.sweep_deg = (state.flights.sweep_deg + 8) % 360
+                next_flight_anim = loop_t0 + 0.14
+                dirty = True
+            if not launcher and vid == 4 and spt_play and loop_t0 >= next_spotify_anim:
+                next_spotify_anim = loop_t0 + 0.35
+                dirty = True
+            if not launcher and vid in (10, 11) and rad_play and rad_n > 1 and loop_t0 >= next_radar_frame:
+                with state.lock:
+                    cur = state.radar_frame_idx
+                    nxt = cur - 1 if cur > 0 else (rad_n - 1)
+                    state.radar_frame_idx = nxt
+                next_radar_frame = loop_t0 + (1.3 if nxt == 0 else 0.65)
+                dirty = True
+
+            if dirty:
+                frame = ui.render()
+                display.present(frame, brightness_pct=br)
+                last_gen = gen
+                last_sec = now_sec
+
+            elapsed = time.monotonic() - loop_t0
+            sleep_t = target_dt - elapsed
+            if sleep_t > 0.002:
+                time.sleep(sleep_t)
+    finally:
+        scheduler.stop()
+        touch.stop()
+        display.close()
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

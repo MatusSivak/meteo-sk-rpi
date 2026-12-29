@@ -1,0 +1,567 @@
+"""Main 480x320 RGBA UI renderer, iOS/CarPlay-style 4x4 App Launcher, and touch/gesture controller."""
+
+from __future__ import annotations
+
+import datetime
+import time
+
+from PIL import Image, ImageDraw
+
+from ..config import DisplayConfig
+from ..constants import (
+    AUTO_CYCLE_SEQ,
+    SCREEN_H,
+    SCREEN_W,
+    VIEW_COUNT,
+    VIEW_NAMES,
+)
+from ..hardware.touch import TouchEvent
+from ..services.flights import get_cached_route
+from ..services.waste import rebuild_waste_offline
+from ..state import AppState
+from .theme import (
+    HitZone,
+    M_ACCENT,
+    M_AMBER,
+    M_CORAL,
+    M_MINT,
+    M_ORANGE,
+    M_PURPLE,
+    M_SPT,
+    M_SUN,
+    M_TEAL,
+    M_TXT,
+    M_TXT_MUTED,
+    M_TXT_SUB,
+    draw_aa_circle,
+    draw_bin_icon,
+    draw_flight_jet,
+    draw_glass_surface,
+    draw_power_icon,
+    draw_spotify_logo,
+    draw_text,
+    draw_weather_icon,
+    make_ambient_bg,
+)
+from .views.camera_view import render_camera
+from .views.clock_view import render_clock
+from .views.flight_view import render_flights
+from .views.radar_view import render_radar, render_satellite
+from .views.spotify_view import render_spotify
+from .views.tapo_view import render_tapo
+from .views.waste_view import render_waste
+from .views.weather_view import (
+    render_air_quality,
+    render_weather_daily,
+    render_weather_hourly,
+    render_weather_now,
+)
+
+_APP_ACCENTS = [
+    M_ACCENT,  # 0 Kamera
+    M_SUN,     # 1 Hodiny
+    M_TEAL,    # 2 Lety
+    M_MINT,    # 3 Tapo
+    M_SPT,     # 4 Spotify
+    M_AMBER,   # 5 Odpad
+    M_ACCENT,  # 6 Počasie
+    M_TEAL,    # 7 12 hodín
+    M_ORANGE,  # 8 5 dní
+    M_MINT,    # 9 Ovzdušie
+    M_ACCENT,  # 10 Radar SK
+    M_TEAL,    # 11 Radar Obec
+    M_PURPLE,  # 12 Družica
+]
+
+
+def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[int, int, int]) -> None:
+    """Clean modern squircle mini-icon for each tile in the 4x4 App Launcher."""
+    draw_glass_surface(canvas, (cx - 15, cy - 15, cx + 15, cy + 15), radius=9, fill=(*col, 42), border=(*col, 95), shadow=False)
+    d = ImageDraw.Draw(canvas)
+    if vid == 0:  # Kamera
+        draw_aa_circle(canvas, cx, cy, 7, outline=(*col, 240), outline_w=2)
+        draw_aa_circle(canvas, cx, cy, 3, fill=(*col, 255))
+    elif vid == 1:  # Hodiny
+        draw_aa_circle(canvas, cx, cy, 8, outline=(*col, 240), outline_w=2)
+        d = ImageDraw.Draw(canvas)
+        d.line((cx, cy, cx, cy - 5), fill=(*M_TXT, 255), width=2)
+        d.line((cx, cy, cx + 4, cy + 2), fill=(*col, 255), width=2)
+    elif vid == 2:  # Lety
+        draw_flight_jet(canvas, cx, cy, 42, col, scale=0.85)
+    elif vid == 3:  # Tapo
+        draw_power_icon(canvas, cx, cy, 7, col, width=2)
+    elif vid == 4:  # Spotify
+        draw_spotify_logo(canvas, cx, cy, 9, M_SPT)
+    elif vid == 5:  # Odpad
+        draw_bin_icon(canvas, cx, cy, 1, size=22)
+    elif vid == 6:  # Počasie
+        draw_weather_icon(canvas, cx, cy, 2, True, size=24)
+    elif vid == 7:  # 12h chart
+        d.line([(cx - 8, cy + 4), (cx - 3, cy - 3), (cx + 2, cy + 1), (cx + 8, cy - 5)], fill=(*col, 255), width=2)
+    elif vid == 8:  # 5 days bars
+        for i, (x0, x1) in enumerate(((-7, 5), (-4, 8), (-8, 3))):
+            y = cy - 5 + i * 5
+            d.rounded_rectangle((cx + x0, y, cx + x1, y + 3), radius=1, fill=(*col, 240))
+    elif vid == 9:  # AQI arc
+        d.arc((cx - 8, cy - 8, cx + 8, cy + 8), start=140, end=400, fill=(*col, 250), width=3)
+    elif vid in (10, 11):  # Radar rings
+        draw_aa_circle(canvas, cx, cy, 8, outline=(*col, 210), outline_w=1)
+        draw_aa_circle(canvas, cx, cy, 4, outline=(*col, 240), outline_w=1)
+        draw_aa_circle(canvas, cx, cy, 2, fill=(*M_TXT, 255))
+    elif vid == 12:  # Satellite
+        draw_aa_circle(canvas, cx, cy, 7, fill=(*col, 150), outline=(255, 255, 255, 200), outline_w=1)
+    elif vid == 100:  # AUTO
+        d.polygon([(cx - 4, cy - 6), (cx - 4, cy + 6), (cx + 6, cy)], fill=(*col, 245))
+    elif vid == 101:  # Refresh
+        d.arc((cx - 7, cy - 7, cx + 7, cy + 7), start=30, end=315, fill=(*col, 245), width=2)
+    elif vid == 102:  # Close
+        d.line((cx - 5, cy - 5, cx + 5, cy + 5), fill=(*col, 250), width=2)
+        d.line((cx + 5, cy - 5, cx - 5, cy + 5), fill=(*col, 250), width=2)
+
+
+def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    canvas.paste(
+        make_ambient_bg(
+            "launcher_bg",
+            base=(8, 12, 22),
+            glows=(
+                (120, 80, 220, (38, 88, 178), 80),
+                (380, 250, 210, (32, 132, 118), 64),
+            ),
+        ),
+        (0, 0),
+    )
+
+    with state.lock:
+        cur_view = state.view_id
+        auto_cycle = state.auto_cycle
+        night_dim = state.night_dimmed
+
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
+    if night_dim:
+        draw_text(draw, (240, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
+    draw_text(draw, (464, 14), datetime.datetime.now().strftime("%H:%M"), size=14, color=M_TXT_SUB, weight="semibold", anchor="ra")
+
+    cols, rows = 4, 4
+    pad_x, pad_y, gap = 12, 40, 8
+    tw = (SCREEN_W - 2 * pad_x - (cols - 1) * gap) // cols
+    th = (SCREEN_H - pad_y - 12 - (rows - 1) * gap) // rows
+
+    items: list[tuple[str, int, tuple[int, int, int], str, object]] = []
+    for vid in range(VIEW_COUNT):
+        items.append((VIEW_NAMES[vid], vid, _APP_ACCENTS[vid], "goto", vid))
+
+    items.append(("Auto: Zap" if auto_cycle else "Auto: Vyp", 100, M_MINT if auto_cycle else M_TXT_SUB, "toggle_auto", None))
+    items.append(("Obnoviť", 101, M_AMBER, "refresh", None))
+    items.append(("Zavrieť", 102, M_CORAL, "close_launcher", None))
+
+    for idx, (label, icon_id, col, action, payload) in enumerate(items):
+        r, c = divmod(idx, cols)
+        x0 = pad_x + c * (tw + gap)
+        y0 = pad_y + r * (th + gap)
+        x1, y1 = x0 + tw, y0 + th
+        is_cur = (action == "goto" and payload == cur_view)
+        fill = (*col, 38) if is_cur else ((44, 178, 118, 30) if (action == "toggle_auto" and auto_cycle) else (255, 255, 255, 14))
+        bord = (*col, 130) if is_cur else (255, 255, 255, 24)
+        draw_glass_surface(canvas, (x0, y0, x1, y1), radius=14, fill=fill, border=bord, shadow=False)
+        _draw_app_icon(canvas, icon_id, (x0 + x1) // 2, y0 + 23, col)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, ((x0 + x1) // 2, y1 - 12), label, size=11, color=M_TXT if (is_cur or action == "goto") else col, weight="semibold" if is_cur else "medium", anchor="mm")
+        hits.append(HitZone(x0, y0, x1, y1, action, payload))
+
+
+class UIController:
+    """Renders the active view onto a 480x320 RGBA canvas and dispatches touch/gesture actions."""
+
+    def __init__(self, cfg: DisplayConfig, state: AppState):
+        self.cfg = cfg
+        self.state = state
+        self.hits: list[HitZone] = []
+
+    def render(self) -> Image.Image:
+        canvas = Image.new("RGBA", (SCREEN_W, SCREEN_H), (10, 14, 24, 255))
+        hits: list[HitZone] = []
+
+        with self.state.lock:
+            launcher = self.state.launcher_open
+            vid = self.state.view_id % VIEW_COUNT
+
+        if launcher:
+            _render_launcher(canvas, self.state, hits)
+        elif vid == 0:
+            render_camera(canvas, self.state, hits)
+        elif vid == 1:
+            render_clock(canvas, self.state, hits)
+        elif vid == 2:
+            render_flights(canvas, self.state, hits)
+        elif vid == 3:
+            render_tapo(canvas, self.state, hits)
+        elif vid == 4:
+            render_spotify(canvas, self.state, hits)
+        elif vid == 5:
+            render_waste(canvas, self.state, hits)
+        elif vid == 6:
+            render_weather_now(canvas, self.state, hits)
+        elif vid == 7:
+            render_weather_hourly(canvas, self.state, hits)
+        elif vid == 8:
+            render_weather_daily(canvas, self.state, hits)
+        elif vid == 9:
+            render_air_quality(canvas, self.state, hits)
+        elif vid == 10:
+            render_radar(canvas, self.state, hits, local=False)
+        elif vid == 11:
+            render_radar(canvas, self.state, hits, local=True)
+        else:
+            render_satellite(canvas, self.state, hits)
+
+        self.hits = hits
+        return canvas.convert("RGB")
+
+    def switch_to_view(self, new_view: int) -> None:
+        now = time.monotonic()
+        nv = new_view % VIEW_COUNT
+        with self.state.lock:
+            self.state.view_id = nv
+            self.state.launcher_open = False
+            self.state.generation += 1
+            if nv == 0:
+                self.state.cam_wake.set()
+            elif nv == 2:
+                if not self.state.flights.valid or (now - self.state.flights.updated_at > 12.0):
+                    self.state.force_flight_refresh.set()
+            elif nv == 3 and self.state.tapo.auth_ready:
+                self.state.force_tapo_refresh.set()
+            elif nv == 4 and self.state.spotify.configured:
+                self.state.force_spotify_refresh.set()
+            elif nv == 5 and not self.state.waste.events:
+                self.state.force_waste_refresh.set()
+
+    def _execute_action(self, action: str, payload, tx: int, ty: int) -> bool:
+        now = time.monotonic()
+        if action == "prev":
+            self.switch_to_view(self.state.view_id - 1)
+            return True
+        if action == "next":
+            self.switch_to_view(self.state.view_id + 1)
+            return True
+        if action == "launcher":
+            with self.state.lock:
+                self.state.launcher_open = True
+                self.state.generation += 1
+            return True
+        if action == "close_launcher":
+            with self.state.lock:
+                self.state.launcher_open = False
+                self.state.generation += 1
+            if self.state.view_id == 0:
+                self.state.cam_wake.set()
+            return True
+        if action == "goto":
+            self.switch_to_view(int(payload))
+            return True
+        if action.startswith("goto_"):
+            self.switch_to_view(int(action.split("_", 1)[1]))
+            return True
+        if action == "toggle_auto":
+            with self.state.lock:
+                self.state.auto_cycle = not self.state.auto_cycle
+                self.state.auto_cycle_next = now + float(self.cfg.auto_cycle_sec)
+                self.state.auto_pause_until = 0.0
+                self.state.generation += 1
+            return True
+        if action == "refresh":
+            with self.state.lock:
+                self.state.launcher_open = False
+                self.state.status_msg = "Obnovujem..."
+                self.state.generation += 1
+            self.state.force_refresh.set()
+            self.state.force_flight_refresh.set()
+            self.state.force_tapo_refresh.set()
+            self.state.force_spotify_refresh.set()
+            return True
+        if action == "cam_rescan":
+            with self.state.lock:
+                self.state.camera.status = "Hľadám kameru znova..."
+                self.state.generation += 1
+            self.state.force_cam_rescan.set()
+            self.state.cam_wake.set()
+            return True
+        if action == "flight_range":
+            with self.state.lock:
+                self.state.flights.range_idx = (self.state.flights.range_idx + 1) % 3
+                self.state.generation += 1
+            self.state.force_flight_refresh.set()
+            return True
+        if action == "flight_next":
+            with self.state.lock:
+                ac = self.state.flights.aircraft
+                if ac:
+                    cur = self.state.flights.focus_idx
+                    nxt = (cur + 1) % len(ac)
+                    self.state.flights.focus_idx = nxt
+                    self.state.flights.locked_call = ac[nxt].call
+                    if not ac[nxt].on_ground and get_cached_route(self.state, ac[nxt].call) is None:
+                        self.state.flights.route_req_call = ac[nxt].call
+                    self.state.generation += 1
+            self.state.force_flight_refresh.set()
+            return True
+        if action == "tapo_toggle":
+            idx = int(payload)
+            with self.state.lock:
+                if 0 <= idx < len(self.state.tapo.plugs):
+                    p = self.state.tapo.plugs[idx]
+                    cur_on = p.target_on if p.pending_cmd else p.is_on
+                    p.target_on = not cur_on
+                    p.pending_cmd = True
+                    self.state.generation += 1
+            self.state.tapo_cmd_event.set()
+            return True
+        if action == "tapo_all_off":
+            with self.state.lock:
+                for p in self.state.tapo.plugs:
+                    if p.is_on or (p.pending_cmd and p.target_on):
+                        p.target_on = False
+                        p.pending_cmd = True
+                self.state.generation += 1
+            self.state.tapo_cmd_event.set()
+            return True
+        if action == "tapo_refresh":
+            self.state.force_tapo_refresh.set()
+            self.state.tapo_cmd_event.set()
+            return True
+        if action == "tapo_rescan":
+            with self.state.lock:
+                self.state.tapo.status = "Skenujem znova..."
+                self.state.generation += 1
+            self.state.force_tapo_rescan.set()
+            self.state.tapo_cmd_event.set()
+            return True
+        if action == "spotify_prev":
+            with self.state.lock:
+                self.state.spotify.pending_cmd = "prev"
+                self.state.spotify.status = "Predošlá..."
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "spotify_next":
+            with self.state.lock:
+                self.state.spotify.pending_cmd = "next"
+                self.state.spotify.status = "Ďalšia..."
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "spotify_toggle":
+            with self.state.lock:
+                sp = self.state.spotify
+                cur = True if sp.pending_cmd == "play" else (False if sp.pending_cmd == "pause" else sp.playing)
+                sp.pending_cmd = "pause" if cur else "play"
+                sp.status = "Pauzujem..." if cur else "Spúšťam..."
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "spotify_shuffle":
+            with self.state.lock:
+                sp = self.state.spotify
+                cur = sp.target_shuffle if sp.pending_cmd == "shuffle" else sp.shuffle
+                sp.target_shuffle = not cur
+                sp.pending_cmd = "shuffle"
+                sp.status = "Shuffle ZAP..." if sp.target_shuffle else "Shuffle VYP..."
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "spotify_vol_delta":
+            delta = int(payload)
+            with self.state.lock:
+                sp = self.state.spotify
+                base = sp.target_vol if sp.pending_cmd == "volume" else (sp.volume if sp.volume >= 0 else 50)
+                sp.target_vol = max(0, min(100, base + delta))
+                sp.pending_cmd = "volume"
+                sp.status = f"Hlasitosť {sp.target_vol}%"
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "spotify_vol_slider":
+            sx0, sx1 = payload
+            pct = int(round((tx - sx0) * 100.0 / max(1, sx1 - sx0)))
+            pct = max(0, min(100, ((pct + 2) // 5) * 5))
+            with self.state.lock:
+                self.state.spotify.target_vol = pct
+                self.state.spotify.pending_cmd = "volume"
+                self.state.spotify.status = f"Hlasitosť {pct}%"
+                self.state.generation += 1
+            self.state.spotify_cmd_event.set()
+            return True
+        if action == "waste_toggle_zko":
+            with self.state.lock:
+                self.state.waste.zko_28d = not self.state.waste.zko_28d
+            rebuild_waste_offline(self.state)
+            self.state.force_waste_refresh.set()
+            return True
+        if action == "radar_toggle_play":
+            with self.state.lock:
+                self.state.radar_play = not self.state.radar_play
+                self.state.generation += 1
+            return True
+        return False
+
+    def _try_flight_scope_pick(self, tx: int, ty: int) -> bool:
+        with self.state.lock:
+            pts = list(self.state.flight_screen_pts)
+            ac = self.state.flights.aircraft
+            best_idx = -1
+            best_d2 = 26 * 26
+            for idx, sx, sy in pts:
+                d2 = (tx - sx) ** 2 + (ty - sy) ** 2
+                if d2 <= best_d2:
+                    best_d2 = d2
+                    best_idx = idx
+            if 0 <= best_idx < len(ac):
+                call = ac[best_idx].call
+                self.state.flights.focus_idx = best_idx
+                self.state.flights.locked_call = call
+                if not ac[best_idx].on_ground and get_cached_route(self.state, call) is None:
+                    self.state.flights.route_req_call = call
+                self.state.generation += 1
+                self.state.force_flight_refresh.set()
+                return True
+        return False
+
+    def handle_event(self, ev: TouchEvent) -> None:
+        now = time.monotonic()
+        with self.state.lock:
+            self.state.wake_until = now + 15.0
+            if ev.kind != "down":
+                self.state.auto_pause_until = now + 60.0
+
+        if ev.kind == "down":
+            return
+
+        if ev.kind == "key":
+            k = ev.key
+            if k == "next":
+                self.switch_to_view(self.state.view_id + 1)
+            elif k == "prev":
+                self.switch_to_view(self.state.view_id - 1)
+            elif k == "menu":
+                with self.state.lock:
+                    self.state.launcher_open = not self.state.launcher_open
+                    self.state.generation += 1
+            elif k == "refresh":
+                self._execute_action("refresh", None, 0, 0)
+            elif k == "autocycle":
+                self._execute_action("toggle_auto", None, 0, 0)
+            elif k == "long":
+                self._handle_long_press()
+            return
+
+        if ev.kind == "swipe_down":
+            with self.state.lock:
+                self.state.launcher_open = True
+                self.state.generation += 1
+            return
+
+        if ev.kind == "swipe_up" and self.state.launcher_open:
+            self._execute_action("close_launcher", None, 0, 0)
+            return
+
+        if ev.kind == "swipe_left":
+            if self.state.launcher_open:
+                self._execute_action("close_launcher", None, 0, 0)
+            else:
+                self.switch_to_view(self.state.view_id + 1)
+            return
+
+        if ev.kind == "swipe_right":
+            if self.state.launcher_open:
+                self._execute_action("close_launcher", None, 0, 0)
+            else:
+                self.switch_to_view(self.state.view_id - 1)
+            return
+
+        if ev.kind == "long_press":
+            if self.state.launcher_open:
+                self._execute_action("close_launcher", None, 0, 0)
+            else:
+                self._handle_long_press()
+            return
+
+        if ev.kind in ("tap", "double_tap"):
+            for hz in reversed(self.hits):
+                if hz.contains(ev.x, ev.y):
+                    if self._execute_action(hz.action, hz.payload, ev.x, ev.y):
+                        return
+
+            if not self.state.launcher_open and self.state.view_id == 2:
+                if self._try_flight_scope_pick(ev.x, ev.y):
+                    return
+
+            if ev.kind == "double_tap" and not self.state.launcher_open:
+                with self.state.lock:
+                    self.state.launcher_open = True
+                    self.state.generation += 1
+                return
+
+    def _handle_long_press(self) -> None:
+        vid = self.state.view_id
+        if vid == 0:
+            self._execute_action("cam_rescan", None, 0, 0)
+        elif vid == 2:
+            self._execute_action("flight_range", None, 0, 0)
+        elif vid == 3:
+            self._execute_action("tapo_rescan", None, 0, 0)
+        elif vid == 4:
+            self._execute_action("spotify_shuffle", None, 0, 0)
+        elif vid == 5:
+            self._execute_action("waste_toggle_zko", None, 0, 0)
+        elif vid in (10, 11):
+            self._execute_action("radar_toggle_play", None, 0, 0)
+        else:
+            self._execute_action("refresh", None, 0, 0)
+
+    def tick(self) -> tuple[bool, int]:
+        now = time.monotonic()
+        dirty = False
+
+        with self.state.lock:
+            if self.cfg.auto_night_dim:
+                loc = datetime.datetime.now()
+                cur_m = loc.hour * 60 + loc.minute
+                fc = self.state.forecast
+                if fc.valid and fc.sunrise_min > 0 and fc.sunset_min > fc.sunrise_min:
+                    is_night = (cur_m < fc.sunrise_min) or (cur_m >= fc.sunset_min)
+                else:
+                    is_night = (cur_m < 390) or (cur_m >= 1260)
+                awake = now < self.state.wake_until
+                new_dim = is_night and not awake
+                if new_dim != self.state.night_dimmed:
+                    self.state.night_dimmed = new_dim
+                    dirty = True
+                target_br = self.cfg.night_brightness if new_dim else self.cfg.day_brightness
+            else:
+                self.state.night_dimmed = False
+                target_br = self.cfg.day_brightness
+
+            if self.state.brightness_pct != target_br:
+                diff = target_br - self.state.brightness_pct
+                step = diff if abs(diff) <= 6 else (6 if diff > 0 else -6)
+                self.state.brightness_pct += step
+                dirty = True
+
+            if (
+                self.state.auto_cycle
+                and not self.state.launcher_open
+                and self.state.view_id != 0
+                and now >= self.state.auto_pause_until
+                and now >= self.state.auto_cycle_next
+            ):
+                cur_v = self.state.view_id
+                idx = AUTO_CYCLE_SEQ.index(cur_v) if cur_v in AUTO_CYCLE_SEQ else -1
+                nxt_v = AUTO_CYCLE_SEQ[(idx + 1) % len(AUTO_CYCLE_SEQ)]
+                self.state.auto_cycle_next = now + float(self.cfg.auto_cycle_sec)
+                self.switch_to_view(nxt_v)
+                dirty = True
+
+            br = self.state.brightness_pct
+        return dirty, br

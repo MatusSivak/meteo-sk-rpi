@@ -1,0 +1,148 @@
+"""Multi-threaded background service scheduler for Raspberry Pi 3B."""
+
+from __future__ import annotations
+
+import threading
+import time
+
+from ..config import AppConfig, LocalCache
+from ..state import AppState
+from .camera import CameraWorker
+from .flights import fetch_flight_route, get_cached_route, refresh_flights
+from .shmu import refresh_alerts, refresh_radar, refresh_satellite
+from .spotify import SpotifyWorker
+from .tapo import TapoWorker
+from .waste import rebuild_waste_offline, refresh_waste
+from .weather import init_location, refresh_air, refresh_forecast, resolve_place_shmu
+
+
+class ServiceScheduler:
+    """Starts and coordinates all background workers without blocking the UI or each other."""
+
+    def __init__(self, cfg: AppConfig, cache: LocalCache, state: AppState):
+        self.cfg = cfg
+        self.cache = cache
+        self.state = state
+        self.camera_worker = CameraWorker(cfg.camera, cache, state)
+        self.tapo_worker = TapoWorker(cfg.tapo, cache, state)
+        self.spotify_worker = SpotifyWorker(cfg.spotify, cache, state)
+        self._threads: list[threading.Thread] = []
+
+    def start(self) -> None:
+        init_location(self.cfg.location, self.state)
+        with self.state.lock:
+            self.state.waste.zko_28d = self.cfg.waste.zko_28d
+        rebuild_waste_offline(self.state)
+
+        workers = [
+            ("meteo-core", self._meteo_loop),
+            ("flights-adsb", self._flight_loop),
+            ("ip-camera", self.camera_worker.run_forever),
+            ("tapo-klap", self.tapo_worker.run_forever),
+            ("spotify-api", self.spotify_worker.run_forever),
+        ]
+        for name, target in workers:
+            t = threading.Thread(target=target, name=name, daemon=True)
+            t.start()
+            self._threads.append(t)
+
+    def stop(self) -> None:
+        self.state.stop_event.set()
+        self.state.cam_wake.set()
+        self.state.tapo_cmd_event.set()
+        self.state.spotify_cmd_event.set()
+        self.state.force_refresh.set()
+        self.state.force_flight_refresh.set()
+
+    def _meteo_loop(self) -> None:
+        due_wx = 0.0
+        due_air = 0.0
+        due_alert = 0.0
+        due_waste = 0.0
+        due_radar = 0.0
+        due_sat = 0.0
+
+        while not self.state.stop_event.is_set():
+            now = time.monotonic()
+            manual = self.state.force_refresh.is_set()
+            if manual:
+                self.state.force_refresh.clear()
+
+            if not self.state.located and (self.cfg.location.lat == 0.0 and self.cfg.location.lon == 0.0):
+                self.state.set_status("Hľadám obec...")
+                resolve_place_shmu(self.cfg.location, self.state)
+
+            if manual or now >= due_wx:
+                self.state.set_status("Načítavam počasie...")
+                ok = refresh_forecast(self.state)
+                due_wx = time.monotonic() + (900.0 if ok else 60.0)
+
+            if manual or self.state.force_waste_refresh.is_set() or now >= due_waste:
+                self.state.force_waste_refresh.clear()
+                self.state.set_status("Načítavam odpad...")
+                refresh_waste(self.state)
+                due_waste = time.monotonic() + 21600.0
+
+            if manual or now >= due_alert:
+                self.state.set_status("Načítavam výstrahy SHMÚ...")
+                ok = refresh_alerts(self.state)
+                due_alert = time.monotonic() + (900.0 if ok else 180.0)
+
+            if manual or now >= due_air:
+                self.state.set_status("Načítavam ovzdušie...")
+                ok = refresh_air(self.state)
+                due_air = time.monotonic() + (1800.0 if ok else 90.0)
+
+            if manual or now >= due_radar:
+                self.state.set_status("Načítavam radar SHMÚ...")
+                ok = refresh_radar(self.state)
+                due_radar = time.monotonic() + (180.0 if ok else 60.0)
+
+            if manual or now >= due_sat:
+                self.state.set_status("Načítavam družicu...")
+                ok = refresh_satellite(self.state)
+                due_sat = time.monotonic() + (600.0 if ok else 90.0)
+
+            self.state.set_status("OK")
+
+            # Wait up to 2s or wake immediately on manual refresh/waste toggle
+            for _ in range(10):
+                if self.state.stop_event.is_set() or self.state.force_refresh.is_set() or self.state.force_waste_refresh.is_set():
+                    break
+                time.sleep(0.25)
+
+    def _flight_loop(self) -> None:
+        next_poll = 0.0
+        while not self.state.stop_event.is_set():
+            # Route lookup request (immediate!)
+            req_call = ""
+            with self.state.lock:
+                if self.state.flights.route_req_call:
+                    req_call = self.state.flights.route_req_call
+                    self.state.flights.route_req_call = ""
+            if req_call:
+                fetch_flight_route(self.state, req_call)
+
+            on_view = (self.state.view_id == 2 and not self.state.launcher_open)
+            force = self.state.force_flight_refresh.is_set()
+            now = time.monotonic()
+
+            if force or now >= next_poll:
+                self.state.force_flight_refresh.clear()
+                ok = refresh_flights(self.state)
+                # Auto-fetch route for focused airborne aircraft on Flight view
+                if ok and on_view:
+                    focus_call = ""
+                    with self.state.lock:
+                        fl = self.state.flights
+                        fi = fl.focus_idx if 0 <= fl.focus_idx < len(fl.aircraft) else (0 if fl.aircraft else -1)
+                        if fi >= 0 and not fl.aircraft[fi].on_ground:
+                            cand = fl.aircraft[fi].call
+                            if get_cached_route(self.state, cand) is None:
+                                focus_call = cand
+                    if focus_call:
+                        fetch_flight_route(self.state, focus_call)
+                interval = (12.0 if ok else 20.0) if on_view else (300.0 if ok else 60.0)
+                next_poll = time.monotonic() + interval
+
+            self.state.force_flight_refresh.wait(timeout=0.3)

@@ -1,0 +1,56 @@
+{
+  "location": {
+    "place": "Hamuliakovo",
+    "district": "Senec",
+    "lat": 0.0,
+    "lon": 0.0
+  },
+  "camera": {
+    "user": "admin",
+    "password": "CHANGE_ME_CAMERA_PASSWORD",
+    "ip": "192.168.0.123",
+    "port": 80,
+    "channel": 102,
+    "switch_sub_to_mjpeg": true
+  },
+  "tapo": {
+    "email": "your.email@example.com",
+    "password": "CHANGE_ME_TAPO_PASSWORD",
+    "plug_ips": []
+  },
+  "spotify": {
+    "client_id": "",
+    "client_secret": "",
+    "refresh_token": ""
+  },
+  "waste": {
+    "zko_28d": false
+  },
+  "display": {
+    "backend": "auto",
+    "fb_device": "auto",
+    "width": 480,
+    "height": 320,
+    "rotation": 0,
+    "start_view": 1,
+    "start_animation": true,
+    "start_auto_cycle": false,
+    "auto_cycle_sec": 18,
+    "auto_night_dim": true,
+    "day_brightness": 100,
+    "night_brightness": 24,
+    "backlight_gpio": -1,
+    "fps": 15
+  },
+  "touch": {
+    "device": "auto",
+    "calibration_file": "touch_calibration.json",
+    "swap_xy": true,
+    "invert_x": false,
+    "invert_y": true,
+    "min_x": 200,
+    "max_x": 3900,
+    "min_y": 200,
+    "max_y": 3900
+  }
+}

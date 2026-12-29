@@ -1,0 +1,159 @@
+"""Configuration management and persistent local cache (replaces ESP32 NVS Preferences)."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
+DEFAULT_CACHE_PATH = Path(__file__).resolve().parent.parent / ".meteo_cache.json"
+DEFAULT_CALIB_PATH = Path(__file__).resolve().parent.parent / "touch_calibration.json"
+
+
+@dataclass
+class LocationConfig:
+    place: str = "Hamuliakovo"
+    district: str = "Senec"
+    lat: float = 0.0
+    lon: float = 0.0
+
+
+@dataclass
+class CameraConfig:
+    user: str = "admin"
+    password: str = ""
+    ip: str = "192.168.0.123"
+    port: int = 80
+    channel: int = 102
+    switch_sub_to_mjpeg: bool = True
+
+
+@dataclass
+class TapoConfig:
+    email: str = ""
+    password: str = ""
+    plug_ips: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SpotifyConfig:
+    client_id: str = ""
+    client_secret: str = ""
+    refresh_token: str = ""
+
+
+@dataclass
+class WasteConfig:
+    zko_28d: bool = False
+
+
+@dataclass
+class DisplayConfig:
+    backend: str = "auto"           # "auto", "fbdev", "pygame", "headless"
+    fb_device: str = "auto"         # "auto" (/dev/fb1 -> /dev/fb0) or explicit e.g. "/dev/fb1"
+    width: int = 480
+    height: int = 320
+    rotation: int = 0               # 0, 90, 180, 270
+    start_view: int = 1             # 0=Kamera, 1=Hodiny, ...
+    start_animation: bool = True
+    start_auto_cycle: bool = False
+    auto_cycle_sec: int = 18
+    auto_night_dim: bool = True
+    day_brightness: int = 100       # 0..100 %
+    night_brightness: int = 24      # 0..100 %
+    backlight_gpio: int = -1        # Optional GPIO BCM pin (e.g. 18) for hardware PWM backlight; -1 = software/sysfs
+    fps: int = 15
+
+
+@dataclass
+class TouchConfig:
+    device: str = "auto"            # "auto" or "/dev/input/eventX"
+    calibration_file: str = str(DEFAULT_CALIB_PATH)
+    swap_xy: bool = True            # Common for 3.5" XPT2046 in 480x320 landscape
+    invert_x: bool = False
+    invert_y: bool = True
+    min_x: int = 200
+    max_x: int = 3900
+    min_y: int = 200
+    max_y: int = 3900
+
+
+@dataclass
+class AppConfig:
+    location: LocationConfig = field(default_factory=LocationConfig)
+    camera: CameraConfig = field(default_factory=CameraConfig)
+    tapo: TapoConfig = field(default_factory=TapoConfig)
+    spotify: SpotifyConfig = field(default_factory=SpotifyConfig)
+    waste: WasteConfig = field(default_factory=WasteConfig)
+    display: DisplayConfig = field(default_factory=DisplayConfig)
+    touch: TouchConfig = field(default_factory=TouchConfig)
+    cache_path: str = str(DEFAULT_CACHE_PATH)
+
+
+def _merge_dataclass(dc_obj: Any, raw: dict[str, Any] | None) -> None:
+    if not isinstance(raw, dict):
+        return
+    for key, val in raw.items():
+        if hasattr(dc_obj, key):
+            setattr(dc_obj, key, val)
+
+
+def load_config(path: str | Path | None = None) -> AppConfig:
+    cfg = AppConfig()
+    cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    if cfg_path.exists():
+        with cfg_path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        _merge_dataclass(cfg.location, data.get("location"))
+        _merge_dataclass(cfg.camera, data.get("camera"))
+        _merge_dataclass(cfg.tapo, data.get("tapo"))
+        _merge_dataclass(cfg.spotify, data.get("spotify"))
+        _merge_dataclass(cfg.waste, data.get("waste"))
+        _merge_dataclass(cfg.display, data.get("display"))
+        _merge_dataclass(cfg.touch, data.get("touch"))
+        if "cache_path" in data:
+            cfg.cache_path = str(data["cache_path"])
+
+    # Clean empty strings from tapo plug_ips
+    cfg.tapo.plug_ips = [ip.strip() for ip in cfg.tapo.plug_ips if isinstance(ip, str) and ip.strip()]
+    return cfg
+
+
+class LocalCache:
+    """Thread-safe JSON key-value store (persists camera IP, Tapo IPs, rotated Spotify refresh token)."""
+
+    def __init__(self, path: str | Path = DEFAULT_CACHE_PATH):
+        self.path = Path(path)
+        self._data: dict[str, Any] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if self.path.exists():
+            try:
+                self._data = json.loads(self.path.read_text(encoding="utf-8"))
+            except Exception:
+                self._data = {}
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._data.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        self._data[key] = value
+        self._save()
+
+    def delete(self, key: str) -> None:
+        if key in self._data:
+            del self._data[key]
+            self._save()
+
+    def _save(self) -> None:
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
+            os.replace(tmp, self.path)
+        except Exception:
+            pass

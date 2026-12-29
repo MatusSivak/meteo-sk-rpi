@@ -1,0 +1,238 @@
+"""Views 10, 11, 12: Modern Windy / Apple Weather-inspired Full-Bleed SHMU Radar & Satellite."""
+
+from __future__ import annotations
+
+import datetime
+import math
+import time
+
+from PIL import Image, ImageDraw, ImageOps
+
+from ...constants import (
+    CONTENT_H,
+    SCREEN_W,
+    SLOVAKIA_EDGE,
+    TOWNS,
+)
+from ...services.shmu import shmu_src_x, shmu_src_y
+from ...state import AppState
+from ..theme import (
+    HitZone,
+    M_ACCENT,
+    M_AMBER,
+    M_CORAL,
+    M_MINT,
+    M_ORANGE,
+    M_PURPLE,
+    M_TXT,
+    M_TXT_MUTED,
+    M_TXT_SUB,
+    draw_aa_circle,
+    draw_glass_surface,
+    draw_gradient_bar,
+    draw_modern_dock,
+    draw_text,
+    draw_translucent_pill,
+    make_ambient_bg,
+)
+
+MAP_W = SCREEN_W
+MAP_H = CONTENT_H  # Full 480x284 edge-to-edge map!
+
+
+def _project_shmu(src_x: float, src_y: float, cx_src: float, cy_src: float, zoom: float) -> tuple[float, float]:
+    px = MAP_W * 0.5 + (src_x - cx_src) * zoom
+    py = MAP_H * 0.5 + (src_y - cy_src) * zoom
+    return px, py
+
+
+def _composite_radar_echo(canvas: Image.Image, raw_rgba: Image.Image, cx_src: float, cy_src: float, zoom: float) -> None:
+    half_w_src = (MAP_W * 0.5) / zoom
+    half_h_src = (MAP_H * 0.5) / zoom
+    sx0 = cx_src - half_w_src
+    sy0 = cy_src - half_h_src
+    inv_z = 1.0 / zoom
+    layer = raw_rgba.transform(
+        (MAP_W, MAP_H),
+        Image.Transform.AFFINE,
+        (inv_z, 0.0, sx0, 0.0, inv_z, sy0),
+        resample=Image.Resampling.BILINEAR,
+    )
+    canvas.alpha_composite(layer, (0, 0))
+
+
+def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], local: bool = False) -> None:
+    view_id = 11 if local else 10
+    with state.lock:
+        rd = state.radar
+        frames = list(rd.frames)
+        f_idx = min(state.radar_frame_idx, len(frames) - 1) if frames else 0
+        playing = state.radar_play
+        rain_near = rd.rain_near
+        err = rd.error
+        located = state.located
+        home_lat, home_lon = state.home_lat, state.home_lon
+        place = state.place_name
+        fc_valid = state.forecast.valid
+        fc_temp = state.forecast.temp
+        auto_cycle = state.auto_cycle
+        status_msg = state.status_msg
+
+    has = bool(frames) and (not local or located)
+    title = f"{place} {round(fc_temp):d}°" if (fc_valid and located) else ("Slovensko" if not located else place)
+
+    canvas.paste(
+        make_ambient_bg(
+            "radar_map_bg",
+            base=(10, 16, 28),
+            glows=((240, 140, 260, (22, 46, 78), 75),),
+        ),
+        (0, 0),
+    )
+
+    if has:
+        frame = frames[f_idx]
+        newest = frames[0]
+        stale = (time.time() - newest.stamp) > 1200
+        hhmm = datetime.datetime.fromtimestamp(frame.stamp).strftime("%H:%M")
+        step = len(frames) - f_idx
+
+        cx_src = shmu_src_x(home_lon if local else 19.65)
+        cy_src = shmu_src_y(home_lat if local else 48.72)
+        zoom = 1.72 if local else 0.90
+
+        # Render 2x AA Slovakia land polygon & border
+        s = 2
+        poly_hi = [
+            (
+                _project_shmu(shmu_src_x(lon_m * 0.001), shmu_src_y(40.0 + lat_m * 0.001), cx_src, cy_src, zoom)[0] * s,
+                _project_shmu(shmu_src_x(lon_m * 0.001), shmu_src_y(40.0 + lat_m * 0.001), cx_src, cy_src, zoom)[1] * s,
+            )
+            for lon_m, lat_m in SLOVAKIA_EDGE
+        ]
+        land_hi = Image.new("RGBA", (MAP_W * s, MAP_H * s), (0, 0, 0, 0))
+        ImageDraw.Draw(land_hi).polygon(poly_hi, fill=(24, 42, 66, 215))
+        canvas.alpha_composite(land_hi.resize((MAP_W, MAP_H), Image.Resampling.LANCZOS), (0, 0))
+
+        # Smooth SHMU precipitation echoes
+        if frame.raw_png is not None:
+            _composite_radar_echo(canvas, frame.raw_png, cx_src, cy_src, zoom)
+
+        # Crisp 2x AA Slovakia outline on top of echoes
+        edge_hi = Image.new("RGBA", (MAP_W * s, MAP_H * s), (0, 0, 0, 0))
+        ImageDraw.Draw(edge_hi).line(poly_hi, fill=(192, 224, 248, 210), width=3)
+        canvas.alpha_composite(edge_hi.resize((MAP_W, MAP_H), Image.Resampling.LANCZOS), (0, 0))
+
+        # Smooth 25 / 50 km distance rings on local view
+        hx_m, hy_m = _project_shmu(shmu_src_x(home_lon), shmu_src_y(home_lat), cx_src, cy_src, zoom) if located else (-999, -999)
+        if local and located:
+            km_per_px = 111.32 * math.cos(math.radians(home_lat)) * (23.79 - 13.6) / (800.0 * zoom)
+            for km in (25, 50):
+                rr = int(round(km / km_per_px))
+                draw_aa_circle(canvas, int(round(hx_m)), int(round(hy_m)), rr, outline=(146, 210, 255, 115), outline_w=1)
+                draw_text(ImageDraw.Draw(canvas), (int(hx_m + rr * 0.72), int(hy_m - rr * 0.72)), f"{km} km", size=9, color=(184, 224, 255), weight="semibold")
+
+        # Towns (clean shadow labels, avoiding floating HUD corners)
+        draw = ImageDraw.Draw(canvas)
+        placed: list[tuple[int, int]] = []
+        town_list = TOWNS if local else TOWNS[:16]
+        for code, tlat, tlon in town_list:
+            tx, ty = _project_shmu(shmu_src_x(tlon), shmu_src_y(tlat), cx_src, cy_src, zoom)
+            ix, iy = int(round(tx)), int(round(ty))
+            if not (18 <= ix <= MAP_W - 18 and 46 <= iy <= MAP_H - 36):
+                continue
+            if abs(ix - hx_m) < 24 and abs(iy - hy_m) < 18:
+                continue
+            if any(abs(ix - px) < 28 and abs(iy - py) < 18 for px, py in placed):
+                continue
+            placed.append((ix, iy))
+            draw_aa_circle(canvas, ix, iy, 2, fill=(246, 248, 252, 230))
+            draw = ImageDraw.Draw(canvas)
+            draw_text(draw, (ix + 1, iy - 10), code, size=9, color=(6, 10, 18, 200), weight="semibold", anchor="mm")
+            draw_text(draw, (ix, iy - 11), code, size=9, color=(236, 244, 255), weight="semibold", anchor="mm")
+
+        # Glowing home pin
+        if located:
+            ix, iy = int(round(hx_m)), int(round(hy_m))
+            if 8 <= ix < MAP_W - 8 and 36 <= iy < MAP_H - 28:
+                draw_aa_circle(canvas, ix, iy, 6, fill=(*M_CORAL, 255), outline=(255, 255, 255, 250), outline_w=2, glow=(*M_CORAL, 120))
+
+        # Floating Glass Header Pill (top-left)
+        draw_glass_surface(canvas, (10, 10, 232, 40), radius=14, fill=(10, 14, 24, 178), border=(255, 255, 255, 32), shadow=True)
+        # Floating Glass Timeline Pill (top-right)
+        draw_glass_surface(canvas, (308, 10, 470, 40), radius=14, fill=(10, 14, 24, 178), border=(255, 255, 255, 32), shadow=True)
+
+        # Floating Glass dBZ Spectrum Pill (bottom-left)
+        draw_glass_surface(canvas, (10, MAP_H - 34, 218, MAP_H - 8), radius=12, fill=(10, 14, 24, 178), border=(255, 255, 255, 28), shadow=False)
+        draw_gradient_bar(
+            canvas, 20, MAP_H - 24, 152, MAP_H - 18,
+            [(0.0, (0, 148, 255)), (0.25, M_MINT), (0.5, (238, 242, 42)), (0.75, M_ORANGE), (0.9, M_CORAL), (1.0, M_PURPLE)],
+            radius=3,
+        )
+
+        # Floating Rain/Status Pill (bottom-right)
+        if rain_near and local:
+            draw_glass_surface(canvas, (344, MAP_H - 34, 470, MAP_H - 8), radius=12, fill=(*M_AMBER, 44), border=(*M_AMBER, 110), shadow=False)
+        elif not playing:
+            draw_glass_surface(canvas, (390, MAP_H - 34, 470, MAP_H - 8), radius=12, fill=(*M_AMBER, 40), border=(*M_AMBER, 100), shadow=False)
+
+        ink = M_MINT if (playing and len(frames) > 1) else M_AMBER
+        n_f = max(1, len(frames))
+        px0 = 374
+        pw = max(6, (82 - (n_f - 1) * 3) // n_f)
+        for i in range(n_f):
+            x = px0 + i * (pw + 3)
+            draw_translucent_pill(canvas, (x, 22, x + pw, 28), fill=(*ink, 245) if i == (step - 1) else (255, 255, 255, 48), radius=3)
+
+        draw = ImageDraw.Draw(canvas)
+        lbl_mode = "Radar obec" if local else "Radar SK"
+        draw_text(draw, (22, 25), f"{lbl_mode}  •  {title}", size=12, color=M_TXT, weight="semibold", anchor="lm")
+        draw_text(draw, (320, 25), hhmm, size=13, color=M_AMBER if stale else M_TXT, weight="semibold", anchor="lm")
+        draw_text(draw, (160, MAP_H - 21), "10–60 dBZ", size=9, color=M_TXT_SUB, weight="medium", anchor="lm")
+        if rain_near and local:
+            draw_text(draw, (407, MAP_H - 21), "Zrážky blízko", size=10, color=M_AMBER, weight="semibold", anchor="mm")
+        elif not playing:
+            draw_text(draw, (430, MAP_H - 21), "Pauza", size=10, color=M_AMBER, weight="semibold", anchor="mm")
+
+        hits.append(HitZone(0, 0, SCREEN_W, MAP_H, "radar_toggle_play"))
+    else:
+        draw_glass_surface(canvas, (36, 56, 444, 246), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 126), "SHMÚ Radar CMAX", size=18, color=M_MINT, weight="semibold", anchor="mm")
+        draw_text(draw, (240, 158), err or status_msg, size=13, color=M_AMBER if err else M_TXT_SUB, anchor="mm")
+
+    draw_modern_dock(canvas, view_id, auto_cycle, hits, ctx_label="Pauza" if playing else "Prehrať", ctx_action="radar_toggle_play", ctx_color=M_MINT if playing else M_AMBER)
+
+
+# -------------------- VIEW 12: EUMETSAT DRUŽICA -----------------------------
+
+def render_satellite(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
+    with state.lock:
+        rd = state.radar
+        sat_img = rd.satellite_img.copy() if rd.satellite_img is not None else None
+        sat_at = rd.satellite_at
+        err = rd.satellite_error
+        auto_cycle = state.auto_cycle
+        status_msg = state.status_msg
+
+    if sat_img is not None and sat_at > 0:
+        fitted = ImageOps.fit(sat_img.convert("RGBA"), (SCREEN_W, CONTENT_H), method=Image.Resampling.LANCZOS)
+        canvas.paste(fitted, (0, 0))
+        stale = (time.time() - sat_at) > 5400
+        hhmm = datetime.datetime.fromtimestamp(sat_at).strftime("%H:%M")
+
+        draw_glass_surface(canvas, (12, 12, 206, 44), radius=14, fill=(10, 14, 24, 178), border=(255, 255, 255, 34), shadow=True)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (24, 28), f"Meteosat  •  {hhmm}", size=13, color=M_AMBER if stale else M_TXT, weight="semibold", anchor="lm")
+        if stale:
+            draw_glass_surface(canvas, (394, 12, 468, 44), radius=14, fill=(*M_AMBER, 44), border=(*M_AMBER, 110), shadow=False)
+            draw = ImageDraw.Draw(canvas)
+            draw_text(draw, (431, 28), "Staré", size=12, color=M_AMBER, weight="semibold", anchor="mm")
+    else:
+        canvas.paste(make_ambient_bg("sat_bg", base=(10, 16, 28), glows=((240, 130, 210, (36, 94, 168), 68),)), (0, 0))
+        draw_glass_surface(canvas, (36, 56, 444, 246), radius=18)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 126), "Družica EUMETSAT", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
+        draw_text(draw, (240, 158), err or status_msg, size=13, color=M_AMBER if err else M_TXT_SUB, anchor="mm")
+
+    draw_modern_dock(canvas, 12, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)
