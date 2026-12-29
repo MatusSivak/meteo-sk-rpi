@@ -221,6 +221,27 @@ class CameraState:
     raw_size: tuple[int, int] = (0, 0)
 
 
+@dataclass
+class PrinterStatus:
+    online: bool = False
+    ip: str = ""
+    protocol: str = ""          # "creality_ws" or "moonraker"
+    model: str = "Ender-3 V3 Plus"
+    state: str = "offline"      # "offline", "idle", "preparing", "printing", "paused", "complete", "error"
+    filename: str = ""
+    progress: float = 0.0       # 0.0 .. 100.0 %
+    time_elapsed_s: int = 0
+    time_left_s: int = 0
+    layer: int = 0
+    total_layers: int = 0
+    nozzle_temp: float = 0.0
+    nozzle_target: float = 0.0
+    bed_temp: float = 0.0
+    bed_target: float = 0.0
+    updated_at: float = 0.0
+    status_note: str = ""
+
+
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
@@ -277,6 +298,7 @@ class AppState:
         self.camera = CameraState()
         self.printer_camera = CameraState(status="Pripájam Xiaomi C100...")
         self.printer_camera_name: str = "3D Tlačiareň"
+        self.printer_status = PrinterStatus()
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)

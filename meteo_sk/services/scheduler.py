@@ -11,6 +11,7 @@ from ..state import AppState
 from .camera import CameraWorker
 from .flights import fetch_flight_route, get_cached_route, refresh_flights
 from .printer_camera import PrinterCameraWorker
+from .printer_telemetry import PrinterTelemetryWorker
 from .shmu import refresh_alerts, refresh_radar, refresh_satellite
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
@@ -27,6 +28,7 @@ class ServiceScheduler:
         self.state = state
         self.camera_worker = CameraWorker(cfg.camera, cache, state)
         self.printer_camera_worker = PrinterCameraWorker(cfg.printer_camera, state)
+        self.printer_telemetry_worker = PrinterTelemetryWorker(cfg.printer_camera, cache, state)
         self.tapo_worker = TapoWorker(cfg.tapo, cache, state)
         self.spotify_worker = SpotifyWorker(cfg.spotify, cache, state)
         self._threads: list[threading.Thread] = []
@@ -42,6 +44,7 @@ class ServiceScheduler:
             ("flights-adsb", self._flight_loop),
             ("ip-camera", self.camera_worker.run_forever),
             ("printer-camera", self.printer_camera_worker.run_forever),
+            ("printer-telemetry", self.printer_telemetry_worker.run_forever),
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]

@@ -37,7 +37,10 @@ class PrinterCameraConfig:
     name: str = "3D Tlačiareň"
     stream_url: str = "rtsp://127.0.0.1:8554/printer"  # go2rtc Xiaomi C100 RTSP or HTTP MJPEG/JPEG URL
     fps: int = 6
-    rotate: int = 0  # 0, 90, 180, 270
+    rotate: int = 0          # 0, 90, 180, 270
+    printer_ip: str = ""     # "" = auto-discover Creality (:9999) or Moonraker (:7125) on LAN
+    printer_port: int = 0    # 0 = auto (tries 9999 Creality WS, then 7125 Moonraker)
+    printer_type: str = "auto"  # "auto", "creality", "moonraker"
 
 
 @dataclass

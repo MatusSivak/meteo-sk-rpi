@@ -159,6 +159,45 @@ def _populate_demo_state(state: AppState) -> None:
     state.radar.satellite_img = sat
     state.radar.satellite_at = now - 600
 
+    # Demo 3D printer live view + Ender-3 V3 Plus telemetry
+    from meteo_sk.state import PrinterStatus
+    pimg = Image.new("RGB", (480, 320), (24, 28, 36))
+    pd = ImageDraw.Draw(pimg)
+    # Subtle workshop / print bed perspective mockup
+    pd.polygon([(70, 250), (410, 250), (365, 145), (115, 145)], fill=(42, 46, 56), outline=(76, 84, 98))
+    for gx in range(135, 360, 28):
+        pd.line((gx, 145, gx + (gx - 240) * 0.28, 250), fill=(56, 62, 74), width=1)
+    for gy in range(160, 248, 22):
+        pd.line((96, gy, 384, gy), fill=(56, 62, 74), width=1)
+    # Gantry & hotend
+    pd.rectangle((92, 62, 388, 76), fill=(36, 40, 48), outline=(72, 80, 94))
+    pd.rounded_rectangle((212, 54, 268, 122), radius=6, fill=(48, 54, 66), outline=(92, 102, 118))
+    pd.polygon([(234, 122), (246, 122), (240, 138)], fill=(215, 165, 72))
+    # Printed object on bed
+    pd.rounded_rectangle((204, 148, 276, 212), radius=8, fill=(232, 118, 42), outline=(255, 166, 92), width=2)
+    state.printer_camera.frame_img = pimg
+    state.printer_camera.fps = 6.0
+    state.printer_camera.status = "LIVE"
+    state.printer_camera.found = True
+    state.printer_status = PrinterStatus(
+        online=True,
+        ip="192.168.0.150",
+        protocol="creality_ws",
+        model="Ender-3 V3 Plus",
+        state="printing",
+        filename="drziak_kamery_pla_02mm",
+        progress=64.0,
+        time_elapsed_s=4320,
+        time_left_s=2460,
+        layer=84,
+        total_layers=130,
+        nozzle_temp=215.0,
+        nozzle_target=215.0,
+        bed_temp=60.0,
+        bed_target=60.0,
+        updated_at=now,
+    )
+
 
 def render_demo_shots(out_dir: Path, cfg) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
