@@ -47,7 +47,7 @@ VIEW_NAMES = [
     "5 dní",       # 10
     "Ovzdušie",    # 11
     "Radar SK",    # 12
-    "Radar Obec",  # 13
+    "Radar okolia",  # 13
     "Družica",     # 14
     "Filmy a seriály",  # 15
     "Internet",    # 16
@@ -60,15 +60,30 @@ VIEW_SHORT = [
     "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER", "FOTO",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
-# Everyday tools first, followed by device views, weather and local information.
-DEFAULT_ORDER = [
-    VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RADAR_LOCAL,
-    VIEW_CALENDAR, VIEW_WEATHER, VIEW_WASTE, VIEW_FRAME,
-    VIEW_MEDIA, VIEW_INTERNET, VIEW_FLIGHTS, VIEW_TONIGHT,
-    VIEW_CLOCK, VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO,
-    VIEW_SPOTIFY, VIEW_ORBIT, VIEW_HOURLY, VIEW_DAILY,
-    VIEW_AIR, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_RELEASES, VIEW_FUEL,
-]
+# IDs remain stable across menu revisions. The clock opens from Home.
+MENU_VERSION = 5
+APP_GROUPS = (
+    ("Denne", (VIEW_HOME, VIEW_CALENDAR, VIEW_INBOX, VIEW_WASTE,
+               VIEW_TRAFFIC, VIEW_FUEL, VIEW_FLIGHTS, VIEW_INTERNET)),
+    ("Počasie a obloha", (VIEW_WEATHER, VIEW_HOURLY, VIEW_DAILY, VIEW_AIR,
+                          VIEW_RADAR_LOCAL, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_ORBIT)),
+    ("Dom a zábava", (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO, VIEW_FRAME,
+                      VIEW_SPOTIFY, VIEW_TONIGHT, VIEW_RELEASES, VIEW_MEDIA)),
+)
+DEFAULT_ORDER = [vid for _, group in APP_GROUPS for vid in group]
+
+
+def app_pages(order):
+    """Keep sections for hidden apps and reordering within a section."""
+    pages = [(label, [v for v in order if v in group]) for label, group in APP_GROUPS]
+    pages = [(label, page) for label, page in pages if page]
+    if len(order) <= 8 and (len(pages) != 1 or VIEW_CLOCK in order):
+        return [("Moje aplikácie", order)]
+    if [v for _, page in pages for v in page] == list(order):
+        return pages
+    # A custom order can mix categories. Never reorder it to fit the tabs.
+    size = 8 if len(order) <= 24 else 7
+    return [(f"Moje {i // size + 1}", order[i:i + size]) for i in range(0, len(order), size)]
 
 
 FLIGHT_RANGES_KM = (30, 60, 120)

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from ..config import DisplayConfig, merge
 from ..constants import (
-    DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
+    DEFAULT_ORDER, app_pages, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
     VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
@@ -97,7 +97,7 @@ _APP_ACCENTS = [
     M_ORANGE,  # 10 5 dní
     M_MINT,    # 11 Ovzdušie
     M_ACCENT,  # 12 Radar SK
-    M_TEAL,    # 13 Radar Obec
+    M_TEAL,    # 13 Radar okolia
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
@@ -198,15 +198,14 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx + 5, cy - 5, cx - 5, cy + 5), fill=(*col, 250), width=2)
 
 
-def _app_pages(order):
-    # Keep the first 12 shortcuts and avoid a third page with a single tile.
-    if len(order)==25:
-        return [order[:12],order[12:20],order[20:]]
-    return [order[i:i+12] for i in range(0,len(order),12)]
+def _menu_view(order, view):
+    # The clock detail shares its parent’s position for swipes and the launcher.
+    return VIEW_HOME if view == VIEW_CLOCK and view not in order else view
 
 
-def _app_page(order,view):
-    return next(i for i,items in enumerate(_app_pages(order)) if view in items)
+def _app_page(order, view):
+    target = _menu_view(order, view)
+    return next(i for i, (_, items) in enumerate(app_pages(order)) if target in items)
 
 
 def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order, dim_enabled: bool, save_error: bool) -> None:
@@ -227,7 +226,7 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    pages = _app_pages(order)
+    pages = app_pages(order)
     page_count = len(pages)
     page = state.launcher_page % page_count
     dim_label = "Stmievanie " + ("Zap" if dim_enabled else "Vyp")
@@ -238,35 +237,44 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         (318, 392, "↻ Obnoviť", M_AMBER, "refresh"),
         (398, 472, "× Zavrieť", M_CORAL, "close_launcher"),
     ]
-    if page_count > 1:
-        controls.append((207, 268, f"‹  {page + 1}/{page_count}  ›", M_ACCENT, "launcher_page"))
     for left, right, label, color, action in controls:
         draw_glass_surface(canvas, (left, 5, right, 36), radius=12, fill=(*color, 32),
                            border=(*color, 95), shadow=False)
         draw_text(ImageDraw.Draw(canvas), ((left + right) // 2, 20), label, 12, color, "semibold", "mm")
         hits.append(HitZone(left - 2, 0, right + 2, 40, action))
-    draw_text(ImageDraw.Draw(canvas), (293, 20), datetime.datetime.now().strftime("%H:%M"),
-              12, M_AMBER if night_dim else M_TXT_SUB, "semibold", "mm")
+    draw_text(ImageDraw.Draw(canvas), (259, 20), datetime.datetime.now().strftime("%H:%M"),
+              16, M_AMBER if night_dim else M_TXT_SUB, "semibold", "mm")
 
-    cols, rows = 4, 3
-    pad_x, pad_y, gap = 12, 44, 8
+    draw = ImageDraw.Draw(canvas)
+    for i, (name, _) in enumerate(pages):
+        left = 8 + 464 * i // page_count
+        right = 8 + 464 * (i + 1) // page_count
+        active = i == page
+        color = M_MINT if active else M_TXT_SUB
+        draw_text(draw, ((left + right) // 2, 65), name, 14, color, "semibold", "mm")
+        draw.rounded_rectangle((left + 5, 85, right - 5, 87), 1,
+                               fill=M_MINT if active else (48, 65, 81))
+        hits.append(HitZone(left, 42, right - 1, 92, "launcher_tab", i))
+
+    cols, rows = 4, 2
+    pad_x, pad_y, gap = 12, 98, 8
     tw = (SCREEN_W - 2 * pad_x - (cols - 1) * gap) // cols
     th = (SCREEN_H - pad_y - 12 - (rows - 1) * gap) // rows
 
-    tiles = pages[page]
+    _, tiles = pages[page]
     for idx, vid in enumerate(tiles):
         label, col = VIEW_NAMES[vid], _APP_ACCENTS[vid]
         r, c = divmod(idx, cols)
         x0 = pad_x + c * (tw + gap)
         y0 = pad_y + r * (th + gap)
         x1, y1 = x0 + tw, y0 + th
-        is_cur = vid == cur_view
+        is_cur = vid == _menu_view(order, cur_view)
         fill = (*col, 38) if is_cur else (255, 255, 255, 14)
         bord = (*col, 130) if is_cur else (255, 255, 255, 24)
         draw_glass_surface(canvas, (x0, y0, x1, y1), radius=14, fill=fill, border=bord, shadow=False)
-        _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 28, col)
+        _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 36, col)
         draw = ImageDraw.Draw(canvas)
-        draw_text(draw, ((x0 + x1) // 2, y1 - 18), label, size=12, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
+        draw_text(draw, ((x0 + x1) // 2, y1 - 26), label, size=13, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
         hits.append(HitZone(x0, y0, x1, y1, "goto", vid))
         if vid == VIEW_INBOX:
             draw_badge(canvas, x1 - 15, y0 + 15, state.notices)
@@ -281,7 +289,7 @@ class UIController:
         self.dim_save_error_until = 0.0
         self.order = cfg.views or DEFAULT_ORDER
         self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_FRAME)] or self.order
-        if state.view_id not in self.order:
+        if _menu_view(self.order, state.view_id) not in self.order:
             state.view_id = self.order[0]
         state.launcher_page = _app_page(self.order,state.view_id)
         state.dynamic_home = cfg.dynamic_home
@@ -356,13 +364,13 @@ class UIController:
         if self.state.launcher_open:
             self._execute_action("launcher_page", direction, 0, 0)
         else:
-            idx = self.order.index(self.state.view_id)
+            idx = self.order.index(_menu_view(self.order, self.state.view_id))
             self.switch_to_view(self.order[(idx + direction) % len(self.order)])
 
     def switch_to_view(self, new_view: int) -> None:
         now = time.monotonic()
         nv = new_view % VIEW_COUNT
-        if nv not in self.order:
+        if _menu_view(self.order, nv) not in self.order:
             return
         with self.state.lock:
             self.state.view_id = nv
@@ -538,8 +546,9 @@ class UIController:
                     {VIEW_TRAFFIC:s.traffic_wake,VIEW_TONIGHT:s.tonight_wake,VIEW_RELEASES:s.releases_wake}[s.view_id].set()
                 s.generation += 1
             return True
-        if action == "launcher_page":
-            self.state.launcher_page = (self.state.launcher_page+(payload or 1)) % len(_app_pages(self.order))
+        if action in ("launcher_page", "launcher_tab"):
+            page = payload if action == "launcher_tab" else self.state.launcher_page + payload
+            self.state.launcher_page = page % len(app_pages(self.order))
             self.state.bump()
             return True
         if action in ("detail","detail_back","trailer","net_tab","fuel_range","next_sat","orbit_refresh"):
@@ -892,7 +901,7 @@ class UIController:
                 and now >= self.state.auto_pause_until
                 and now >= self.state.auto_cycle_next
             ):
-                cur_v = self.state.view_id
+                cur_v = _menu_view(self.order, self.state.view_id)
                 idx = self.cycle.index(cur_v) if cur_v in self.cycle else -1
                 nxt_v = self.cycle[(idx + 1) % len(self.cycle)]
                 self.state.auto_cycle_next = now + float(self.cfg.auto_cycle_sec)

@@ -31,7 +31,7 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 10 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
 | 11 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina) |
 | 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns, dBZ legend and timestamp-matched LINET lightning |
-| 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km and 50 km rings, nearby rain, lightning and approximate strike distance |
+| 13 | **Radar okolia** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km and 50 km rings, nearby rain, lightning and approximate strike distance |
 | 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
 | 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
 | 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
@@ -43,7 +43,7 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
 | 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
 | 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
-| — | **Rýchle Menu** | Up to three pages with editable order and visibility |
+| — | **Rýchle Menu** | 24 default apps in three tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
 
 Plus:
 - **Automatic Night Dimming** toggled by **Stmievanie** in the launcher or in mobile settings. The choice is saved immediately. When enabled it follows sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
@@ -122,7 +122,8 @@ Or run in a desktop window (requires `pygame`):
 ```
 
 ## Touch & Gesture Controls
-- **Bottom bar**: `◀` / `▶` switch views, `MENU` opens the paged launcher, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
+- **Bottom bar**: `◀` / `▶` switch views, `Menu` opens the launcher, `Domov` returns home, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
 - **Swipe Left / Right**: Next / previous view.
-- **Swipe Down** (or double-tap empty space): Open the launcher. Swipe horizontally or tap the page indicator to change pages.
+- **Swipe Down** (or double-tap empty space): Open the launcher. Swipe horizontally or tap **Denne**, **Počasie a obloha** or **Dom a zábava** to change groups.
+- Tap the time on **Domov** to open **Hodiny**. By default this detail is outside the swipe and auto-cycle sequence. The mobile **Menu** can enable a standalone clock or restore all three groups with **Použiť odporúčané menu**. Save and restart to apply.
 - **Long Press** (0.65 s): Context action (Camera rescan, Flight range, Tapo rescan, Spotify shuffle, Waste 14d/28d, Radar play/pause, Weather refresh).

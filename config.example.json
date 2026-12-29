@@ -75,7 +75,7 @@
     "night_brightness": 24,
     "backlight_gpio": -1,
     "fps": 15,
-    "menu_version": 4,
+    "menu_version": 5,
     "views": null
   },
   "touch": {

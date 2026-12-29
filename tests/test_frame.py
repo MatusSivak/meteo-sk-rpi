@@ -108,6 +108,12 @@ class FrameTest(unittest.TestCase):
         self.assertEqual(s.frame.controls_until, 0)
         ui.handle_event(TouchEvent("swipe_down", 50, 140))
         self.assertTrue(s.launcher_open)
+        ui.handle_event(TouchEvent("swipe_up", 50, 140))
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 220, 150))
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 420, 30))
+        self.assertEqual(s.view_id, VIEW_HOME)
 
 
 class FrameAdminTest(AioHTTPTestCase):

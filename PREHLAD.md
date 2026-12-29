@@ -37,7 +37,7 @@ sudo systemctl restart meteo-sk.service
 
 1. Pripoj mobil k rovnakej domácej sieti a otvor vypísanú HTTPS adresu. Predvolený port je 8080. Certifikát je podpísaný lokálne. Pred zadaním hesla skontroluj, že jeho odtlačok SHA-256 sa zhoduje s výpisom na Pi.
 2. V **Prehľade** uvidíš aktuálny obraz každých päť sekúnd aj dostupnosť údajov služieb. Snímka môže obsahovať súkromné údaje kalendára alebo obraz kamery. Správa prijíma iba lokálne a súkromné IPv4 adresy. Port nesprístupňuj cez internet ani cez verejnú proxy.
-3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Prvých dvanásť je na prvej strane. Na Pi prepni stranu potiahnutím do boku alebo ťuknutím na číslo strany. Automatické striedanie vynecháva kamery a Fotorámik. Skrytie dlaždice ponechá službu na pozadí aktívnu.
+3. V **Menu** vyber viditeľné obrazovky, ich poradie a úvodnú obrazovku. Na Pi prepni skupinu ťuknutím na jej názov alebo potiahnutím do strany. Automatické striedanie vynecháva kamery a Fotorámik. Skrytie dlaždice ponechá službu na pozadí aktívnu.
 4. V **Nastaveniach** zmeníš jas, nočné stmievanie, čas striedania, intervaly počasia, rebríčka a testov siete. Prázdne polia kľúčov zachovajú pôvodnú hodnotu. Na odstránenie kľúča ho vymaž priamo v `config.json`.
 5. Stlač **Uložiť**. Jas a stmievanie sa upravia hneď. Pri ostatných zmenách stlač aj **Reštartovať aplikáciu**. Prihlásenie platí najviac hodinu.
 
@@ -62,9 +62,19 @@ Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reš
 
 ## Aplikácie a Domov
 
-Cez **Aplikácie** na domovskej obrazovke, modrú mriežku v spodnej lište alebo potiahnutie zhora otvoríš ponuku 25 aplikácií. Ťukni napríklad na **Flight Radar**. Pri spustení z menu sa automatické striedanie pozastaví, kým ho znova nezapneš. V mobilnom **Prehľade** môžeš spustiť každú viditeľnú aplikáciu priamo na displeji. Všetky obrazovky zdieľajú jeden proces a služby na pozadí.
+**Domov** je úvodný prehľad. Ťuknutím na čas alebo na **Hodiny** otvoríš detail s meninami, dĺžkou dňa, fázou Mesiaca a tlakom. Tlačidlom **Domov** v spodnej lište sa vrátiš na prehľad. V odporúčanom menu sa Hodiny pri listovaní ani automatickom striedaní nezobrazujú.
 
-V mobilnom **Menu** upravíš poradie, viditeľnosť aj voľbu **Po štarte otvoriť menu aplikácií**. Pri prechode z plného staršieho menu sa doplnia chýbajúce aplikácie **Večer** (23) a **Fotorámik** (24). Ak máš vlastný kratší výber, zapni si ich cez Menu. Zvoľ **Domov** (19) ako úvodnú obrazovku a vypni otváranie menu po štarte, ak chceš začínať na prehľade.
+Ponuku otvoríš cez **Menu** v spodnej lište alebo potiahnutím zhora. Na displeji aj v mobilnom **Prehľade** nájdeš rovnaké skupiny.
+
+- **Denne** obsahuje Domov, Kalendár, Oznamy, Odpad, Dopravu, Ceny palív, Flight Radar a Internet.
+- **Počasie a obloha** združuje aktuálne počasie, predpovede, ovzdušie, oba radary, družicu a prelety satelitov.
+- **Dom a zábava** obsahuje kameru, 3D tlač, Tapo, Fotorámik, Spotify, Večer, V kinách a Filmy a seriály.
+
+Výber aplikácie z ponuky alebo z mobilu vypne automatické striedanie. Znova ho zapneš cez **Auto** v ponuke.
+
+V mobilnom **Menu** upravíš viditeľnosť, poradie aj úvodnú obrazovku. Pri vlastnom poradí naprieč skupinami sa zachová tvoje zoradenie a stránky dostanú názvy **Moje 1**, **Moje 2** a podobne. Krátky výber sa zmestí na jednu stránku. Pri prechode zo staršieho vlastného menu s Domovom sa samostatné Hodiny skryjú, ak neboli nastavené ako úvodná obrazovka. V zozname ich môžeš znova zapnúť.
+
+Ak chceš všetky tri skupiny a štart na Domove, vyber **Menu → Použiť odporúčané menu → Uložiť → Reštartovať aplikáciu**. Tým sa obnoví aj viditeľnosť všetkých 24 aplikácií.
 
 V pracovné dni od 05:00 do času príchodu vidíš na Domove plánovaný odchod aj čas jazdy. Od 18:00 vidíš prvú zajtrajšiu udalosť a tip na film alebo epizódu. Ťuknutím na zvonček otvoríš oznamy. V nastaveniach môžeš **Domov podľa časti dňa** vypnúť.
 
@@ -72,7 +82,7 @@ V pracovné dni od 05:00 do času príchodu vidíš na Domove plánovaný odchod
 
 ## Blesky na radare
 
-Na mapách **Radar SK** a **Radar Obec** prepneš blesky tlačidlom vpravo dole nad navigáciou. Ťuknutie inde na mapu ovláda animáciu. Každá snímka používa príslušnú vrstvu SHMÚ LINET s rovnakým časom UTC. Žlté značky predstavujú polohy odčítané z mapového obrázka. Vzdialenosť k najbližšej značke je orientačná. Prekryté výboje môžu splývať.
+Na mapách **Radar SK** a **Radar okolia** prepneš blesky tlačidlom vpravo dole nad navigáciou. Ťuknutie inde na mapu ovláda animáciu. Každá snímka používa príslušnú vrstvu SHMÚ LINET s rovnakým časom UTC. Žlté značky predstavujú polohy odčítané z mapového obrázka. Vzdialenosť k najbližšej značke je orientačná. Prekryté výboje môžu splývať.
 
 **Bez záznamu** znamená, že vrstva v danom čase neobsahuje značky. **Bez dát** znamená, že zodpovedajúca vrstva sa nenačítala. Pri rozhodovaní o bezpečnosti sleduj oficiálne výstrahy SHMÚ.
 

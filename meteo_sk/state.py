@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from PIL import Image
+from .constants import VIEW_HOME
 from .services.frame import PhotoFrame
 
 
@@ -280,7 +281,7 @@ class SpeedSample:
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
-    def __init__(self, start_view: int = 2, start_anim: bool = True, start_auto_cycle: bool = False):
+    def __init__(self, start_view: int = VIEW_HOME, start_anim: bool = True, start_auto_cycle: bool = False):
         self.lock = threading.RLock()
         self.generation: int = 0
 

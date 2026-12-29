@@ -199,6 +199,39 @@ def valid_time(value):
     return isinstance(value, str) and bool(re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]",value))
 
 
+# Previously shipped full menus, including older layouts expanded on upgrade.
+_LEGACY_MENUS = (
+    [2, 3, 8, 7, 0, 1, 5, 6, 15, 16, 17, 18, 4, 9, 10, 11, 12, 13, 14, 19, 20, 21, 24, 23, 22],
+    [2, 3, 8, 7, 0, 1, 5, 6, 15, 16, 17, 18, 4, 9, 10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 24],
+    [19, 20, 21, 13, 3, 8, 7, 24, 15, 16, 4, 23, 2, 0, 1, 5, 6, 17, 9, 10, 11, 12, 14, 22, 18],
+    [19, 20, 21, 13, 3, 8, 7, 18, 15, 16, 4, 23, 2, 0, 1, 5, 6, 17, 9, 10, 11, 12, 14, 22, 24],
+    [19, 20, 21, 13, 3, 8, 7, 18, 15, 16, 17, 22, 2, 0, 1, 5, 6, 4, 9, 10, 11, 12, 14, 23, 24],
+)
+
+
+def _load_menu(display: DisplayConfig) -> None:
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK
+
+    order, version = display.views, display.menu_version
+    if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
+        order = DEFAULT_ORDER
+    elif version in (1, 2, 3, 4):
+        # Only expand complete old menus. A shorter list can mean deliberately hidden apps.
+        if version == 1 and sorted(order) == list(range(19)):
+            order = order + [19, 20, 21, 24, 23, 22]
+        if version <= 2 and sorted(order) == list(range(23)):
+            order = order + [23]
+        if version <= 3 and sorted(order) == list(range(24)):
+            order = order + [24]
+        if order in _LEGACY_MENUS:
+            order = DEFAULT_ORDER
+        elif VIEW_HOME in order and display.start_view != VIEW_CLOCK:
+            order = [v for v in order if v != VIEW_CLOCK]
+    display.views = list(dict.fromkeys(order))
+    if display.start_view not in display.views:
+        display.start_view = display.views[0]
+
+
 def load_config(path: str | Path | None = None) -> AppConfig:
     cfg = AppConfig()
     cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
@@ -224,7 +257,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         if "cache_path" in data:
             cfg.cache_path = str(data["cache_path"])
 
-    from .constants import DEFAULT_ORDER, VIEW_HOME, VIEW_CLOCK
     if cfg.traffic.destination not in ("Bratislava","Rovinka","Šamorín"):
         cfg.traffic.destination = "Bratislava"
     if not valid_time(cfg.traffic.arrival):
@@ -233,22 +265,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         cfg.media.genre = 0
     if not valid_shows(cfg.media.shows):
         cfg.media.shows = []
-    order = cfg.display.views
-    if cfg.display.menu_version in (1,2) and isinstance(order,list) and len(order)==23 and all(i in order for i in range(23)):
-        order = order + [23]
-    if (cfg.display.menu_version in (1, 2, 3) and isinstance(order, list)
-            and len(order) == 24 and all(i in order for i in range(24))):
-        order = order + [24]
-    if cfg.display.menu_version == 1:
-        if order is None and cfg.display.start_view == VIEW_CLOCK:
-            cfg.display.start_view = VIEW_HOME
-        if isinstance(order, list) and len(order) == 19 and all(i in order for i in range(19)):
-            order = order + [v for v in DEFAULT_ORDER if v >= VIEW_HOME]
-    if not isinstance(order, list) or not order or not all(type(v) is int and v in DEFAULT_ORDER for v in order):
-        order = DEFAULT_ORDER
-    cfg.display.views = list(dict.fromkeys(order))
-    if cfg.display.start_view not in cfg.display.views:
-        cfg.display.start_view = cfg.display.views[0]
+    _load_menu(cfg.display)
     for obj, attr, low, high, default in (
         (cfg.traffic, "buffer", 0, 60, 5),
         (cfg.media, "min_rating", 0, 9, 7),

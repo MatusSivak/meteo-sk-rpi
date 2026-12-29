@@ -116,7 +116,7 @@ def render_home(canvas, s, hits):
 
     line(d, 15, 18, weekday_sk(now.weekday(), True) + "  •  " + now.strftime("%d. %m."), 193, 14, M_TXT_SUB)
     draw_text(d, (13, 63), now.strftime("%H:%M"), 59, M_TXT, "display_semibold", "lm")
-    link((0, 0, 202, 99), VIEW_CLOCK)
+    hits.append(HitZone(0, 0, 202, 99, "goto", VIEW_CLOCK))
     d.line((206, 16, 206, 85), fill=(59, 78, 98))
     line(d, 220, 19, place, 174, 13, M_MINT)
     if fc.valid:
@@ -240,8 +240,8 @@ def render_home(canvas, s, hits):
         VIEW_HOME,
         cycling,
         hits,
-        "Aplikácie",
-        "launcher",
+        "Hodiny",
+        f"goto_{VIEW_CLOCK}",
         M_MINT,
     )
 

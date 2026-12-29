@@ -5,8 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from meteo_sk.config import DisplayConfig, InternetConfig, load_config
-from meteo_sk.constants import VIEW_COUNT, VIEW_INTERNET, VIEW_MEDIA
+from meteo_sk.config import DisplayConfig, InternetConfig, load_config, merge
+from meteo_sk.constants import (
+    DEFAULT_ORDER, MENU_VERSION, VIEW_CALENDAR, VIEW_CLOCK, VIEW_COUNT, VIEW_HOME,
+    VIEW_INTERNET, VIEW_MEDIA, VIEW_WEATHER, app_pages,
+)
 from meteo_sk.hardware.touch import TouchEvent
 from meteo_sk.services.internet import DAY, history, measure, run_internet
 from meteo_sk.state import AppState, SpeedSample, MediaTitle
@@ -107,6 +110,62 @@ class UiTests(unittest.TestCase):
             self.assertTrue(ui.cfg.auto_night_dim)
             self.assertGreater(ui.dim_save_error_until, time.monotonic())
 
+    def test_clock_is_a_home_detail(self):
+        state = AppState()
+        ui = UIController(DisplayConfig(), state)
+        self.assertEqual(state.view_id, VIEW_HOME)
+        self.assertNotIn(VIEW_CLOCK, ui.cycle)
+        self.assertNotIn(VIEW_CLOCK, ui.order)
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 80, 60))
+        self.assertEqual(state.view_id, VIEW_CLOCK)
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 175, 302))
+        self.assertEqual(state.view_id, VIEW_HOME)
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 390, 302))
+        self.assertEqual(state.view_id, VIEW_CLOCK)
+        ui.handle_event(TouchEvent("swipe_left", 180, 90))
+        self.assertEqual(state.view_id, VIEW_CALENDAR)
+        ui.switch_to_view(VIEW_CLOCK)
+        state.auto_cycle = True
+        state.auto_pause_until = state.auto_cycle_next = 0
+        ui.tick()
+        self.assertEqual(state.view_id, VIEW_CALENDAR)
+
+    def test_custom_groups(self):
+        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 8])
+        small = [VIEW_CALENDAR, VIEW_HOME, VIEW_WEATHER]
+        self.assertEqual(app_pages(small), [("Moje aplikácie", small)])
+        partial = [VIEW_CALENDAR, VIEW_HOME] + DEFAULT_ORDER[8:16]
+        self.assertEqual(app_pages(partial), [
+            ("Denne", [VIEW_CALENDAR, VIEW_HOME]), ("Počasie a obloha", DEFAULT_ORDER[8:16])
+        ])
+        for order in ([VIEW_WEATHER, VIEW_HOME], list(range(VIEW_COUNT))):
+            pages = app_pages(order)
+            self.assertEqual([v for _, page in pages for v in page], order)
+            self.assertTrue(all(0 < len(page) <= 8 for _, page in pages))
+        state = AppState()
+        ui = UIController(DisplayConfig(views=[VIEW_WEATHER]), state)
+        ui.switch_to_view(VIEW_CLOCK)
+        self.assertEqual(state.view_id, VIEW_WEATHER)
+        ui.render()
+        self.assertFalse(any(h.action == "goto" and h.payload == VIEW_HOME for h in ui.hits))
+
+    def test_menu_upgrade(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            old = [19,20,21,13,3,8,7,24,15,16,4,23,2,0,1,5,6,17,9,10,11,12,14,22,18]
+            merge(path, {"display.views": old, "display.menu_version": 4})
+            self.assertEqual(load_config(path).display.views, DEFAULT_ORDER)
+            custom = [VIEW_WEATHER, VIEW_HOME, VIEW_CLOCK, VIEW_CALENDAR]
+            merge(path, {"display.views": custom, "display.start_view": VIEW_WEATHER})
+            cfg = load_config(path).display
+            self.assertEqual(cfg.views, [VIEW_WEATHER, VIEW_HOME, VIEW_CALENDAR])
+            self.assertEqual(cfg.start_view, VIEW_WEATHER)
+            merge(path, {"display.menu_version": MENU_VERSION})
+            self.assertEqual(load_config(path).display.views, custom)
+
     def test_navigation(self):
         state = AppState()
         state.view_id = 19
@@ -114,19 +173,22 @@ class UiTests(unittest.TestCase):
         state.launcher_open = True
         ui.render()
         page = {h.payload for h in ui.hits if h.action == "goto"}
-        self.assertEqual(len(page),12)
+        self.assertEqual(len(page), 8)
         for _ in range(2):
             ui.handle_event(TouchEvent("swipe_left", 180, 90))
             ui.render()
             page.update(h.payload for h in ui.hits if h.action=="goto")
-        self.assertEqual(page, set(range(VIEW_COUNT)))
+        self.assertEqual(page, set(range(VIEW_COUNT)) - {VIEW_CLOCK})
         for _ in range(2):
             ui.handle_event(TouchEvent("swipe_right", 180, 90))
         self.assertEqual(state.launcher_page,0)
         ui.render()
         ui.handle_event(TouchEvent("tap", 134, 18))
         self.assertTrue(state.auto_cycle)
-        ui.handle_event(TouchEvent("tap", 65, 270))
+        ui.handle_event(TouchEvent("tap", 405, 65))
+        self.assertEqual(state.launcher_page, 2)
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 410, 270))
         self.assertEqual(state.view_id, VIEW_MEDIA)
         state.media = ([], [MediaTitle("Title")] * 8)
         ui.render()
@@ -141,7 +203,10 @@ class UiTests(unittest.TestCase):
         state.launcher_open = True
         state.internet_enabled = True
         ui.render()
-        ui.handle_event(TouchEvent("tap", 180, 270))
+        ui.handle_event(TouchEvent("tap", 75, 65))
+        self.assertEqual(state.launcher_page, 0)
+        ui.render()
+        ui.handle_event(TouchEvent("tap", 410, 270))
         self.assertEqual(state.view_id, VIEW_INTERNET)
         ui.render()
         ui.handle_event(TouchEvent("tap", 411, 20))

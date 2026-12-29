@@ -14,6 +14,7 @@ from ..constants import (
     SCREEN_H,
     SCREEN_W,
     VIEW_COUNT,
+    VIEW_HOME,
     VIEW_NAMES,
     WASTE_KINDS,
 )
@@ -669,11 +670,16 @@ def draw_modern_dock(
     sd.line((0, 0, SCREEN_W, 0), fill=(255, 255, 255, 20), width=1)
     canvas.alpha_composite(strip, (0, y0))
 
-    # Left: soft circular-pill Prev button + 2x2 Launcher icon button
+    # Fixed menu and home targets stay in the same place across apps.
     draw_glass_surface(canvas, (10, y0 + 5, 44, SCREEN_H - 5), radius=12, fill=(255, 255, 255, 16), border=(255, 255, 255, 22), shadow=False)
-    draw_glass_surface(canvas, (50, y0 + 5, 86, SCREEN_H - 5), radius=12, fill=(*M_ACCENT, 34), border=(*M_ACCENT, 68), shadow=False)
+    draw_glass_surface(canvas, (50, y0 + 4, 129, SCREEN_H - 4), radius=12, fill=(*M_ACCENT, 34), border=(*M_ACCENT, 68), shadow=False)
     hits.append(HitZone(0, y0, 46, SCREEN_H, "prev"))
-    hits.append(HitZone(48, y0, 92, SCREEN_H, "launcher"))
+    hits.append(HitZone(48, y0, 131, SCREEN_H, "launcher"))
+    show_home = view_id != VIEW_HOME and VIEW_HOME in canvas.info.get("navigation_order", ())
+    if show_home:
+        draw_glass_surface(canvas, (136, y0 + 4, 216, SCREEN_H - 4), radius=12,
+                           fill=(*M_MINT, 25), border=(*M_MINT, 55), shadow=False)
+        hits.append(HitZone(133, y0, 219, SCREEN_H, "goto", VIEW_HOME))
 
     # Right: optional soft context pill + Next button
     if ctx_label and ctx_action:
@@ -682,7 +688,7 @@ def draw_modern_dock(
     draw_glass_surface(canvas, (436, y0 + 5, 470, SCREEN_H - 5), radius=12, fill=(255, 255, 255, 16), border=(255, 255, 255, 22), shadow=False)
     hits.append(HitZone(434, y0, SCREEN_W, SCREEN_H, "next"))
 
-    # Draw dock glyphs & page dots on an alpha-composited overlay so translucent dots blend cleanly!
+    # Dock labels and icons
     ov = Image.new("RGBA", (SCREEN_W, NAV_H), (0, 0, 0, 0))
     od = ImageDraw.Draw(ov)
     cy = NAV_H // 2
@@ -694,24 +700,18 @@ def draw_modern_dock(
         for dy in (-4, 2):
             od.rounded_rectangle((gx + dx, gy + dy, gx + dx + 4, gy + dy + 4), radius=1, fill=(*M_ACCENT, 240))
 
+    draw_text(od, (100, cy), "Menu", 13, M_ACCENT, "semibold", "mm")
+    if show_home:
+        od.line([(147, cy), (153, cy - 6), (159, cy)], fill=M_MINT, width=2)
+        od.line([(149, cy), (149, cy + 5), (157, cy + 5), (157, cy)], fill=M_MINT, width=2)
+        draw_text(od, (185, cy), "Domov", 12, M_MINT, "semibold", "mm")
+
     if ctx_label and ctx_action:
         draw_text(od, (393, cy), ctx_label, size=11, color=ctx_color, weight="semibold", anchor="mm")
 
-    center_x = 222 if ctx_label else 240
+    center_x = ((220 if show_home else 132) + (354 if ctx_label else 432)) // 2
     title = VIEW_NAMES[view_id % VIEW_COUNT]
+    draw_text(od, (center_x, 11 if auto_cycle else cy), title, 13, M_TXT, "semibold", "mm")
     if auto_cycle:
-        title = f"{title}  •  Auto"
-    draw_text(od, (center_x, 11), title, size=11, color=M_TXT_SUB, weight="semibold", anchor="mm")
-
-    step = 10
-    order = canvas.info.get("navigation_order", range(VIEW_COUNT))
-    total_w = (len(order) - 1) * step
-    dx0 = center_x - total_w // 2
-    dy = 25
-    for i, current in enumerate(order):
-        x = dx0 + i * step
-        if current == view_id:
-            od.rounded_rectangle((x - 6, dy - 2, x + 6, dy + 2), radius=2, fill=(*(M_ACCENT if auto_cycle else M_TXT), 240))
-        else:
-            od.ellipse((x - 2, dy - 2, x + 2, dy + 2), fill=(255, 255, 255, 52))
+        draw_text(od, (center_x, 26), "Auto", 10, M_MINT, "semibold", "mm")
     canvas.alpha_composite(ov, (0, y0))

@@ -53,8 +53,11 @@ footer button{flex:1}
 #notice{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:#d6fff5;color:#12333a;max-width:90%;width:max-content;padding:12px 17px;border-radius:12px;box-shadow:0 6px 26px #0007}
 #notice:empty{display:none}
 #cost{display:block;color:var(--a);margin:8px 0}
-#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
-#apps button{padding:8px 2px;font-size:13px;overflow-wrap:anywhere;min-height:54px}
+#apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+@media(min-width:480px){#apps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#apps h3{grid-column:1/-1;color:var(--a);font-size:14px;margin:16px 0 2px}
+#apps button{padding:8px 2px;font-size:13px;overflow-wrap:anywhere;min-height:46px}
+#recommended{width:100%;color:var(--a)}
 #apps .current{color:var(--a);border-color:var(--a)}
 #lookup input{min-width:0;flex:1}
 #following button,#results button{margin-left:auto;max-width:100%}
@@ -109,7 +112,10 @@ select{max-width:62%}
 <div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
 </section>
 <section hidden>
-<h1>Poradie obrazoviek</h1><p>Šípkami upravíš poradie. Prvých 12 zapnutých aplikácií nájdeš na prvej strane menu.</p>
+<h1>Menu aplikácií</h1>
+<p>Zaškrtni aplikácie, ktoré chceš vidieť. Šípkami zmeníš ich poradie. Hodiny otvoríš aj ťuknutím na čas na Domove.</p>
+<button id="recommended">Použiť odporúčané menu</button>
+<p>Zapne 24 aplikácií v troch skupinách a nastaví Domov ako úvodnú obrazovku. Zmeny sa prejavia po uložení a reštarte.</p>
 <div class="card"><label>Po spustení <select id="first"></select></label></div>
 <label class="card">Po štarte otvoriť menu aplikácií<input id="display.start_apps" type="checkbox"></label>
 <div id="views" class="card"></div>
@@ -408,15 +414,22 @@ function populate(data){
  $('media.genre').replaceChildren(...Object.entries(data.genres).map(([id,name])=>new Option(name,id)));
  for(const k of ['traffic.arrival','traffic.destination','media.genre'])$(k).value=v[k];
  $('display.start_apps').checked=v['display.start_apps'];
- $('apps').replaceChildren(...ids.map(id=>{
-   const b=document.createElement('button');b.textContent=names[id];
-   b.onclick=async()=>{try{await api('open',{id});notice('Otváram '+names[id]);setTimeout(refresh,750)}
-     catch(e){notice('Po zmene menu reštartuj aplikáciu.')}};
-   return b;
- }));
+ $('apps').replaceChildren();
+ for(const [name,group] of data.pages){
+   const heading=document.createElement('h3');
+   heading.textContent=name;
+   $('apps').append(heading);
+   for(const id of group){
+     const b=document.createElement('button');b.textContent=names[id];
+     b.onclick=async()=>{try{await api('open',{id});notice('Otváram '+names[id]);setTimeout(refresh,750)}
+       catch(e){notice('Po zmene menu reštartuj aplikáciu.')}};
+     $('apps').append(b);
+   }
+ }
  initialDimming=v['display.auto_night_dim'];
  $('views').replaceChildren();
- for(const id of new Set([...ids,...data.order])){
+ const rows=new Map();
+ for(const id of new Set([...ids,...data.order,data.clock])){
    const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input');
    row.className='row item';
    input.type='checkbox';input.value=id;input.checked=ids.includes(id);
@@ -432,8 +445,20 @@ function populate(data){
      };
      row.append(btn);
    }
+   rows.set(id,row);
    $('views').append(row);
  }
+ $('recommended').onclick=()=>{
+   for(const id of [...data.order,data.clock]){
+     const row=rows.get(id);
+     row.querySelector('input').checked=id!==data.clock;
+     $('views').append(row);
+   }
+   $('display.start_apps').checked=false;
+   updateFirst(data.order[0]);
+   dirty=true;
+   notice('Odporúčané menu je pripravené na uloženie.');
+ };
  updateFirst(v['display.start_view']);
  for(const [group,k] of fields){
    const el=$(k);
@@ -511,7 +536,7 @@ async function refresh(){
    diagnostics(s);
    if(!$('photos').hidden)await syncPhotos();
    if($('overview').hidden)return;
-   for(const b of $('apps').children)b.classList.toggle('current',b.textContent===s.view);
+   for(const b of $('apps').querySelectorAll('button'))b.classList.toggle('current',b.textContent===s.view);
    $('summary').textContent=s.view+'  ·  jas '+s.brightness+' %';
    $('screen').src='/api/screen.jpg?t='+Date.now();
    $('services').replaceChildren(...Object.entries(s.services).map(([name,ok])=>{

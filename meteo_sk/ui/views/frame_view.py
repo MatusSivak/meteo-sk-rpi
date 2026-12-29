@@ -5,7 +5,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from ...constants import VIEW_FRAME
+from ...constants import VIEW_FRAME, VIEW_HOME
 from ...services.frame import STORAGE_ERRORS
 from ..theme import (
     HitZone,
@@ -116,3 +116,7 @@ def render_frame(canvas, state, hits):
         canvas, (15, 13, 112, 47), radius=15, fill=(5, 13, 28, 204), border=(255, 255, 255, 50), shadow=False
     )
     draw_text(d, (63, 29), f"{position} / {total}", 14, M_TXT, "semibold", "mm")
+    if VIEW_HOME in canvas.info.get("navigation_order", ()):
+        draw_glass_surface(canvas, (369, 13, 466, 47), radius=15, fill=(5, 13, 28, 204), shadow=False)
+        draw_text(d, (417, 29), "Domov", 14, M_MINT, "semibold", "mm")
+        hits.append(HitZone(360, 0, 479, 55, "goto", VIEW_HOME))

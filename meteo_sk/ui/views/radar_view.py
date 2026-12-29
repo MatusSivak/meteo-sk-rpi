@@ -29,7 +29,6 @@ from ..theme import (
     M_ORANGE,
     M_PURPLE,
     M_TXT,
-    M_TXT_MUTED,
     M_TXT_SUB,
     draw_aa_circle,
     draw_glass_surface,
@@ -228,7 +227,7 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             draw_translucent_pill(canvas, (x, 22, x + pw, 28), fill=(*ink, 245) if i == (step - 1) else (255, 255, 255, 48), radius=3)
 
         draw = ImageDraw.Draw(canvas)
-        lbl_mode = "Radar obec" if local else "Radar SK"
+        lbl_mode = "Radar okolia" if local else "Radar SK"
         draw_text(draw, (22, 25), f"{lbl_mode}  •  {title}", size=12, color=M_TXT, weight="semibold", anchor="lm")
         draw_text(draw, (320, 25), hhmm, size=13, color=M_AMBER if stale else M_TXT, weight="semibold", anchor="lm")
         draw_text(draw, (160, MAP_H - 21), "10–60 dBZ", size=9, color=M_TXT_SUB, weight="medium", anchor="lm")

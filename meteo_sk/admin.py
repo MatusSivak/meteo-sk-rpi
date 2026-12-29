@@ -20,7 +20,7 @@ from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
-from .constants import DEFAULT_ORDER, VIEW_NAMES, VIEW_FRAME
+from .constants import DEFAULT_ORDER, MENU_VERSION, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, app_pages
 from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
@@ -134,6 +134,8 @@ def settings(path):
         limits=LIMITS,
         names=VIEW_NAMES,
         order=DEFAULT_ORDER,
+        clock=VIEW_CLOCK,
+        pages=app_pages(cfg.display.views),
     )
 
 
@@ -157,7 +159,7 @@ def validate(data):
             k == "display.views"
             and isinstance(v, list)
             and v
-            and all(type(i) is int and i in DEFAULT_ORDER for i in v)
+            and all(type(i) is int and i in range(len(VIEW_NAMES)) for i in v)
             and len(set(v)) == len(v)
         ):
             continue
@@ -293,7 +295,7 @@ def application(path, state, display=None):
         except ValueError:
             raise web.HTTPBadRequest()
         with state.lock:
-            merge(path, {**data, "display.menu_version": 4})
+            merge(path, {**data, "display.menu_version": MENU_VERSION})
             if display is not None:
                 for field in ("auto_night_dim", "day_brightness", "night_brightness"):
                     key = "display." + field
