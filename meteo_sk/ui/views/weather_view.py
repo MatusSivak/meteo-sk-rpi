@@ -9,6 +9,11 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from ...constants import (
     POLLEN_NAMES_SK,
+    VIEW_AIR,
+    VIEW_DAILY,
+    VIEW_HOURLY,
+    VIEW_RADAR_SK,
+    VIEW_WEATHER,
     aqi_info_sk,
     uv_color,
     weekday_sk,
@@ -77,7 +82,7 @@ def render_weather_now(canvas: Image.Image, state: AppState, hits: list[HitZone]
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, (240, 128), "Open-Meteo Počasie", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
         draw_text(draw, (240, 158), fc.error or status_msg, size=13, color=M_AMBER if fc.error else M_TXT_SUB, anchor="mm")
-        draw_modern_dock(canvas, 6, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
+        draw_modern_dock(canvas, VIEW_WEATHER, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
         return
 
     # Left Hero Frosted Card
@@ -149,7 +154,7 @@ def render_weather_now(canvas: Image.Image, state: AppState, hits: list[HitZone]
         upd = datetime.datetime.fromtimestamp(fc.updated_at).strftime("%H:%M") if fc.updated_at else "--:--"
         draw_text(draw, (240, 257), f"Najbližších 6 hodín bez zrážok  •  Aktualizácia {upd}", size=11, color=M_TXT_SUB, anchor="mm")
 
-    draw_modern_dock(canvas, 6, auto_cycle, hits, ctx_label="12 hod", ctx_action="goto_7", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_WEATHER, auto_cycle, hits, ctx_label="12 hod", ctx_action=f"goto_{VIEW_HOURLY}", ctx_color=M_ACCENT)
 
 
 # -------------------- VIEW 7: 12-HODINOVÁ PREDPOVEĎ (SMOOTH SPLINE) ---------
@@ -170,7 +175,7 @@ def render_weather_hourly(canvas: Image.Image, state: AppState, hits: list[HitZo
         draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, (240, 152), "Načítavam 12-hodinovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
-        draw_modern_dock(canvas, 7, auto_cycle, hits)
+        draw_modern_dock(canvas, VIEW_HOURLY, auto_cycle, hits)
         return
 
     hours = fc.hours[:12]
@@ -259,7 +264,7 @@ def render_weather_hourly(canvas: Image.Image, state: AppState, hits: list[HitZo
     p_lbl = f"Zrážky  •  max {max_p}%" if max_p >= 15 else "Bez zrážok najbližších 12 hodín"
     draw_text(draw, (28, 193), p_lbl, size=11, color=M_ACCENT if max_p >= 40 else M_MINT, weight="semibold")
 
-    draw_modern_dock(canvas, 7, auto_cycle, hits, ctx_label="5 dní", ctx_action="goto_8", ctx_color=M_AMBER)
+    draw_modern_dock(canvas, VIEW_HOURLY, auto_cycle, hits, ctx_label="5 dní", ctx_action=f"goto_{VIEW_DAILY}", ctx_color=M_AMBER)
 
 
 # -------------------- VIEW 8: 5-DŇOVÁ PREDPOVEĎ (APPLE WEATHER BARS) --------
@@ -281,7 +286,7 @@ def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZon
         draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, (240, 152), "Načítavam 5-dňovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
-        draw_modern_dock(canvas, 8, auto_cycle, hits)
+        draw_modern_dock(canvas, VIEW_DAILY, auto_cycle, hits)
         return
 
     # Single unified frosted glass card with clean horizontal dividers (modern iOS Weather look!)
@@ -322,7 +327,7 @@ def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZon
         draw_text(draw, (244, cy), f"{round(d.t_min):d}°", size=14, color=M_TXT_SUB, weight="medium", anchor="rm")
         draw_text(draw, (450, cy), f"{round(d.t_max):d}°", size=14, color=M_TXT, weight="semibold", anchor="rm")
 
-    draw_modern_dock(canvas, 8, auto_cycle, hits, ctx_label="Ovzdušie", ctx_action="goto_9", ctx_color=M_MINT)
+    draw_modern_dock(canvas, VIEW_DAILY, auto_cycle, hits, ctx_label="Ovzdušie", ctx_action=f"goto_{VIEW_AIR}", ctx_color=M_MINT)
 
 
 # -------------------- VIEW 9: KVALITA OVZDUŠIA (SMOOTH GRADIENT ARC) --------
@@ -405,7 +410,7 @@ def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, (240, 130), "Kvalita ovzdušia (AQI + UV)", size=17, color=M_MINT, weight="semibold", anchor="mm")
         draw_text(draw, (240, 160), aq.error or status_msg, size=13, color=M_AMBER if aq.error else M_TXT_SUB, anchor="mm")
-        draw_modern_dock(canvas, 9, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
+        draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
         return
 
     lbl, ac = aqi_info_sk(aq.aqi)
@@ -463,4 +468,4 @@ def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]
         draw_text(draw, (x2 + cw // 2, y2 + 54), f"O₃ {round(aq.o3)}", size=17, color=M_TXT, weight="semibold", anchor="mm")
         draw_text(draw, (x2 + cw // 2, y2 + 80), f"NO₂ {round(aq.no2)}", size=15, color=M_TXT_SUB, weight="medium", anchor="mm")
 
-    draw_modern_dock(canvas, 9, auto_cycle, hits, ctx_label="Radar", ctx_action="goto_10", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="Radar", ctx_action=f"goto_{VIEW_RADAR_SK}", ctx_color=M_ACCENT)

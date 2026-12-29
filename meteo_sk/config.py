@@ -33,6 +33,14 @@ class CameraConfig:
 
 
 @dataclass
+class PrinterCameraConfig:
+    name: str = "3D Tlačiareň"
+    stream_url: str = "rtsp://127.0.0.1:8554/printer"  # go2rtc Xiaomi C100 RTSP or HTTP MJPEG/JPEG URL
+    fps: int = 6
+    rotate: int = 0  # 0, 90, 180, 270
+
+
+@dataclass
 class TapoConfig:
     email: str = ""
     password: str = ""
@@ -58,7 +66,7 @@ class DisplayConfig:
     width: int = 480
     height: int = 320
     rotation: int = 0               # 0, 90, 180, 270
-    start_view: int = 1             # 0=Kamera, 1=Hodiny, ...
+    start_view: int = 2             # 0=Kamera, 1=3D Tlač, 2=Hodiny, ...
     start_animation: bool = True
     start_auto_cycle: bool = False
     auto_cycle_sec: int = 18
@@ -71,7 +79,7 @@ class DisplayConfig:
 
 @dataclass
 class TouchConfig:
-    device: str = "auto"            # "auto" or "/dev/input/eventX"
+    device: str = "auto"            # "auto", "spidev", "/dev/spidev0.1", or "/dev/input/eventX"
     calibration_file: str = str(DEFAULT_CALIB_PATH)
     swap_xy: bool = True            # Common for 3.5" XPT2046 in 480x320 landscape
     invert_x: bool = False
@@ -86,6 +94,7 @@ class TouchConfig:
 class AppConfig:
     location: LocationConfig = field(default_factory=LocationConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
+    printer_camera: PrinterCameraConfig = field(default_factory=PrinterCameraConfig)
     tapo: TapoConfig = field(default_factory=TapoConfig)
     spotify: SpotifyConfig = field(default_factory=SpotifyConfig)
     waste: WasteConfig = field(default_factory=WasteConfig)
@@ -110,6 +119,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             data = json.load(f)
         _merge_dataclass(cfg.location, data.get("location"))
         _merge_dataclass(cfg.camera, data.get("camera"))
+        _merge_dataclass(cfg.printer_camera, data.get("printer_camera"))
         _merge_dataclass(cfg.tapo, data.get("tapo"))
         _merge_dataclass(cfg.spotify, data.get("spotify"))
         _merge_dataclass(cfg.waste, data.get("waste"))

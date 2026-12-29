@@ -13,6 +13,12 @@
     "channel": 102,
     "switch_sub_to_mjpeg": true
   },
+  "printer_camera": {
+    "name": "3D Tlačiareň",
+    "stream_url": "rtsp://127.0.0.1:8554/printer",
+    "fps": 6,
+    "rotate": 0
+  },
   "tapo": {
     "email": "your.email@example.com",
     "password": "CHANGE_ME_TAPO_PASSWORD",
@@ -32,7 +38,7 @@
     "width": 480,
     "height": 320,
     "rotation": 0,
-    "start_view": 1,
+    "start_view": 2,
     "start_animation": true,
     "start_auto_cycle": false,
     "auto_cycle_sec": 18,

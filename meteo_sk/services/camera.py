@@ -15,7 +15,7 @@ import time
 from PIL import Image, ImageOps
 
 from ..config import CameraConfig, LocalCache
-from ..constants import SCREEN_H, SCREEN_W
+from ..constants import SCREEN_H, SCREEN_W, VIEW_CAMERA
 from ..state import AppState
 
 
@@ -129,7 +129,7 @@ class CameraWorker:
 
     def _is_active(self) -> bool:
         with self.state.lock:
-            return self.state.view_id == 0 and not self.state.launcher_open and not self.state.stop_event.is_set()
+            return self.state.view_id == VIEW_CAMERA and not self.state.launcher_open and not self.state.stop_event.is_set()
 
     def _request(
         self,

@@ -224,7 +224,7 @@ class CameraState:
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
-    def __init__(self, start_view: int = 1, start_anim: bool = True, start_auto_cycle: bool = False):
+    def __init__(self, start_view: int = 2, start_anim: bool = True, start_auto_cycle: bool = False):
         self.lock = threading.RLock()
         self.generation: int = 0
 
@@ -254,6 +254,8 @@ class AppState:
         self.force_refresh = threading.Event()
         self.force_cam_rescan = threading.Event()
         self.cam_wake = threading.Event()
+        self.force_printer_cam_reconnect = threading.Event()
+        self.printer_cam_wake = threading.Event()
         self.force_flight_refresh = threading.Event()
         self.force_tapo_refresh = threading.Event()
         self.force_tapo_rescan = threading.Event()
@@ -273,6 +275,8 @@ class AppState:
         self.tapo = TapoState()
         self.spotify = SpotifyState()
         self.camera = CameraState()
+        self.printer_camera = CameraState(status="Pripájam Xiaomi C100...")
+        self.printer_camera_name: str = "3D Tlačiareň"
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)

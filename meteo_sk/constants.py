@@ -6,29 +6,54 @@ SCREEN_H = 320
 NAV_H = 36
 CONTENT_H = SCREEN_H - NAV_H  # 284 px
 
+# Named view IDs
+VIEW_CAMERA = 0
+VIEW_PRINTER_CAM = 1
+VIEW_CLOCK = 2
+VIEW_FLIGHTS = 3
+VIEW_TAPO = 4
+VIEW_SPOTIFY = 5
+VIEW_WASTE = 6
+VIEW_WEATHER = 7
+VIEW_HOURLY = 8
+VIEW_DAILY = 9
+VIEW_AIR = 10
+VIEW_RADAR_SK = 11
+VIEW_RADAR_LOCAL = 12
+VIEW_SATELLITE = 13
+
 VIEW_NAMES = [
     "Kamera",      # 0
-    "Hodiny",      # 1
-    "Lety",        # 2
-    "Tapo",        # 3
-    "Spotify",     # 4
-    "Odpad",       # 5
-    "Počasie",     # 6
-    "12 hodín",    # 7
-    "5 dní",       # 8
-    "Ovzdušie",    # 9
-    "Radar SK",    # 10
-    "Radar Obec",  # 11
-    "Družica",     # 12
+    "3D Tlač",     # 1 (Xiaomi C100 / 3D printer camera)
+    "Hodiny",      # 2
+    "Lety",        # 3
+    "Tapo",        # 4
+    "Spotify",     # 5
+    "Odpad",       # 6
+    "Počasie",     # 7
+    "12 hodín",    # 8
+    "5 dní",       # 9
+    "Ovzdušie",    # 10
+    "Radar SK",    # 11
+    "Radar Obec",  # 12
+    "Družica",     # 13
 ]
 VIEW_SHORT = [
-    "KAM", "ČAS", "LETY", "TAPO", "SPT", "ODP",
+    "KAM", "3D", "ČAS", "LETY", "TAPO", "SPT", "ODP",
     "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
 
-# Auto-cycle sequence (skips live camera, matching ESP32 behavior)
-AUTO_CYCLE_SEQ = [1, 2, 5, 6, 7, 10, 11]
+# Auto-cycle sequence (skips live cameras 0 & 1)
+AUTO_CYCLE_SEQ = [
+    VIEW_CLOCK,
+    VIEW_FLIGHTS,
+    VIEW_WASTE,
+    VIEW_WEATHER,
+    VIEW_HOURLY,
+    VIEW_RADAR_SK,
+    VIEW_RADAR_LOCAL,
+]
 
 FLIGHT_RANGES_KM = (30, 60, 120)
 FLIGHT_RANGES_NM = (17, 33, 65)

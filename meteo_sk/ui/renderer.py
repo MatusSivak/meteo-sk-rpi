@@ -12,8 +12,22 @@ from ..constants import (
     AUTO_CYCLE_SEQ,
     SCREEN_H,
     SCREEN_W,
+    VIEW_AIR,
+    VIEW_CAMERA,
+    VIEW_CLOCK,
     VIEW_COUNT,
+    VIEW_DAILY,
+    VIEW_FLIGHTS,
+    VIEW_HOURLY,
     VIEW_NAMES,
+    VIEW_PRINTER_CAM,
+    VIEW_RADAR_LOCAL,
+    VIEW_RADAR_SK,
+    VIEW_SATELLITE,
+    VIEW_SPOTIFY,
+    VIEW_TAPO,
+    VIEW_WASTE,
+    VIEW_WEATHER,
 )
 from ..hardware.touch import TouchEvent
 from ..services.flights import get_cached_route
@@ -43,7 +57,7 @@ from .theme import (
     draw_weather_icon,
     make_ambient_bg,
 )
-from .views.camera_view import render_camera
+from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
 from .views.flight_view import render_flights
 from .views.radar_view import render_radar, render_satellite
@@ -59,18 +73,19 @@ from .views.weather_view import (
 
 _APP_ACCENTS = [
     M_ACCENT,  # 0 Kamera
-    M_SUN,     # 1 Hodiny
-    M_TEAL,    # 2 Lety
-    M_MINT,    # 3 Tapo
-    M_SPT,     # 4 Spotify
-    M_AMBER,   # 5 Odpad
-    M_ACCENT,  # 6 Počasie
-    M_TEAL,    # 7 12 hodín
-    M_ORANGE,  # 8 5 dní
-    M_MINT,    # 9 Ovzdušie
-    M_ACCENT,  # 10 Radar SK
-    M_TEAL,    # 11 Radar Obec
-    M_PURPLE,  # 12 Družica
+    M_ORANGE,  # 1 3D Tlač (Xiaomi C100)
+    M_SUN,     # 2 Hodiny
+    M_TEAL,    # 3 Lety
+    M_MINT,    # 4 Tapo
+    M_SPT,     # 5 Spotify
+    M_AMBER,   # 6 Odpad
+    M_ACCENT,  # 7 Počasie
+    M_TEAL,    # 8 12 hodín
+    M_ORANGE,  # 9 5 dní
+    M_MINT,    # 10 Ovzdušie
+    M_ACCENT,  # 11 Radar SK
+    M_TEAL,    # 12 Radar Obec
+    M_PURPLE,  # 13 Družica
 ]
 
 
@@ -78,37 +93,42 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
     """Clean modern squircle mini-icon for each tile in the 4x4 App Launcher."""
     draw_glass_surface(canvas, (cx - 15, cy - 15, cx + 15, cy + 15), radius=9, fill=(*col, 42), border=(*col, 95), shadow=False)
     d = ImageDraw.Draw(canvas)
-    if vid == 0:  # Kamera
+    if vid == VIEW_CAMERA:  # Kamera
         draw_aa_circle(canvas, cx, cy, 7, outline=(*col, 240), outline_w=2)
         draw_aa_circle(canvas, cx, cy, 3, fill=(*col, 255))
-    elif vid == 1:  # Hodiny
+    elif vid == VIEW_PRINTER_CAM:  # 3D Tlač (gantry + nozzle)
+        d.rounded_rectangle((cx - 8, cy - 7, cx + 8, cy + 7), radius=2, outline=(*col, 245), width=2)
+        d.line((cx - 8, cy - 2, cx + 8, cy - 2), fill=(*col, 230), width=1)
+        d.polygon([(cx - 3, cy - 2), (cx + 3, cy - 2), (cx, cy + 3)], fill=(*M_TXT, 250))
+        d.line((cx - 5, cy + 5, cx + 5, cy + 5), fill=(*M_AMBER, 240), width=1)
+    elif vid == VIEW_CLOCK:  # Hodiny
         draw_aa_circle(canvas, cx, cy, 8, outline=(*col, 240), outline_w=2)
         d = ImageDraw.Draw(canvas)
         d.line((cx, cy, cx, cy - 5), fill=(*M_TXT, 255), width=2)
         d.line((cx, cy, cx + 4, cy + 2), fill=(*col, 255), width=2)
-    elif vid == 2:  # Lety
+    elif vid == VIEW_FLIGHTS:  # Lety
         draw_flight_jet(canvas, cx, cy, 42, col, scale=0.85)
-    elif vid == 3:  # Tapo
+    elif vid == VIEW_TAPO:  # Tapo
         draw_power_icon(canvas, cx, cy, 7, col, width=2)
-    elif vid == 4:  # Spotify
+    elif vid == VIEW_SPOTIFY:  # Spotify
         draw_spotify_logo(canvas, cx, cy, 9, M_SPT)
-    elif vid == 5:  # Odpad
+    elif vid == VIEW_WASTE:  # Odpad
         draw_bin_icon(canvas, cx, cy, 1, size=22)
-    elif vid == 6:  # Počasie
+    elif vid == VIEW_WEATHER:  # Počasie
         draw_weather_icon(canvas, cx, cy, 2, True, size=24)
-    elif vid == 7:  # 12h chart
+    elif vid == VIEW_HOURLY:  # 12h chart
         d.line([(cx - 8, cy + 4), (cx - 3, cy - 3), (cx + 2, cy + 1), (cx + 8, cy - 5)], fill=(*col, 255), width=2)
-    elif vid == 8:  # 5 days bars
+    elif vid == VIEW_DAILY:  # 5 days bars
         for i, (x0, x1) in enumerate(((-7, 5), (-4, 8), (-8, 3))):
             y = cy - 5 + i * 5
             d.rounded_rectangle((cx + x0, y, cx + x1, y + 3), radius=1, fill=(*col, 240))
-    elif vid == 9:  # AQI arc
+    elif vid == VIEW_AIR:  # AQI arc
         d.arc((cx - 8, cy - 8, cx + 8, cy + 8), start=140, end=400, fill=(*col, 250), width=3)
-    elif vid in (10, 11):  # Radar rings
+    elif vid in (VIEW_RADAR_SK, VIEW_RADAR_LOCAL):  # Radar rings
         draw_aa_circle(canvas, cx, cy, 8, outline=(*col, 210), outline_w=1)
         draw_aa_circle(canvas, cx, cy, 4, outline=(*col, 240), outline_w=1)
         draw_aa_circle(canvas, cx, cy, 2, fill=(*M_TXT, 255))
-    elif vid == 12:  # Satellite
+    elif vid == VIEW_SATELLITE:  # Satellite
         draw_aa_circle(canvas, cx, cy, 7, fill=(*col, 150), outline=(255, 255, 255, 200), outline_w=1)
     elif vid == 100:  # AUTO
         d.polygon([(cx - 4, cy - 6), (cx - 4, cy + 6), (cx + 6, cy)], fill=(*col, 245))
@@ -137,11 +157,16 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
+    # Top-right sleek Close pill so all 14 views + Auto + Refresh fit cleanly into 4x4 (16 tiles)
+    draw_glass_surface(canvas, (398, 7, 468, 31), radius=12, fill=(*M_CORAL, 34), border=(*M_CORAL, 95), shadow=False)
+    hits.append(HitZone(392, 0, 480, 36, "close_launcher"))
+
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
     if night_dim:
-        draw_text(draw, (240, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
-    draw_text(draw, (464, 14), datetime.datetime.now().strftime("%H:%M"), size=14, color=M_TXT_SUB, weight="semibold", anchor="ra")
+        draw_text(draw, (220, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
+    draw_text(draw, (386, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_TXT_SUB, weight="semibold", anchor="rm")
+    draw_text(draw, (433, 19), "× Zavrieť", size=11, color=M_CORAL, weight="semibold", anchor="mm")
 
     cols, rows = 4, 4
     pad_x, pad_y, gap = 12, 40, 8
@@ -154,7 +179,6 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
 
     items.append(("Auto: Zap" if auto_cycle else "Auto: Vyp", 100, M_MINT if auto_cycle else M_TXT_SUB, "toggle_auto", None))
     items.append(("Obnoviť", 101, M_AMBER, "refresh", None))
-    items.append(("Zavrieť", 102, M_CORAL, "close_launcher", None))
 
     for idx, (label, icon_id, col, action, payload) in enumerate(items):
         r, c = divmod(idx, cols)
@@ -189,29 +213,31 @@ class UIController:
 
         if launcher:
             _render_launcher(canvas, self.state, hits)
-        elif vid == 0:
+        elif vid == VIEW_CAMERA:
             render_camera(canvas, self.state, hits)
-        elif vid == 1:
+        elif vid == VIEW_PRINTER_CAM:
+            render_printer_camera(canvas, self.state, hits)
+        elif vid == VIEW_CLOCK:
             render_clock(canvas, self.state, hits)
-        elif vid == 2:
+        elif vid == VIEW_FLIGHTS:
             render_flights(canvas, self.state, hits)
-        elif vid == 3:
+        elif vid == VIEW_TAPO:
             render_tapo(canvas, self.state, hits)
-        elif vid == 4:
+        elif vid == VIEW_SPOTIFY:
             render_spotify(canvas, self.state, hits)
-        elif vid == 5:
+        elif vid == VIEW_WASTE:
             render_waste(canvas, self.state, hits)
-        elif vid == 6:
+        elif vid == VIEW_WEATHER:
             render_weather_now(canvas, self.state, hits)
-        elif vid == 7:
+        elif vid == VIEW_HOURLY:
             render_weather_hourly(canvas, self.state, hits)
-        elif vid == 8:
+        elif vid == VIEW_DAILY:
             render_weather_daily(canvas, self.state, hits)
-        elif vid == 9:
+        elif vid == VIEW_AIR:
             render_air_quality(canvas, self.state, hits)
-        elif vid == 10:
+        elif vid == VIEW_RADAR_SK:
             render_radar(canvas, self.state, hits, local=False)
-        elif vid == 11:
+        elif vid == VIEW_RADAR_LOCAL:
             render_radar(canvas, self.state, hits, local=True)
         else:
             render_satellite(canvas, self.state, hits)
@@ -226,16 +252,18 @@ class UIController:
             self.state.view_id = nv
             self.state.launcher_open = False
             self.state.generation += 1
-            if nv == 0:
+            if nv == VIEW_CAMERA:
                 self.state.cam_wake.set()
-            elif nv == 2:
+            elif nv == VIEW_PRINTER_CAM:
+                self.state.printer_cam_wake.set()
+            elif nv == VIEW_FLIGHTS:
                 if not self.state.flights.valid or (now - self.state.flights.updated_at > 12.0):
                     self.state.force_flight_refresh.set()
-            elif nv == 3 and self.state.tapo.auth_ready:
+            elif nv == VIEW_TAPO and self.state.tapo.auth_ready:
                 self.state.force_tapo_refresh.set()
-            elif nv == 4 and self.state.spotify.configured:
+            elif nv == VIEW_SPOTIFY and self.state.spotify.configured:
                 self.state.force_spotify_refresh.set()
-            elif nv == 5 and not self.state.waste.events:
+            elif nv == VIEW_WASTE and not self.state.waste.events:
                 self.state.force_waste_refresh.set()
 
     def _execute_action(self, action: str, payload, tx: int, ty: int) -> bool:
@@ -255,8 +283,10 @@ class UIController:
             with self.state.lock:
                 self.state.launcher_open = False
                 self.state.generation += 1
-            if self.state.view_id == 0:
+            if self.state.view_id == VIEW_CAMERA:
                 self.state.cam_wake.set()
+            elif self.state.view_id == VIEW_PRINTER_CAM:
+                self.state.printer_cam_wake.set()
             return True
         if action == "goto":
             self.switch_to_view(int(payload))
@@ -287,6 +317,14 @@ class UIController:
                 self.state.generation += 1
             self.state.force_cam_rescan.set()
             self.state.cam_wake.set()
+            return True
+        if action == "printer_cam_reconnect":
+            with self.state.lock:
+                self.state.printer_camera.status = "Pripájam Xiaomi C100..."
+                self.state.printer_camera.frame_img = None
+                self.state.generation += 1
+            self.state.force_printer_cam_reconnect.set()
+            self.state.printer_cam_wake.set()
             return True
         if action == "flight_range":
             with self.state.lock:
@@ -493,7 +531,7 @@ class UIController:
                     if self._execute_action(hz.action, hz.payload, ev.x, ev.y):
                         return
 
-            if not self.state.launcher_open and self.state.view_id == 2:
+            if not self.state.launcher_open and self.state.view_id == VIEW_FLIGHTS:
                 if self._try_flight_scope_pick(ev.x, ev.y):
                     return
 
@@ -505,17 +543,19 @@ class UIController:
 
     def _handle_long_press(self) -> None:
         vid = self.state.view_id
-        if vid == 0:
+        if vid == VIEW_CAMERA:
             self._execute_action("cam_rescan", None, 0, 0)
-        elif vid == 2:
+        elif vid == VIEW_PRINTER_CAM:
+            self._execute_action("printer_cam_reconnect", None, 0, 0)
+        elif vid == VIEW_FLIGHTS:
             self._execute_action("flight_range", None, 0, 0)
-        elif vid == 3:
+        elif vid == VIEW_TAPO:
             self._execute_action("tapo_rescan", None, 0, 0)
-        elif vid == 4:
+        elif vid == VIEW_SPOTIFY:
             self._execute_action("spotify_shuffle", None, 0, 0)
-        elif vid == 5:
+        elif vid == VIEW_WASTE:
             self._execute_action("waste_toggle_zko", None, 0, 0)
-        elif vid in (10, 11):
+        elif vid in (VIEW_RADAR_SK, VIEW_RADAR_LOCAL):
             self._execute_action("radar_toggle_play", None, 0, 0)
         else:
             self._execute_action("refresh", None, 0, 0)
@@ -552,7 +592,7 @@ class UIController:
             if (
                 self.state.auto_cycle
                 and not self.state.launcher_open
-                and self.state.view_id != 0
+                and self.state.view_id not in (VIEW_CAMERA, VIEW_PRINTER_CAM)
                 and now >= self.state.auto_pause_until
                 and now >= self.state.auto_cycle_next
             ):

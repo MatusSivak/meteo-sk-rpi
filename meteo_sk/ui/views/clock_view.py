@@ -8,6 +8,7 @@ import time
 from PIL import Image, ImageDraw
 
 from ...constants import (
+    VIEW_CLOCK,
     WASTE_KINDS,
     get_meniny_sk,
     weekday_sk,
@@ -192,4 +193,4 @@ def render_clock(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> N
         msg = next_w if (status_msg == "OK" and next_w) else status_msg
         draw_text(draw, (240, 256), msg, size=12, color=M_TXT_SUB, weight="medium", anchor="mm")
 
-    draw_modern_dock(canvas, 1, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
+    draw_modern_dock(canvas, VIEW_CLOCK, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)

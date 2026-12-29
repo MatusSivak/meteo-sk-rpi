@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives import padding as sym_padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from ..config import LocalCache, TapoConfig
-from ..constants import MAX_TAPO
+from ..constants import MAX_TAPO, VIEW_TAPO
 from ..state import AppState, TapoPlug
 
 
@@ -460,7 +460,7 @@ class TapoWorker:
                 next_poll = time.monotonic() + 8.0
                 continue
 
-            on_tapo_view = (self.state.view_id == 3 and not self.state.launcher_open)
+            on_tapo_view = (self.state.view_id == VIEW_TAPO and not self.state.launcher_open)
             if on_tapo_view and not self.state.tapo.scanned:
                 self.discover(force_scan=False)
                 next_poll = time.monotonic() + 8.0

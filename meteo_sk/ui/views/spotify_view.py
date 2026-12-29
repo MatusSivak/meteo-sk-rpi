@@ -6,6 +6,7 @@ import time
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
+from ...constants import VIEW_SPOTIFY
 from ...state import AppState
 from ..theme import (
     HitZone,
@@ -125,7 +126,7 @@ def render_spotify(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         draw_text(draw, (240, 138), "Prepoj Spotify účet", size=19, color=M_TXT, weight="semibold", anchor="mm")
         draw_text(draw, (240, 168), "Spusti: python3 get_spotify_token.py", size=13, color=M_SPT, weight="semibold", anchor="mm")
         draw_text(draw, (240, 194), "Doplň client_id, client_secret a refresh_token do config.json", size=11, color=M_TXT_SUB, anchor="mm")
-        draw_modern_dock(canvas, 4, auto_cycle, hits)
+        draw_modern_dock(canvas, VIEW_SPOTIFY, auto_cycle, hits)
         return
 
     eff_playing = True if pending == "play" else (False if pending == "pause" else playing)
@@ -234,4 +235,4 @@ def render_spotify(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         draw_translucent_pill(canvas, (sx0, vy, sx0 + vw, vy + 6), fill=(*(M_AMBER if pending == "volume" else M_SPT), 240), radius=3)
         draw_aa_circle(canvas, sx0 + vw, vy + 3, 6, fill=(255, 255, 255, 255))
 
-    draw_modern_dock(canvas, 4, auto_cycle, hits, ctx_label="Shuffle", ctx_action="spotify_shuffle", ctx_color=M_SPT if eff_shuffle else M_TXT_SUB)
+    draw_modern_dock(canvas, VIEW_SPOTIFY, auto_cycle, hits, ctx_label="Shuffle", ctx_action="spotify_shuffle", ctx_color=M_SPT if eff_shuffle else M_TXT_SUB)

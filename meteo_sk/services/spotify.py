@@ -12,6 +12,7 @@ import urllib.request
 from PIL import Image
 
 from ..config import LocalCache, SpotifyConfig
+from ..constants import VIEW_SPOTIFY
 from ..state import AppState
 
 USER_AGENT = "MeteoSK-RPi/8.0"
@@ -256,7 +257,7 @@ class SpotifyWorker:
                 next_poll = time.monotonic() + 4.0
                 continue
 
-            on_view = (self.state.view_id == 4 and not self.state.launcher_open)
+            on_view = (self.state.view_id == VIEW_SPOTIFY and not self.state.launcher_open)
             if on_view and (self.state.force_spotify_refresh.is_set() or time.monotonic() >= next_poll):
                 self.state.force_spotify_refresh.clear()
                 ok = self.poll_player()

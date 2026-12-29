@@ -11,6 +11,7 @@ from ...constants import (
     AIRPORTS,
     FLIGHT_RANGES_KM,
     SLOVAKIA_EDGE,
+    VIEW_FLIGHTS,
 )
 from ...services.flights import get_cached_route
 from ...state import AppState, Flight
@@ -319,4 +320,4 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
     draw_text(draw, (rx0 + 44, 249), "Ďalšie", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
     draw_text(draw, (rx0 + 140, 249), f"{int(range_km)} km", size=12, color=M_MINT, weight="semibold", anchor="mm")
 
-    draw_modern_dock(canvas, 2, auto_cycle, hits, ctx_label=f"{int(range_km)} km", ctx_action="flight_range", ctx_color=M_MINT)
+    draw_modern_dock(canvas, VIEW_FLIGHTS, auto_cycle, hits, ctx_label=f"{int(range_km)} km", ctx_action="flight_range", ctx_color=M_MINT)

@@ -13,6 +13,9 @@ from ...constants import (
     SCREEN_W,
     SLOVAKIA_EDGE,
     TOWNS,
+    VIEW_RADAR_LOCAL,
+    VIEW_RADAR_SK,
+    VIEW_SATELLITE,
 )
 from ...services.shmu import shmu_src_x, shmu_src_y
 from ...state import AppState
@@ -62,7 +65,7 @@ def _composite_radar_echo(canvas: Image.Image, raw_rgba: Image.Image, cx_src: fl
 
 
 def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], local: bool = False) -> None:
-    view_id = 11 if local else 10
+    view_id = VIEW_RADAR_LOCAL if local else VIEW_RADAR_SK
     with state.lock:
         rd = state.radar
         frames = list(rd.frames)
@@ -235,4 +238,4 @@ def render_satellite(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         draw_text(draw, (240, 126), "Družica EUMETSAT", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
         draw_text(draw, (240, 158), err or status_msg, size=13, color=M_AMBER if err else M_TXT_SUB, anchor="mm")
 
-    draw_modern_dock(canvas, 12, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_SATELLITE, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)

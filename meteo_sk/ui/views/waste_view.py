@@ -6,7 +6,7 @@ import datetime
 
 from PIL import Image, ImageDraw
 
-from ...constants import WASTE_KINDS, weekday_sk
+from ...constants import VIEW_WASTE, WASTE_KINDS, weekday_sk
 from ...state import AppState
 from ..theme import (
     HitZone,
@@ -63,7 +63,7 @@ def render_waste(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> N
         draw_glass_surface(canvas, (36, 62, 444, 248), radius=18)
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, (240, 146), "Načítavam kalendár odvozu odpadu...", size=14, color=M_TXT, weight="medium", anchor="mm")
-        draw_modern_dock(canvas, 5, auto_cycle, hits, ctx_label="14/28d", ctx_action="waste_toggle_zko", ctx_color=M_ACCENT)
+        draw_modern_dock(canvas, VIEW_WASTE, auto_cycle, hits, ctx_label="14/28d", ctx_action="waste_toggle_zko", ctx_color=M_ACCENT)
         return
 
     # Left Hero Frosted Card
@@ -115,4 +115,4 @@ def render_waste(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> N
         badge = "Dnes" if d2 == 0 else ("Zajtra" if d2 == 1 else f"+{d2}d")
         draw_text(draw, (452, cy), badge, size=12, color=M_AMBER if d2 <= 1 else wc, weight="semibold", anchor="rm")
 
-    draw_modern_dock(canvas, 5, auto_cycle, hits, ctx_label="28 dní" if zko_28d else "14 dní", ctx_action="waste_toggle_zko", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_WASTE, auto_cycle, hits, ctx_label="28 dní" if zko_28d else "14 dní", ctx_action="waste_toggle_zko", ctx_color=M_ACCENT)

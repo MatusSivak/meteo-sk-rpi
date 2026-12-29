@@ -11,7 +11,18 @@ import time
 from pathlib import Path
 
 from meteo_sk.config import LocalCache, load_config
-from meteo_sk.constants import VIEW_COUNT, VIEW_NAMES
+from meteo_sk.constants import (
+    VIEW_CAMERA,
+    VIEW_CLOCK,
+    VIEW_COUNT,
+    VIEW_FLIGHTS,
+    VIEW_NAMES,
+    VIEW_PRINTER_CAM,
+    VIEW_RADAR_LOCAL,
+    VIEW_RADAR_SK,
+    VIEW_SPOTIFY,
+    VIEW_WEATHER,
+)
 from meteo_sk.hardware.display import PygameDisplay, create_display
 from meteo_sk.hardware.touch import TouchManager
 from meteo_sk.services.scheduler import ServiceScheduler
@@ -175,8 +186,8 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..12)")
-    parser.add_argument("--render-demo", type=str, default=None, help="Render all 13 demo views + launcher to directory and exit")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..13)")
+    parser.add_argument("--render-demo", type=str, default=None, help="Render all 14 demo views + launcher to directory and exit")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -215,8 +226,10 @@ def main() -> int:
 
     touch.start()
     scheduler.start()
-    if state.view_id == 0:
+    if state.view_id == VIEW_CAMERA:
         state.cam_wake.set()
+    elif state.view_id == VIEW_PRINTER_CAM:
+        state.printer_cam_wake.set()
 
     last_gen = -1
     last_sec = -1
@@ -254,17 +267,17 @@ def main() -> int:
 
             if gen != last_gen:
                 dirty = True
-            if not launcher and vid in (0, 1, 6) and now_sec != last_sec:
+            if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER) and now_sec != last_sec:
                 dirty = True
-            if not launcher and vid == 2 and loop_t0 >= next_flight_anim:
+            if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:
                     state.flights.sweep_deg = (state.flights.sweep_deg + 8) % 360
                 next_flight_anim = loop_t0 + 0.14
                 dirty = True
-            if not launcher and vid == 4 and spt_play and loop_t0 >= next_spotify_anim:
+            if not launcher and vid == VIEW_SPOTIFY and spt_play and loop_t0 >= next_spotify_anim:
                 next_spotify_anim = loop_t0 + 0.35
                 dirty = True
-            if not launcher and vid in (10, 11) and rad_play and rad_n > 1 and loop_t0 >= next_radar_frame:
+            if not launcher and vid in (VIEW_RADAR_SK, VIEW_RADAR_LOCAL) and rad_play and rad_n > 1 and loop_t0 >= next_radar_frame:
                 with state.lock:
                     cur = state.radar_frame_idx
                     nxt = cur - 1 if cur > 0 else (rad_n - 1)

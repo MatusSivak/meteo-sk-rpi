@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from ...constants import SCREEN_W
+from ...constants import SCREEN_W, VIEW_TAPO
 from ...state import AppState
 from ..theme import (
     HitZone,
@@ -94,7 +94,7 @@ def render_tapo(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> No
             draw = ImageDraw.Draw(canvas)
             draw_text(draw, (240, 221), "Skenovať znova", size=12, color=M_MINT, weight="semibold", anchor="mm")
             hits.append(HitZone(164, 204, 316, 238, "tapo_rescan"))
-        draw_modern_dock(canvas, 3, auto_cycle, hits, ctx_label="Sken", ctx_action="tapo_rescan", ctx_color=M_ACCENT)
+        draw_modern_dock(canvas, VIEW_TAPO, auto_cycle, hits, ctx_label="Sken", ctx_action="tapo_rescan", ctx_color=M_ACCENT)
         return
 
     # Responsive HomeKit-style glass cards (y=56..274)
@@ -152,4 +152,4 @@ def render_tapo(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> No
             meta, mcol = ("Zapnuté" if show_on else "Vypnuté") + (f"  •  {p.model}" if p.model else ""), M_MINT if show_on else M_TXT_MUTED
         draw_text(draw, (x0 + 14, y1 - 20), meta, size=11 if cols <= 2 else 10, color=mcol, weight="medium")
 
-    draw_modern_dock(canvas, 3, auto_cycle, hits, ctx_label="Sken", ctx_action="tapo_rescan", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_TAPO, auto_cycle, hits, ctx_label="Sken", ctx_action="tapo_rescan", ctx_color=M_ACCENT)

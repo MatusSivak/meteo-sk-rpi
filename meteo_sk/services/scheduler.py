@@ -6,9 +6,11 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
+from ..constants import VIEW_FLIGHTS
 from ..state import AppState
 from .camera import CameraWorker
 from .flights import fetch_flight_route, get_cached_route, refresh_flights
+from .printer_camera import PrinterCameraWorker
 from .shmu import refresh_alerts, refresh_radar, refresh_satellite
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
@@ -24,6 +26,7 @@ class ServiceScheduler:
         self.cache = cache
         self.state = state
         self.camera_worker = CameraWorker(cfg.camera, cache, state)
+        self.printer_camera_worker = PrinterCameraWorker(cfg.printer_camera, state)
         self.tapo_worker = TapoWorker(cfg.tapo, cache, state)
         self.spotify_worker = SpotifyWorker(cfg.spotify, cache, state)
         self._threads: list[threading.Thread] = []
@@ -38,6 +41,7 @@ class ServiceScheduler:
             ("meteo-core", self._meteo_loop),
             ("flights-adsb", self._flight_loop),
             ("ip-camera", self.camera_worker.run_forever),
+            ("printer-camera", self.printer_camera_worker.run_forever),
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
@@ -49,6 +53,7 @@ class ServiceScheduler:
     def stop(self) -> None:
         self.state.stop_event.set()
         self.state.cam_wake.set()
+        self.state.printer_cam_wake.set()
         self.state.tapo_cmd_event.set()
         self.state.spotify_cmd_event.set()
         self.state.force_refresh.set()
@@ -123,7 +128,7 @@ class ServiceScheduler:
             if req_call:
                 fetch_flight_route(self.state, req_call)
 
-            on_view = (self.state.view_id == 2 and not self.state.launcher_open)
+            on_view = (self.state.view_id == VIEW_FLIGHTS and not self.state.launcher_open)
             force = self.state.force_flight_refresh.is_set()
             now = time.monotonic()
 
