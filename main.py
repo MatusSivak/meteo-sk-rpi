@@ -17,6 +17,7 @@ from meteo_sk.constants import (
     VIEW_CLOCK,
     VIEW_COUNT,
     VIEW_FLIGHTS,
+    VIEW_INTERNET,
     VIEW_NAMES,
     VIEW_PRINTER_CAM,
     VIEW_RADAR_LOCAL,
@@ -202,6 +203,22 @@ def _populate_demo_state(state: AppState) -> None:
     from meteo_sk.state import CalendarData, CalendarEvent
     now_dt = datetime.datetime.now()
     today_dt = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    from meteo_sk.state import SpeedSample, Thermostat
+    import math
+    state.internet_enabled = True
+    state.internet_status = "Ukážkové údaje"
+    state.speed_samples = [
+        SpeedSample(now - (143 - i) * 600, 78 + 7 * math.sin(i / 4) + 4 * math.cos(i * 3)
+                    - (23 if 78 <= i < 94 else 0), 67 + i % 12)
+        for i in range(144)
+    ]
+    state.thermostat_status = "Ukážkové údaje"
+    state.thermostats = [
+        Thermostat("Obývačka", 25.0, 23.0, "idle"),
+        Thermostat("Kúpeľňa", 22.5, 24.0, "heating"),
+        Thermostat("Spálňa", 20.0, 20.0, "idle"),
+        Thermostat("Detská izba", 21.5, 22.0, "heating"),
+    ]
     state.calendar = CalendarData(
         configured=True,
         valid=True,
@@ -279,8 +296,8 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..14)")
-    parser.add_argument("--render-demo", type=str, default=None, help="Render all 15 demo views + launcher to directory and exit")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..16)")
+    parser.add_argument("--render-demo", type=str, default=None, help="Render all 17 demo views + launcher to directory and exit")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -362,7 +379,7 @@ def main() -> int:
                 dirty = True
             if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER) and now_sec != last_sec:
                 dirty = True
-            if not launcher and vid == VIEW_CALENDAR and (now_sec // 60) != (last_sec // 60):
+            if not launcher and vid in (VIEW_CALENDAR, VIEW_INTERNET) and (now_sec // 60) != (last_sec // 60):
                 dirty = True
             if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:

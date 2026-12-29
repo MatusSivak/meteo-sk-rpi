@@ -27,6 +27,8 @@ from ..constants import (
     VIEW_SATELLITE,
     VIEW_SPOTIFY,
     VIEW_TAPO,
+    VIEW_THERMOSTATS,
+    VIEW_INTERNET,
     VIEW_WASTE,
     VIEW_WEATHER,
 )
@@ -65,6 +67,8 @@ from .views.flight_view import render_flights
 from .views.radar_view import render_radar, render_satellite
 from .views.spotify_view import render_spotify
 from .views.tapo_view import render_tapo
+from .views.internet_view import render_internet
+from .views.thermostat_view import ROOMS_PER_PAGE, render_thermostats
 from .views.waste_view import render_waste
 from .views.weather_view import (
     render_air_quality,
@@ -89,6 +93,7 @@ _APP_ACCENTS = [
     M_ACCENT,  # 12 Radar SK
     M_TEAL,    # 13 Radar Obec
     M_PURPLE,  # 14 Družica
+    M_ORANGE,  # 15 Termostaty
 ]
 
 
@@ -137,8 +142,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         draw_aa_circle(canvas, cx, cy, 2, fill=(*M_TXT, 255))
     elif vid == VIEW_SATELLITE:  # Satellite
         draw_aa_circle(canvas, cx, cy, 7, fill=(*col, 150), outline=(255, 255, 255, 200), outline_w=1)
-    elif vid == 100:  # AUTO
-        d.polygon([(cx - 4, cy - 6), (cx - 4, cy + 6), (cx + 6, cy)], fill=(*col, 245))
+    elif vid == VIEW_THERMOSTATS:
+        d.rounded_rectangle((cx - 3, cy - 9, cx + 3, cy + 4), radius=3, outline=col, width=2)
+        d.ellipse((cx - 5, cy + 1, cx + 5, cy + 10), fill=col)
+        d.line((cx, cy - 3, cx, cy + 5), fill=col, width=2)
     elif vid == 101:  # Refresh
         d.arc((cx - 7, cy - 7, cx + 7, cy + 7), start=30, end=315, fill=(*col, 245), width=2)
     elif vid == 102:  # Close
@@ -164,7 +171,12 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    # Top-right Refresh & Close pills so all 15 views + Auto fit cleanly into 4x4 (16 tiles)
+    # Dedicated Internet shortcut keeps all 16 grid tiles available.
+    draw_glass_surface(canvas, (182, 7, 259, 31), radius=12, fill=(*M_MINT, 30), border=(*M_MINT, 85), shadow=False)
+    hits.append(HitZone(179, 0, 262, 36, "goto", VIEW_INTERNET))
+    auto_color = M_MINT if auto_cycle else M_TXT_SUB
+    draw_glass_surface(canvas, (98, 7, 174, 31), radius=12, fill=(*auto_color, 30), border=(*auto_color, 85), shadow=False)
+    hits.append(HitZone(94, 0, 178, 36, "toggle_auto"))
     draw_glass_surface(canvas, (318, 7, 392, 31), radius=12, fill=(*M_AMBER, 30), border=(*M_AMBER, 85), shadow=False)
     hits.append(HitZone(314, 0, 394, 36, "refresh"))
     draw_glass_surface(canvas, (398, 7, 468, 31), radius=12, fill=(*M_CORAL, 34), border=(*M_CORAL, 95), shadow=False)
@@ -172,9 +184,9 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
-    if night_dim:
-        draw_text(draw, (195, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
-    draw_text(draw, (308, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_TXT_SUB, weight="semibold", anchor="rm")
+    draw_text(draw, (136, 19), "Auto: Zap" if auto_cycle else "Auto: Vyp", size=11, color=auto_color, weight="semibold", anchor="mm")
+    draw_text(draw, (220, 19), "↓ Internet", size=12, color=M_MINT, weight="semibold", anchor="mm")
+    draw_text(draw, (308, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_AMBER if night_dim else M_TXT_SUB, weight="semibold", anchor="rm")
     draw_text(draw, (355, 19), "↻ Obnoviť", size=11, color=M_AMBER, weight="semibold", anchor="mm")
     draw_text(draw, (433, 19), "× Zavrieť", size=11, color=M_CORAL, weight="semibold", anchor="mm")
 
@@ -183,25 +195,21 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
     tw = (SCREEN_W - 2 * pad_x - (cols - 1) * gap) // cols
     th = (SCREEN_H - pad_y - 12 - (rows - 1) * gap) // rows
 
-    items: list[tuple[str, int, tuple[int, int, int], str, object]] = []
-    for vid in range(VIEW_COUNT):
-        items.append((VIEW_NAMES[vid], vid, _APP_ACCENTS[vid], "goto", vid))
-
-    items.append(("Auto: Zap" if auto_cycle else "Auto: Vyp", 100, M_MINT if auto_cycle else M_TXT_SUB, "toggle_auto", None))
-
-    for idx, (label, icon_id, col, action, payload) in enumerate(items[: cols * rows]):
+    tiles = (vid for vid in range(VIEW_COUNT) if vid != VIEW_INTERNET)
+    for idx, vid in enumerate(tiles):
+        label, col = VIEW_NAMES[vid], _APP_ACCENTS[vid]
         r, c = divmod(idx, cols)
         x0 = pad_x + c * (tw + gap)
         y0 = pad_y + r * (th + gap)
         x1, y1 = x0 + tw, y0 + th
-        is_cur = (action == "goto" and payload == cur_view)
-        fill = (*col, 38) if is_cur else ((44, 178, 118, 30) if (action == "toggle_auto" and auto_cycle) else (255, 255, 255, 14))
+        is_cur = vid == cur_view
+        fill = (*col, 38) if is_cur else (255, 255, 255, 14)
         bord = (*col, 130) if is_cur else (255, 255, 255, 24)
         draw_glass_surface(canvas, (x0, y0, x1, y1), radius=14, fill=fill, border=bord, shadow=False)
-        _draw_app_icon(canvas, icon_id, (x0 + x1) // 2, y0 + 23, col)
+        _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 23, col)
         draw = ImageDraw.Draw(canvas)
-        draw_text(draw, ((x0 + x1) // 2, y1 - 12), label, size=11, color=M_TXT if (is_cur or action == "goto") else col, weight="semibold" if is_cur else "medium", anchor="mm")
-        hits.append(HitZone(x0, y0, x1, y1, action, payload))
+        draw_text(draw, ((x0 + x1) // 2, y1 - 12), label, size=11, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
+        hits.append(HitZone(x0, y0, x1, y1, "goto", vid))
 
 
 class UIController:
@@ -232,6 +240,10 @@ class UIController:
             render_calendar(canvas, self.state, hits)
         elif vid == VIEW_FLIGHTS:
             render_flights(canvas, self.state, hits)
+        elif vid == VIEW_INTERNET:
+            render_internet(canvas, self.state, hits)
+        elif vid == VIEW_THERMOSTATS:
+            render_thermostats(canvas, self.state, hits)
         elif vid == VIEW_TAPO:
             render_tapo(canvas, self.state, hits)
         elif vid == VIEW_SPOTIFY:
@@ -324,6 +336,26 @@ class UIController:
             self.state.force_flight_refresh.set()
             self.state.force_tapo_refresh.set()
             self.state.force_spotify_refresh.set()
+            self.state.force_thermostats.set()
+            return True
+        if action == "internet_test":
+            with self.state.lock:
+                if not self.state.measuring:
+                    self.state.measure_now.set()
+            return True
+        if action == "internet_range":
+            with self.state.lock:
+                self.state.internet_hours = {24: 1, 1: 6, 6: 24}[self.state.internet_hours]
+                self.state.generation += 1
+            return True
+        if action == "thermostat_refresh":
+            self.state.force_thermostats.set()
+            return True
+        if action == "thermostat_page":
+            with self.state.lock:
+                pages = max(1, (len(self.state.thermostats) + ROOMS_PER_PAGE - 1) // ROOMS_PER_PAGE)
+                self.state.thermostat_page = (self.state.thermostat_page + 1) % pages
+                self.state.generation += 1
             return True
         if action == "cal_refresh":
             with self.state.lock:
@@ -569,6 +601,10 @@ class UIController:
             self._execute_action("printer_cam_reconnect", None, 0, 0)
         elif vid == VIEW_FLIGHTS:
             self._execute_action("flight_range", None, 0, 0)
+        elif vid == VIEW_INTERNET:
+            self._execute_action("internet_range", None, 0, 0)
+        elif vid == VIEW_THERMOSTATS:
+            self._execute_action("thermostat_refresh", None, 0, 0)
         elif vid == VIEW_TAPO:
             self._execute_action("tapo_rescan", None, 0, 0)
         elif vid == VIEW_SPOTIFY:

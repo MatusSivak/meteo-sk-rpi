@@ -4,24 +4,34 @@ Full-featured port & landscape upgrade of **Meteo SK 8.0** from ESP32-C3 (240×2
 
 Runs directly on the Linux framebuffer (`/dev/fb1` or `/dev/fb0`) with zero X11/Wayland desktop overhead (works great on **Raspberry Pi OS Lite**), and also supports Pygame/X11 for desktop testing.
 
-## Features (All 13 Views + Quick Launcher)
+## Tuya thermostats and internet speed
+
+[Slovenský návod na aktualizáciu a nastavenie](TERMOSTATY.md)
+
+The Internet view runs a 16 MiB download every 10 minutes by default (2.25 GiB/day plus overhead), including with older configuration files. Set `internet.enabled` to `false` to disable it. Tuya room monitoring is optional and read-only.
+
+## Features (17 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
 | 0 | **IP Kamera** | Hikvision / HiLook / Annke ISAPI (Digest & Basic auth), auto-discovery (SADP multicast, ONVIF WS-Discovery, fast `/24` LAN scan), auto sub-stream MJPEG switch, fullscreen 480×320 with translucent clock/temp/FPS HUD |
-| 1 | **Hodiny** | Home dashboard: big digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
-| 2 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, smooth dead-reckoning motion, tap-to-lock aircraft, live route lookup (`adsbdb.com`), `30/60/120 km` range toggle |
-| 3 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
-| 4 | **Spotify** | OAuth2 refresh token flow, **album cover art**, track marquee, animated equalizer, live progress bar, Play/Pause/Prev/Next/Shuffle + interactive Volume slider |
-| 5 | **Odvoz Odpadu** | Hamuliakovo live iCal (`obechamuliakovo.sk`) + verified 2026/2027 offline fallback, big colored wheelie bin hero card, upcoming 5 pickups, `14D / 28D` ZKO toggle |
-| 6 | **Počasie** | Open-Meteo current conditions, large vector weather icon, feels-like, humidity, wind speed & direction, pressure trend, sunrise/sunset |
-| 7 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
-| 8 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
-| 9 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina) |
-| 10 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
-| 11 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
-| 12 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
-| — | **Rýchle Menu** | 4×4 touch launcher grid (all 13 views + `AUTO` slideshow toggle + Refresh) |
+| 1 | **3D Tlač** | Printer camera and live telemetry |
+| 2 | **Hodiny** | Home dashboard: big digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
+| 3 | **Kalendár** | Seven-day iCal calendar |
+| 4 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, smooth dead-reckoning motion, tap-to-lock aircraft, live route lookup (`adsbdb.com`), `30/60/120 km` range toggle |
+| 5 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
+| 6 | **Spotify** | OAuth2 refresh token flow, **album cover art**, track marquee, animated equalizer, live progress bar, Play/Pause/Prev/Next/Shuffle + interactive Volume slider |
+| 7 | **Odvoz Odpadu** | Hamuliakovo live iCal (`obechamuliakovo.sk`) + verified 2026/2027 offline fallback, big colored wheelie bin hero card, upcoming 5 pickups, `14D / 28D` ZKO toggle |
+| 8 | **Počasie** | Open-Meteo current conditions, large vector weather icon, feels-like, humidity, wind speed & direction, pressure trend, sunrise/sunset |
+| 9 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
+| 10 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
+| 11 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina) |
+| 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
+| 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
+| 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
+| 15 | **Termostaty** | Current and target room temperatures from local Tuya devices |
+| 16 | **Internet** | Download rate, time to first byte and selectable 1/6/24-hour charts |
+| — | **Rýchle Menu** | 4×4 touch grid plus Internet, Auto, Refresh and Close in the header |
 
 Plus:
 - **Automatic Night Dimming** based on sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
@@ -88,7 +98,7 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 13 screens offline to PNG files:
+You can also render all 17 screens offline to PNG files:
 ```bash
 python3 main.py --render-demo ./preview_shots
 ```

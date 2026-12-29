@@ -1,4 +1,4 @@
-"""Thread-safe shared application state for all 13 Meteo SK views."""
+"""Thread-safe shared application state for all 17 Meteo SK views."""
 
 from __future__ import annotations
 
@@ -262,6 +262,22 @@ class CalendarData:
     error: str = ""
 
 
+@dataclass(frozen=True)
+class Thermostat:
+    name: str
+    current: float | None = None
+    target: float | None = None
+    action: str = ""
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class SpeedSample:
+    at: float
+    mbps: float | None
+    ttfb: int | None
+
+
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
@@ -305,6 +321,8 @@ class AppState:
         self.spotify_cmd_event = threading.Event()
         self.force_waste_refresh = threading.Event()
         self.force_calendar_refresh = threading.Event()
+        self.force_thermostats = threading.Event()
+        self.measure_now = threading.Event()
         self.stop_event = threading.Event()
 
         # Domain states
@@ -313,6 +331,15 @@ class AppState:
         self.alert = AlertData()
         self.waste = WasteData()
         self.calendar = CalendarData()
+        self.thermostats: list[Thermostat] = []
+        self.thermostat_status = "Termostaty nie sú pripojené"
+        self.thermostat_page = 0
+        self.speed_samples: list[SpeedSample] = []
+        self.internet_enabled = False
+        self.internet_interval = 600
+        self.internet_hours = 24
+        self.internet_status = "Meranie vypnuté"
+        self.measuring = False
         self.flights = FlightData()
         self.radar = RadarData()
         self.tapo = TapoState()

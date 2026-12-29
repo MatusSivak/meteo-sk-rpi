@@ -70,6 +70,19 @@ class CalendarConfig:
 
 
 @dataclass
+class ThermostatConfig:
+    devices_file: str = ".tuya/devices.json"
+    rooms: dict[str, str | dict] = field(default_factory=dict)  # Room -> Tuya name/ID or overrides
+
+
+@dataclass
+class InternetConfig:
+    enabled: bool = True
+    interval_minutes: int = 10
+    size_mib: int = 16
+
+
+@dataclass
 class DisplayConfig:
     backend: str = "auto"           # "auto", "fbdev", "pygame", "headless"
     fb_device: str = "auto"         # "auto" (/dev/fb1 -> /dev/fb0) or explicit e.g. "/dev/fb1"
@@ -109,6 +122,8 @@ class AppConfig:
     spotify: SpotifyConfig = field(default_factory=SpotifyConfig)
     waste: WasteConfig = field(default_factory=WasteConfig)
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
+    thermostats: ThermostatConfig = field(default_factory=ThermostatConfig)
+    internet: InternetConfig = field(default_factory=InternetConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     touch: TouchConfig = field(default_factory=TouchConfig)
     cache_path: str = str(DEFAULT_CACHE_PATH)
@@ -135,11 +150,15 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         _merge_dataclass(cfg.spotify, data.get("spotify"))
         _merge_dataclass(cfg.waste, data.get("waste"))
         _merge_dataclass(cfg.calendar, data.get("calendar"))
+        _merge_dataclass(cfg.thermostats, data.get("thermostats"))
+        _merge_dataclass(cfg.internet, data.get("internet"))
         _merge_dataclass(cfg.display, data.get("display"))
         _merge_dataclass(cfg.touch, data.get("touch"))
         if "cache_path" in data:
             cfg.cache_path = str(data["cache_path"])
 
+    if isinstance(cfg.thermostats.devices_file, str):
+        cfg.thermostats.devices_file = str(cfg_path.resolve().parent / cfg.thermostats.devices_file)
     # Clean empty strings from tapo plug_ips and calendar ical_urls
     cfg.tapo.plug_ips = [ip.strip() for ip in cfg.tapo.plug_ips if isinstance(ip, str) and ip.strip()]
     if isinstance(cfg.calendar.ical_urls, str):

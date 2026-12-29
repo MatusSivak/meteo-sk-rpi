@@ -40,6 +40,15 @@
     "days_ahead": 7,
     "timezone": "Europe/Bratislava"
   },
+  "thermostats": {
+    "devices_file": ".tuya/devices.json",
+    "rooms": {}
+  },
+  "internet": {
+    "enabled": true,
+    "interval_minutes": 10,
+    "size_mib": 16
+  },
   "display": {
     "backend": "auto",
     "fb_device": "auto",

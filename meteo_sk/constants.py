@@ -22,6 +22,8 @@ VIEW_AIR = 11
 VIEW_RADAR_SK = 12
 VIEW_RADAR_LOCAL = 13
 VIEW_SATELLITE = 14
+VIEW_THERMOSTATS = 15
+VIEW_INTERNET = 16
 
 VIEW_NAMES = [
     "Kamera",      # 0
@@ -39,10 +41,12 @@ VIEW_NAMES = [
     "Radar SK",    # 12
     "Radar Obec",  # 13
     "Družica",     # 14
+    "Termostaty",  # 15
+    "Internet",    # 16
 ]
 VIEW_SHORT = [
     "KAM", "3D", "ČAS", "KAL", "LETY", "TAPO", "SPT", "ODP",
-    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT",
+    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TEPLO", "SIEŤ",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
 

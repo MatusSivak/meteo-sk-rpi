@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import threading
 import time
 
@@ -16,6 +17,8 @@ from .printer_telemetry import PrinterTelemetryWorker
 from .shmu import refresh_alerts, refresh_radar, refresh_satellite
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
+from .thermostats import run_thermostats
+from .internet import run_internet
 from .waste import rebuild_waste_offline, refresh_waste
 from .weather import init_location, refresh_air, refresh_forecast, resolve_place_shmu
 
@@ -50,6 +53,16 @@ class ServiceScheduler:
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
+        if self.cfg.internet.enabled is True:
+            self.state.internet_enabled = True
+            minutes = self.cfg.internet.interval_minutes
+            self.state.internet_interval = 60 * (minutes if type(minutes) is int and 1 <= minutes <= 1440 else 10)
+            self.state.internet_status = "Načítavam…"
+            path = Path(self.cfg.cache_path).with_name(".internet.sqlite3")
+            workers.append(("internet", lambda: run_internet(self.cfg.internet, self.state, path)))
+        if self.cfg.thermostats.rooms:
+            self.state.thermostat_status = "Pripájam sa…"
+            workers.append(("thermostats", lambda: run_thermostats(self.cfg.thermostats, self.state)))
         for name, target in workers:
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
@@ -57,6 +70,8 @@ class ServiceScheduler:
 
     def stop(self) -> None:
         self.state.stop_event.set()
+        self.state.measure_now.set()
+        self.state.force_thermostats.set()
         self.state.cam_wake.set()
         self.state.printer_cam_wake.set()
         self.state.tapo_cmd_event.set()

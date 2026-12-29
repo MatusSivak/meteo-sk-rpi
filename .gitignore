@@ -13,3 +13,11 @@ venv/
 # Preview outputs
 preview_shots/
 *.png
+
+# Local Tuya credentials and dashboard history
+.tuya/
+tinytuya.json
+devices.json
+tuya-raw.json
+snapshot.json
+.internet.sqlite3*

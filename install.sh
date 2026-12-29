@@ -25,7 +25,11 @@ else
 fi
 
 echo "[4/4] Installing systemd service (meteo-sk.service)..."
-sed "s|__USER__|$USER_NAME|g; s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/meteo-sk.service" \
+PYTHON=/usr/bin/python3
+if [ -x "$APP_DIR/.tuya/venv/bin/python" ]; then
+  PYTHON="$APP_DIR/.tuya/venv/bin/python"
+fi
+sed "s|^ExecStart=/usr/bin/python3 |ExecStart=$PYTHON |; s|__USER__|$USER_NAME|g; s|__APP_DIR__|$APP_DIR|g" "$APP_DIR/meteo-sk.service" \
   | sudo tee /etc/systemd/system/meteo-sk.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable meteo-sk.service
@@ -35,4 +39,4 @@ echo "Done! Next steps:"
 echo "  1. Edit $APP_DIR/config.json"
 echo "  2. Calibrate your XPT2046 touchscreen: python3 $APP_DIR/calibrate_touch.py"
 echo "  3. Start now: sudo systemctl start meteo-sk.service"
-echo "     (or test interactively: python3 $APP_DIR/main.py)"
+echo "     (or test interactively: $PYTHON $APP_DIR/main.py)"
