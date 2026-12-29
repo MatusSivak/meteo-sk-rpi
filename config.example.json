@@ -35,6 +35,11 @@
   "waste": {
     "zko_28d": false
   },
+  "calendar": {
+    "ical_urls": [],
+    "days_ahead": 7,
+    "timezone": "Europe/Bratislava"
+  },
   "display": {
     "backend": "auto",
     "fb_device": "auto",

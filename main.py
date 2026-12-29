@@ -12,6 +12,7 @@ from pathlib import Path
 
 from meteo_sk.config import LocalCache, load_config
 from meteo_sk.constants import (
+    VIEW_CALENDAR,
     VIEW_CAMERA,
     VIEW_CLOCK,
     VIEW_COUNT,
@@ -198,6 +199,59 @@ def _populate_demo_state(state: AppState) -> None:
         updated_at=now,
     )
 
+    from meteo_sk.state import CalendarData, CalendarEvent
+    now_dt = datetime.datetime.now()
+    today_dt = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    state.calendar = CalendarData(
+        configured=True,
+        valid=True,
+        updated_at=now - 120,
+        events=[
+            CalendarEvent(
+                summary="Porada projekt",
+                start_ts=(now_dt + datetime.timedelta(minutes=45)).timestamp(),
+                end_ts=(now_dt + datetime.timedelta(minutes=105)).timestamp(),
+                location="Google Meet",
+                cal_idx=0,
+            ),
+            CalendarEvent(
+                summary="Vyzdvihnúť balík AlzaBox",
+                start_ts=(now_dt + datetime.timedelta(hours=3)).timestamp(),
+                end_ts=(now_dt + datetime.timedelta(hours=3, minutes=30)).timestamp(),
+                location="Hamuliakovo",
+                cal_idx=1,
+            ),
+            CalendarEvent(
+                summary="Servis auta – prezutie",
+                start_ts=(today_dt + datetime.timedelta(days=1, hours=9, minutes=30)).timestamp(),
+                end_ts=(today_dt + datetime.timedelta(days=1, hours=11)).timestamp(),
+                location="Senec",
+                cal_idx=0,
+            ),
+            CalendarEvent(
+                summary="Silvester s rodinou",
+                start_ts=(today_dt + datetime.timedelta(days=2)).timestamp(),
+                end_ts=(today_dt + datetime.timedelta(days=3)).timestamp(),
+                all_day=True,
+                cal_idx=2,
+            ),
+            CalendarEvent(
+                summary="Nový rok – štátny sviatok",
+                start_ts=(today_dt + datetime.timedelta(days=3)).timestamp(),
+                end_ts=(today_dt + datetime.timedelta(days=4)).timestamp(),
+                all_day=True,
+                cal_idx=3,
+            ),
+            CalendarEvent(
+                summary="Zubár kontrola",
+                start_ts=(today_dt + datetime.timedelta(days=5, hours=14)).timestamp(),
+                end_ts=(today_dt + datetime.timedelta(days=5, hours=15)).timestamp(),
+                location="Bratislava",
+                cal_idx=0,
+            ),
+        ],
+    )
+
 
 def render_demo_shots(out_dir: Path, cfg) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -225,8 +279,8 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..13)")
-    parser.add_argument("--render-demo", type=str, default=None, help="Render all 14 demo views + launcher to directory and exit")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..14)")
+    parser.add_argument("--render-demo", type=str, default=None, help="Render all 15 demo views + launcher to directory and exit")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -307,6 +361,8 @@ def main() -> int:
             if gen != last_gen:
                 dirty = True
             if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER) and now_sec != last_sec:
+                dirty = True
+            if not launcher and vid == VIEW_CALENDAR and (now_sec // 60) != (last_sec // 60):
                 dirty = True
             if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:

@@ -13,6 +13,7 @@ from ..constants import (
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
+    VIEW_CALENDAR,
     VIEW_CAMERA,
     VIEW_CLOCK,
     VIEW_COUNT,
@@ -57,6 +58,7 @@ from .theme import (
     draw_weather_icon,
     make_ambient_bg,
 )
+from .views.calendar_view import render_calendar
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
 from .views.flight_view import render_flights
@@ -75,17 +77,18 @@ _APP_ACCENTS = [
     M_ACCENT,  # 0 Kamera
     M_ORANGE,  # 1 3D Tlač (Xiaomi C100)
     M_SUN,     # 2 Hodiny
-    M_TEAL,    # 3 Lety
-    M_MINT,    # 4 Tapo
-    M_SPT,     # 5 Spotify
-    M_AMBER,   # 6 Odpad
-    M_ACCENT,  # 7 Počasie
-    M_TEAL,    # 8 12 hodín
-    M_ORANGE,  # 9 5 dní
-    M_MINT,    # 10 Ovzdušie
-    M_ACCENT,  # 11 Radar SK
-    M_TEAL,    # 12 Radar Obec
-    M_PURPLE,  # 13 Družica
+    M_CORAL,   # 3 Kalendár (Google Calendar 7d)
+    M_TEAL,    # 4 Lety
+    M_MINT,    # 5 Tapo
+    M_SPT,     # 6 Spotify
+    M_AMBER,   # 7 Odpad
+    M_ACCENT,  # 8 Počasie
+    M_TEAL,    # 9 12 hodín
+    M_ORANGE,  # 10 5 dní
+    M_MINT,    # 11 Ovzdušie
+    M_ACCENT,  # 12 Radar SK
+    M_TEAL,    # 13 Radar Obec
+    M_PURPLE,  # 14 Družica
 ]
 
 
@@ -106,6 +109,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d = ImageDraw.Draw(canvas)
         d.line((cx, cy, cx, cy - 5), fill=(*M_TXT, 255), width=2)
         d.line((cx, cy, cx + 4, cy + 2), fill=(*col, 255), width=2)
+    elif vid == VIEW_CALENDAR:  # Kalendár (page + red top bar + day number)
+        d.rounded_rectangle((cx - 8, cy - 7, cx + 8, cy + 8), radius=3, outline=(*col, 245), width=2)
+        d.rectangle((cx - 7, cy - 6, cx + 7, cy - 2), fill=(*col, 225))
+        draw_text(d, (cx, cy + 3), str(datetime.datetime.now().day), size=9, color=M_TXT, weight="bold", anchor="mm")
     elif vid == VIEW_FLIGHTS:  # Lety
         draw_flight_jet(canvas, cx, cy, 42, col, scale=0.85)
     elif vid == VIEW_TAPO:  # Tapo
@@ -157,15 +164,18 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         auto_cycle = state.auto_cycle
         night_dim = state.night_dimmed
 
-    # Top-right sleek Close pill so all 14 views + Auto + Refresh fit cleanly into 4x4 (16 tiles)
+    # Top-right Refresh & Close pills so all 15 views + Auto fit cleanly into 4x4 (16 tiles)
+    draw_glass_surface(canvas, (318, 7, 392, 31), radius=12, fill=(*M_AMBER, 30), border=(*M_AMBER, 85), shadow=False)
+    hits.append(HitZone(314, 0, 394, 36, "refresh"))
     draw_glass_surface(canvas, (398, 7, 468, 31), radius=12, fill=(*M_CORAL, 34), border=(*M_CORAL, 95), shadow=False)
-    hits.append(HitZone(392, 0, 480, 36, "close_launcher"))
+    hits.append(HitZone(395, 0, 480, 36, "close_launcher"))
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "Meteo SK", size=15, color=M_TXT, weight="semibold")
     if night_dim:
-        draw_text(draw, (220, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
-    draw_text(draw, (386, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_TXT_SUB, weight="semibold", anchor="rm")
+        draw_text(draw, (195, 14), "Nočný režim", size=11, color=M_AMBER, weight="medium", anchor="mt")
+    draw_text(draw, (308, 19), datetime.datetime.now().strftime("%H:%M"), size=13, color=M_TXT_SUB, weight="semibold", anchor="rm")
+    draw_text(draw, (355, 19), "↻ Obnoviť", size=11, color=M_AMBER, weight="semibold", anchor="mm")
     draw_text(draw, (433, 19), "× Zavrieť", size=11, color=M_CORAL, weight="semibold", anchor="mm")
 
     cols, rows = 4, 4
@@ -178,9 +188,8 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
         items.append((VIEW_NAMES[vid], vid, _APP_ACCENTS[vid], "goto", vid))
 
     items.append(("Auto: Zap" if auto_cycle else "Auto: Vyp", 100, M_MINT if auto_cycle else M_TXT_SUB, "toggle_auto", None))
-    items.append(("Obnoviť", 101, M_AMBER, "refresh", None))
 
-    for idx, (label, icon_id, col, action, payload) in enumerate(items):
+    for idx, (label, icon_id, col, action, payload) in enumerate(items[: cols * rows]):
         r, c = divmod(idx, cols)
         x0 = pad_x + c * (tw + gap)
         y0 = pad_y + r * (th + gap)
@@ -219,6 +228,8 @@ class UIController:
             render_printer_camera(canvas, self.state, hits)
         elif vid == VIEW_CLOCK:
             render_clock(canvas, self.state, hits)
+        elif vid == VIEW_CALENDAR:
+            render_calendar(canvas, self.state, hits)
         elif vid == VIEW_FLIGHTS:
             render_flights(canvas, self.state, hits)
         elif vid == VIEW_TAPO:
@@ -256,6 +267,8 @@ class UIController:
                 self.state.cam_wake.set()
             elif nv == VIEW_PRINTER_CAM:
                 self.state.printer_cam_wake.set()
+            elif nv == VIEW_CALENDAR and self.state.calendar.configured and not self.state.calendar.valid:
+                self.state.force_calendar_refresh.set()
             elif nv == VIEW_FLIGHTS:
                 if not self.state.flights.valid or (now - self.state.flights.updated_at > 12.0):
                     self.state.force_flight_refresh.set()
@@ -307,9 +320,16 @@ class UIController:
                 self.state.status_msg = "Obnovujem..."
                 self.state.generation += 1
             self.state.force_refresh.set()
+            self.state.force_calendar_refresh.set()
             self.state.force_flight_refresh.set()
             self.state.force_tapo_refresh.set()
             self.state.force_spotify_refresh.set()
+            return True
+        if action == "cal_refresh":
+            with self.state.lock:
+                self.state.calendar.error = ""
+                self.state.generation += 1
+            self.state.force_calendar_refresh.set()
             return True
         if action == "cam_rescan":
             with self.state.lock:

@@ -63,13 +63,20 @@ class WasteConfig:
 
 
 @dataclass
+class CalendarConfig:
+    ical_urls: list[str] = field(default_factory=list)  # One or more Google Calendar secret iCal (.ics) URLs
+    days_ahead: int = 7
+    timezone: str = "Europe/Bratislava"
+
+
+@dataclass
 class DisplayConfig:
     backend: str = "auto"           # "auto", "fbdev", "pygame", "headless"
     fb_device: str = "auto"         # "auto" (/dev/fb1 -> /dev/fb0) or explicit e.g. "/dev/fb1"
     width: int = 480
     height: int = 320
     rotation: int = 0               # 0, 90, 180, 270
-    start_view: int = 2             # 0=Kamera, 1=3D Tlač, 2=Hodiny, ...
+    start_view: int = 2             # 0=Kamera, 1=3D Tlač, 2=Hodiny, 3=Kalendár, ...
     start_animation: bool = True
     start_auto_cycle: bool = False
     auto_cycle_sec: int = 18
@@ -101,6 +108,7 @@ class AppConfig:
     tapo: TapoConfig = field(default_factory=TapoConfig)
     spotify: SpotifyConfig = field(default_factory=SpotifyConfig)
     waste: WasteConfig = field(default_factory=WasteConfig)
+    calendar: CalendarConfig = field(default_factory=CalendarConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     touch: TouchConfig = field(default_factory=TouchConfig)
     cache_path: str = str(DEFAULT_CACHE_PATH)
@@ -126,13 +134,18 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         _merge_dataclass(cfg.tapo, data.get("tapo"))
         _merge_dataclass(cfg.spotify, data.get("spotify"))
         _merge_dataclass(cfg.waste, data.get("waste"))
+        _merge_dataclass(cfg.calendar, data.get("calendar"))
         _merge_dataclass(cfg.display, data.get("display"))
         _merge_dataclass(cfg.touch, data.get("touch"))
         if "cache_path" in data:
             cfg.cache_path = str(data["cache_path"])
 
-    # Clean empty strings from tapo plug_ips
+    # Clean empty strings from tapo plug_ips and calendar ical_urls
     cfg.tapo.plug_ips = [ip.strip() for ip in cfg.tapo.plug_ips if isinstance(ip, str) and ip.strip()]
+    if isinstance(cfg.calendar.ical_urls, str):
+        cfg.calendar.ical_urls = [cfg.calendar.ical_urls.strip()] if cfg.calendar.ical_urls.strip() else []
+    else:
+        cfg.calendar.ical_urls = [u.strip() for u in cfg.calendar.ical_urls if isinstance(u, str) and u.strip()]
     return cfg
 
 

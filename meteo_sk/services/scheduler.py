@@ -9,6 +9,7 @@ from ..config import AppConfig, LocalCache
 from ..constants import VIEW_FLIGHTS
 from ..state import AppState
 from .camera import CameraWorker
+from .calendar import refresh_calendar
 from .flights import fetch_flight_route, get_cached_route, refresh_flights
 from .printer_camera import PrinterCameraWorker
 from .printer_telemetry import PrinterTelemetryWorker
@@ -37,6 +38,7 @@ class ServiceScheduler:
         init_location(self.cfg.location, self.state)
         with self.state.lock:
             self.state.waste.zko_28d = self.cfg.waste.zko_28d
+            self.state.calendar.configured = bool(self.cfg.calendar.ical_urls)
         rebuild_waste_offline(self.state)
 
         workers = [
@@ -60,6 +62,7 @@ class ServiceScheduler:
         self.state.tapo_cmd_event.set()
         self.state.spotify_cmd_event.set()
         self.state.force_refresh.set()
+        self.state.force_calendar_refresh.set()
         self.state.force_flight_refresh.set()
 
     def _meteo_loop(self) -> None:
@@ -67,6 +70,7 @@ class ServiceScheduler:
         due_air = 0.0
         due_alert = 0.0
         due_waste = 0.0
+        due_cal = 0.0
         due_radar = 0.0
         due_sat = 0.0
 
@@ -84,6 +88,13 @@ class ServiceScheduler:
                 self.state.set_status("Načítavam počasie...")
                 ok = refresh_forecast(self.state)
                 due_wx = time.monotonic() + (900.0 if ok else 60.0)
+
+            if manual or self.state.force_calendar_refresh.is_set() or now >= due_cal:
+                self.state.force_calendar_refresh.clear()
+                if self.cfg.calendar.ical_urls:
+                    self.state.set_status("Načítavam kalendár...")
+                ok = refresh_calendar(self.cfg.calendar, self.state)
+                due_cal = time.monotonic() + (600.0 if ok else 90.0)
 
             if manual or self.state.force_waste_refresh.is_set() or now >= due_waste:
                 self.state.force_waste_refresh.clear()
@@ -113,9 +124,14 @@ class ServiceScheduler:
 
             self.state.set_status("OK")
 
-            # Wait up to 2s or wake immediately on manual refresh/waste toggle
+            # Wait up to 2.5s or wake immediately on manual refresh/waste/calendar trigger
             for _ in range(10):
-                if self.state.stop_event.is_set() or self.state.force_refresh.is_set() or self.state.force_waste_refresh.is_set():
+                if (
+                    self.state.stop_event.is_set()
+                    or self.state.force_refresh.is_set()
+                    or self.state.force_waste_refresh.is_set()
+                    or self.state.force_calendar_refresh.is_set()
+                ):
                     break
                 time.sleep(0.25)
 

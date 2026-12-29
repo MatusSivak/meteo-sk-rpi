@@ -242,6 +242,26 @@ class PrinterStatus:
     status_note: str = ""
 
 
+@dataclass
+class CalendarEvent:
+    summary: str
+    start_ts: float             # Unix timestamp (local start)
+    end_ts: float               # Unix timestamp (local end)
+    all_day: bool = False
+    location: str = ""
+    cal_idx: int = 0            # Index into calendar.ical_urls for distinct color stripes
+    cal_name: str = ""
+
+
+@dataclass
+class CalendarData:
+    configured: bool = False
+    valid: bool = False
+    events: list[CalendarEvent] = field(default_factory=list)
+    updated_at: float = 0.0
+    error: str = ""
+
+
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
@@ -284,6 +304,7 @@ class AppState:
         self.force_spotify_refresh = threading.Event()
         self.spotify_cmd_event = threading.Event()
         self.force_waste_refresh = threading.Event()
+        self.force_calendar_refresh = threading.Event()
         self.stop_event = threading.Event()
 
         # Domain states
@@ -291,6 +312,7 @@ class AppState:
         self.air = AirData()
         self.alert = AlertData()
         self.waste = WasteData()
+        self.calendar = CalendarData()
         self.flights = FlightData()
         self.radar = RadarData()
         self.tapo = TapoState()
