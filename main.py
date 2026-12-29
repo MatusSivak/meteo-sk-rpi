@@ -19,7 +19,7 @@ from meteo_sk.constants import (
     VIEW_COUNT,
     VIEW_FLIGHTS,
     VIEW_INTERNET,
-    VIEW_ORBIT, VIEW_NAMES,
+    VIEW_ORBIT, VIEW_NAMES, VIEW_HOME, VIEW_TRAFFIC, VIEW_RELEASES,
     VIEW_PRINTER_CAM,
     VIEW_RADAR_LOCAL,
     VIEW_RADAR_SK,
@@ -128,6 +128,49 @@ def _populate_demo_state(state: AppState) -> None:
     rd.ellipse((300, 290, 340, 320), fill=(255, 220, 0, 235))
     state.radar.frames = [RadarFrame(stamp=now - i * 300, raw_png=raw_rad) for i in range(6)]
     state.radar.rain_near = True
+    from meteo_sk.services.local_info import Card, Trip, LEGS
+    from meteo_sk.services.notifications import Monitor, Notice
+
+    state.demo = True
+    for i, frame in enumerate(state.radar.frames):
+        frame.strikes = [(17.42 + i * 0.04, 48.13), (17.65 + i * 0.04, 48.19), (17.68, 48.03), (17.97, 48.04)]
+    state.traffic_tab = 1
+    state.has_routing = True
+    for i, (a, b) in enumerate(LEGS):
+        for j, pair in enumerate(((a, b), (b, a))):
+            state.routes[pair] = Trip(
+                [32, 41, 20, 9, 13, 16][i] + 2 * j,
+                [7, 12, 4, 0, 2, 3][i] + j,
+                [24, 31, 15, 7, 10, 14][i],
+                now,
+            )
+    state.road_reports = [Card("I/63 • Rovinka", "Suchá vozovka", "Vozovka")]
+    state.roads_at = now
+    state.release_times = [now, now]
+    state.releases = [
+        [
+            Card(
+                name,
+                kind,
+                (datetime.date.today() + datetime.timedelta(days=2 + i * 7)).isoformat() if not tab else "",
+                "https://www.cine-max.sk/filmy/",
+            )
+            for i, (name, kind) in enumerate(
+                [
+                    ("Zimné ráno", "Dráma  •  104 min"),
+                    ("Na konci ulice", "Komédia  •  96 min"),
+                    ("Modré hlbiny", "Dokument  •  85 min"),
+                    ("Posledný vlak", "Triler  •  108 min"),
+                ]
+            )
+        ]
+        for tab in range(2)
+    ]
+    state.notices = [
+        Notice(now - 300, "Internet je späť", "Kontrola spojenia prešla", VIEW_INTERNET, False),
+        Notice(now - 480, "Výpadok internetu", "Internet nedostupný", VIEW_INTERNET, False),
+    ]
+    Monitor().update(state, now)
 
     # Sample live IP camera scene to demonstrate the fullscreen translucent HUD
     cam_bg = Image.new("RGB", (480, 320), (34, 46, 62))
@@ -298,6 +341,7 @@ def render_demo_shots(out_dir: Path, cfg) -> None:
         img.save(fname)
         print(f"Saved {fname}")
 
+    state.view_id = VIEW_HOME
     state.launcher_open = True
     state.launcher_page = 0
     img = ui.render()
@@ -312,8 +356,13 @@ def main() -> int:
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..18)")
-    parser.add_argument("--render-demo", type=str, default=None, help="Render all 19 demo views + launcher to directory and exit")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..22)")
+    parser.add_argument(
+        "--render-demo",
+        type=str,
+        default=None,
+        help="Render all 23 demo views + launcher to directory and exit",
+    )
     args = parser.parse_args()
 
     from meteo_sk.config import DEFAULT_CONFIG_PATH
@@ -404,9 +453,9 @@ def main() -> int:
 
             if gen != last_gen:
                 dirty = True
-            if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER, VIEW_ORBIT) and now_sec != last_sec:
+            if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER, VIEW_ORBIT, VIEW_HOME) and now_sec != last_sec:
                 dirty = True
-            if (launcher or vid in (VIEW_CALENDAR, VIEW_INTERNET)) and (now_sec // 60) != (last_sec // 60):
+            if (launcher or vid in (VIEW_CALENDAR, VIEW_INTERNET, VIEW_TRAFFIC, VIEW_RELEASES)) and (now_sec // 60) != (last_sec // 60):
                 dirty = True
             if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:

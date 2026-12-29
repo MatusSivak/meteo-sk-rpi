@@ -70,6 +70,11 @@ class CalendarConfig:
 
 
 @dataclass
+class TrafficConfig:
+    tomtom_key: str = ""
+
+
+@dataclass
 class MediaConfig:
     enabled: bool = True
     base_url: str = "https://piratebay.party"
@@ -103,8 +108,9 @@ class DisplayConfig:
     width: int = 480
     height: int = 320
     rotation: int = 0               # 0, 90, 180, 270
-    start_view: int = 2             # 0=Kamera, 1=3D Tlač, 2=Hodiny, 3=Kalendár, ...
+    start_view: int = 19            # Domov
     views: list[int] | None = None
+    menu_version: int = 1
     start_animation: bool = True
     start_auto_cycle: bool = False
     auto_cycle_sec: int = 18
@@ -146,6 +152,7 @@ class AppConfig:
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
     orbit: OrbitConfig = field(default_factory=OrbitConfig)
     weather: WeatherConfig = field(default_factory=WeatherConfig)
+    traffic: TrafficConfig = field(default_factory=TrafficConfig)
     media: MediaConfig = field(default_factory=MediaConfig)
     internet: InternetConfig = field(default_factory=InternetConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
@@ -177,6 +184,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         _merge_dataclass(cfg.calendar, data.get("calendar"))
         _merge_dataclass(cfg.orbit, data.get("orbit"))
         _merge_dataclass(cfg.weather, data.get("weather"))
+        _merge_dataclass(cfg.traffic, data.get("traffic"))
         _merge_dataclass(cfg.media, data.get("media"))
         _merge_dataclass(cfg.internet, data.get("internet"))
         _merge_dataclass(cfg.display, data.get("display"))
@@ -184,8 +192,13 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         if "cache_path" in data:
             cfg.cache_path = str(data["cache_path"])
 
-    from .constants import DEFAULT_ORDER
+    from .constants import DEFAULT_ORDER, VIEW_HOME, VIEW_CLOCK
     order = cfg.display.views
+    if cfg.display.menu_version == 1:
+        if order is None and cfg.display.start_view == VIEW_CLOCK:
+            cfg.display.start_view = VIEW_HOME
+        if isinstance(order, list) and len(order) == 19 and all(i in order for i in range(19)):
+            order = order + [v for v in DEFAULT_ORDER if v >= VIEW_HOME]
     if not isinstance(order, list) or not order or not all(type(v) is int and v in DEFAULT_ORDER for v in order):
         order = DEFAULT_ORDER
     cfg.display.views = list(dict.fromkeys(order))

@@ -34,7 +34,7 @@ LIMITS = {
     "display.start_view": (0, len(VIEW_NAMES) - 1),
 }
 FLAGS = ("display.auto_night_dim", "display.start_auto_cycle", "media.enabled", "internet.enabled")
-KEYS = ("media.tmdb_key", "spotify.client_id", "spotify.client_secret", "spotify.refresh_token")
+KEYS = ("traffic.tomtom_key", "media.tmdb_key", "spotify.client_id", "spotify.client_secret", "spotify.refresh_token")
 COOKIE = "__Host-meteo"
 
 
@@ -172,6 +172,9 @@ def status(state):
                 "Kamera": state.camera.found,
                 "3D tlač": state.printer_status.online,
                 "Filmy": bool(state.media_updated),
+                "Kiná": any(state.release_times),
+                "Doprava": bool(state.roads_at or state.routes),
+                "Blesky": bool(state.radar.frames and state.radar.frames[0].strikes is not None),
                 "Internet": state.net_stats.get("online", False),
                 "Satelity": bool(state.orbit_ready or state.orbit_data),
                 "Palivá": bool(state.fuel_data),
@@ -273,7 +276,7 @@ def application(path, state):
             validate(data)
         except ValueError:
             raise web.HTTPBadRequest()
-        merge(path, data)
+        merge(path, {**data,"display.menu_version":2})
         return web.json_response(settings(path))
 
     @routes.get("/api/status")

@@ -12,13 +12,13 @@ Default speed tests transfer 16 MiB down and 2 MiB up every ten minutes (2.53 Gi
 
 Run `bash install.sh` after updating to install the new dependencies. Mobile administration is disabled by default. Run `.venv/bin/python main.py --setup-admin` as the service user, restart the service and verify the displayed SHA-256 certificate fingerprint before logging in from your private network. Keep the port private. The live preview can include camera and calendar data. See [PREHLAD.md](PREHLAD.md) for all settings and data sources.
 
-## Features (19 views + Quick Launcher)
+## Features (23 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
 | 0 | **IP Kamera** | Hikvision / HiLook / Annke ISAPI (Digest & Basic auth), auto-discovery (SADP multicast, ONVIF WS-Discovery, fast `/24` LAN scan), auto sub-stream MJPEG switch, fullscreen 480×320 with translucent clock/temp/FPS HUD |
 | 1 | **3D Tlač** | Printer camera and live telemetry |
-| 2 | **Hodiny** | Home dashboard: big digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
+| 2 | **Hodiny** | Large digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
 | 3 | **Kalendár** | Seven-day iCal calendar |
 | 4 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, smooth dead-reckoning motion, tap-to-lock aircraft, live route lookup (`adsbdb.com`), `30/60/120 km` range toggle |
 | 5 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
@@ -28,13 +28,17 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 | 9 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
 | 10 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
 | 11 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina) |
-| 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
-| 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
+| 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns, dBZ legend and timestamp-matched LINET lightning |
+| 13 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km and 50 km rings, nearby rain, lightning and approximate strike distance |
 | 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
 | 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
 | 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
 | 17 | **ISS a satelity** | Day/night world map, orbital tracks, local viewing predictions and selected Starlinks |
 | 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
+| 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
+| 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
+| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Optional TomTom Routing API for travel time and delay |
+| 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
 | — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
 
 Plus:
@@ -104,7 +108,7 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 19 screens offline to PNG files:
+You can also render all 23 screens offline to PNG files:
 ```bash
 .venv/bin/python main.py --render-demo ./preview_shots
 ```

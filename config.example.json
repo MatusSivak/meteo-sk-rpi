@@ -41,6 +41,7 @@
     "days_ahead": 7,
     "timezone": "Europe/Bratislava"
   },
+  "traffic": { "tomtom_key": "" },
   "media": {
     "enabled": true,
     "base_url": "https://piratebay.party",
@@ -59,7 +60,7 @@
     "width": 480,
     "height": 320,
     "rotation": 0,
-    "start_view": 2,
+    "start_view": 19,
     "start_animation": true,
     "start_auto_cycle": false,
     "auto_cycle_sec": 18,
@@ -68,6 +69,7 @@
     "night_brightness": 24,
     "backlight_gpio": -1,
     "fps": 15,
+    "menu_version": 2,
     "views": null
   },
   "touch": {

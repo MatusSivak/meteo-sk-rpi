@@ -21,6 +21,9 @@ from .media import run_media
 from .cinema import run_details
 from .orbit import run_orbit
 from .fuel import run_fuel
+from .local_info import run_releases, run_traffic
+from .notifications import run_notifications
+from .lightning import run_lightning
 from .connectivity import run_connectivity
 from .internet import run_internet
 from .waste import rebuild_waste_offline, refresh_waste
@@ -50,6 +53,10 @@ class ServiceScheduler:
 
         workers = [
             ("meteo-core", self._meteo_loop),
+            ("linet", lambda: run_lightning(self.state)),
+            ("notifications", lambda: run_notifications(self.state)),
+            ("traffic", lambda: run_traffic(self.cfg.traffic, self.state)),
+            ("releases", lambda: run_releases(self.state)),
             ("orbit", lambda: run_orbit(self.cfg.orbit, self.state)),
             ("fuel", lambda: run_fuel(self.state)),
             ("flights-adsb", self._flight_loop),
@@ -83,6 +90,9 @@ class ServiceScheduler:
         self.state.measure_now.set()
         self.state.force_media.set()
         self.state.force_fuel.set()
+        self.state.lightning_wake.set()
+        self.state.releases_wake.set()
+        self.state.traffic_wake.set()
         self.state.orbit_wake.set()
         self.state.detail_wake.set()
         self.state.cam_wake.set()

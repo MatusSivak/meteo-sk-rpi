@@ -1,4 +1,4 @@
-"""Thread-safe shared application state for all 19 Meteo SK views."""
+"""Thread-safe shared application state for all 23 Meteo SK views."""
 
 from __future__ import annotations
 
@@ -144,6 +144,7 @@ class RadarFrame:
     image_sk: Image.Image | None = None      # Pre-rendered/cropped RGBA echo layer for SK
     image_local: Image.Image | None = None   # Pre-rendered/cropped RGBA echo layer for local
     raw_png: Image.Image | None = None       # Original 800x550 decoded RGBA radar overlay
+    strikes: list[tuple[float, float]] | None = None  # lon, lat. None indicates no matching product.
 
 
 @dataclass
@@ -321,6 +322,28 @@ class AppState:
         self.force_calendar_refresh = threading.Event()
         self.force_media = threading.Event()
         self.force_fuel = threading.Event()
+        self.lightning_wake = threading.Event()
+        self.show_lightning = True
+        self.notices = []
+        self.inbox_page = 0
+        self.traffic_wake = threading.Event()
+        self.traffic_tab = 0
+        self.traffic_reverse = False
+        self.traffic_page = 0
+        self.road_reports = []
+        self.roads_at = 0
+        self.roads_error = ""
+        self.routes = {}
+        self.routes_error = ""
+        self.has_routing = False
+        self.releases_wake = threading.Event()
+        self.release_tab = 0
+        self.release_page = 0
+        self.releases = [[], []]
+        self.release_errors = ["", ""]
+        self.release_times = [0, 0]
+        self.info_card = None
+        self.demo = False
         self.orbit_wake = threading.Event()
         self.detail_wake = threading.Event()
         self.restart = threading.Event()

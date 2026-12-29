@@ -33,6 +33,32 @@ sudo systemctl restart meteo-sk.service
 
 Heslo zmeníš opakovaním nastavenia. Vygeneruje sa aj nový certifikát s platnosťou rok. Súbory v `.meteo-admin/` a `config.json` patria iba používateľovi služby. API kľúče sú v lokálnom konfiguračnom súbore uložené v otvorenom tvare. Správu vypneš nastavením `admin.enabled` na `false` a reštartom služby.
 
+## Domov a oznamy
+
+**Domov** je nová úvodná obrazovka s číslom 19. Ťuknutím na čas otvoríš pôvodné Hodiny. Ďalšie skratky vedú na počasie, internet, dopravu, 3D tlač, kalendár, oznamy a miestny radar. Stredná karta zobrazuje počet cestných obmedzení v oblasti a po načítaní údajov TomTom čas jazdy z Hamuliakova do Bratislavy.
+
+Pri pôvodnom predvolenom nastavení sa Domov otvorí automaticky. Ak už máš uložené poradie všetkých 19 obrazoviek, nové štyri pribudnú na konci. Pri vlastnom výbere menšieho počtu obrazoviek zapni v správe cez **Menu** položky **Domov**, **Oznamy**, **Doprava** a **V kinách**. Ako úvodnú zvoľ **Domov**. V súbore `config.json` majú tieto obrazovky čísla 19 až 22. Pre ručný výber pôvodných Hodín nastav `display.menu_version` na 2 a `display.start_view` na 2.
+
+**Oznamy** sledujú dokončenie rozbehnutej 3D tlače, výpadok a obnovenie spojenia, meteorologické výstrahy, blesky približne do 25 km a zajtrajší odvoz odpadu. Ťuknutím na riadok ho označíš ako prečítaný a otvoríš príslušnú obrazovku, ak je zapnutá. **Prečítané** označí všetky. Aplikácia uchováva v pamäti najviac 48 udalostí za posledných 24 hodín. Reštart históriu vyprázdni. Funkcia je lokálna a neodosiela správy mimo zariadenia.
+
+## Blesky na radare
+
+Na mapách **Radar SK** a **Radar Obec** prepneš blesky tlačidlom vpravo dole nad navigáciou. Ťuknutie inde na mapu ovláda animáciu. Každá snímka používa príslušnú vrstvu SHMÚ LINET s rovnakým časom UTC. Žlté značky predstavujú polohy odčítané z mapového obrázka. Vzdialenosť k najbližšej značke je orientačná. Prekryté výboje môžu splývať.
+
+**Bez záznamu** znamená, že vrstva v danom čase neobsahuje značky. **Bez dát** znamená, že zodpovedajúca vrstva sa nenačítala. Pri rozhodovaní o bezpečnosti sleduj oficiálne výstrahy SHMÚ.
+
+## Doprava
+
+Hlásenia pochádzajú z [mapy SSC](https://www.zjazdnost.sk/map/view.html). Aplikácia vyberá body v oblasti Bratislavy, Rovinky, Hamuliakova a Šamorína. Zobrazí aj úseky, ktoré pokračujú za hranice tejto oblasti. Ťuknutím na riadok otvoríš popis.
+
+**Časy jázd** ponúkajú šesť trás medzi štyrmi mestami a obcami. Vpravo hore prepínaš strany, tlačidlom **Otočiť** zmeníš smer. Ťuknutím na trasu zobrazíš QR kód pre Google Maps aj bez kľúča. Trasy vedú medzi pevnými bodmi v obciach.
+
+Pre časy jázd, kilometre a zdržanie nastav vlastný [TomTom Routing API kľúč](https://developer.tomtom.com/) v mobilnej správe v **Nastaveniach** alebo v `traffic.tomtom_key`. Po uložení reštartuj aplikáciu. Údaje sa obnovujú približne každých 15 minút. Pri zapnutom TomTom ide o 12 požiadaviek na obnovu, najviac približne 1 152 denne pri bežnom automatickom režime. Ručná obnova a reštart môžu spotrebu zvýšiť. Skontroluj kvóty a ceny svojho účtu. Po 30 minútach aplikácia starý čas jazdy skryje.
+
+## V kinách
+
+Obrazovka číta [pripravované premiéry](https://www.cine-max.sk/filmy/pripravujeme) a [aktuálne filmy](https://www.cine-max.sk/filmy/hrame) slovenského CINEMAX bez API kľúča. Aktualizuje ich približne každých šesť hodín. V detaile nájdeš QR kód na stránku filmu, kde si môžeš vybrať kino a overiť dostupné predstavenia. Zoznam je spoločný pre celú sieť.
+
 ## Filmy a seriály
 
 Rebríček číta poradie [videí pridaných za 48 hodín](https://piratebay.party/top/48h200). Zdroj neuvádza presné počty stiahnutí. Panel ponechá najviac desať rôznych titulov v každej kategórii. Názvy a epizódy rozpoznáva z textu, pri podobných názvoch sa môže pomýliť. Aplikácia číta iba HTML tabuľku, videá nesťahuje. Predvolená obnova je každých 30 minút. Pri chybe skúsi zdroj o päť minút a po dvoch hodinách staré výsledky skryje. Zdroj nemusí byť dostupný v každej sieti.

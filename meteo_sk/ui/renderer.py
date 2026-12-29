@@ -1,4 +1,4 @@
-"""Main 480x320 RGBA UI renderer, iOS/CarPlay-style 4x4 App Launcher, and touch/gesture controller."""
+"""Main 480x320 RGBA UI renderer, iOS/CarPlay-style paged App Launcher, and touch/gesture controller."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig
 from ..constants import (
     DEFAULT_ORDER, VIEW_ORBIT, VIEW_FUEL,
+    VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -67,6 +68,7 @@ from .views.radar_view import render_radar, render_satellite
 from .views.spotify_view import render_spotify
 from .views.tapo_view import render_tapo
 from .views.internet_view import render_internet
+from .views.dashboard import render_home, render_inbox, render_list, draw_badge
 from .views.fuel_view import render_fuel
 from .views.orbit_view import render_orbit
 from .views.media_view import render_media
@@ -96,11 +98,12 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE,
 ]
 
 
 def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[int, int, int]) -> None:
-    """Clean modern squircle mini-icon for each tile in the 4x4 App Launcher."""
+    """Clean modern squircle mini-icon for each tile in the paged App Launcher."""
     draw_glass_surface(canvas, (cx - 15, cy - 15, cx + 15, cy + 15), radius=9, fill=(*col, 42), border=(*col, 95), shadow=False)
     d = ImageDraw.Draw(canvas)
     if vid == VIEW_CAMERA:  # Kamera
@@ -159,6 +162,24 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
     elif vid == VIEW_MEDIA:
         d.rounded_rectangle((cx - 9, cy - 7, cx + 9, cy + 7), radius=3, outline=col, width=2)
         d.polygon([(cx - 2, cy - 4), (cx - 2, cy + 4), (cx + 4, cy)], fill=col)
+    elif vid == VIEW_HOME:
+        d.line([(cx - 10, cy), (cx, cy - 9), (cx + 10, cy)], fill=col, width=2)
+        d.line([(cx - 7, cy - 1), (cx - 7, cy + 7), (cx + 7, cy + 7), (cx + 7, cy - 1)], fill=col, width=2)
+        d.rectangle((cx - 2, cy + 2, cx + 2, cy + 7), fill=M_TXT)
+    elif vid == VIEW_INBOX:
+        d.arc((cx - 6, cy - 8, cx + 6, cy + 4), 180, 360, fill=col, width=2)
+        d.line([(cx - 5, cy - 2), (cx - 8, cy + 5), (cx + 8, cy + 5), (cx + 5, cy - 2)], fill=col, width=2)
+        d.ellipse((cx - 2, cy + 7, cx + 2, cy + 9), fill=M_TXT)
+    elif vid == VIEW_TRAFFIC:
+        d.line([(cx - 8, cy + 8), (cx - 4, cy - 8)], fill=col, width=2)
+        d.line([(cx + 8, cy + 8), (cx + 4, cy - 8)], fill=col, width=2)
+        for offset in (-7, 0, 6):
+            d.line((cx, cy + offset, cx, cy + offset + 3), fill=M_TXT, width=2)
+    elif vid == VIEW_RELEASES:
+        d.rounded_rectangle((cx - 9, cy - 4, cx + 9, cy + 8), radius=2, outline=col, width=2)
+        d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
+        for offset in (-6, 0, 6):
+            d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
     elif vid == 101:  # Refresh
         d.arc((cx - 7, cy - 7, cx + 7, cy + 7), start=30, end=315, fill=(*col, 245), width=2)
     elif vid == 102:  # Close
@@ -226,6 +247,8 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, ((x0 + x1) // 2, y1 - 18), label, size=12, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
         hits.append(HitZone(x0, y0, x1, y1, "goto", vid))
+        if vid == VIEW_INBOX:
+            draw_badge(canvas, x1 - 15, y0 + 15, state.notices)
 
 
 class UIController:
@@ -252,6 +275,12 @@ class UIController:
 
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order)
+        elif vid == VIEW_HOME:
+            render_home(canvas, self.state, hits)
+        elif vid == VIEW_INBOX:
+            render_inbox(canvas, self.state, hits)
+        elif vid in (VIEW_TRAFFIC, VIEW_RELEASES):
+            render_list(canvas, self.state, hits, vid)
         elif vid == VIEW_CAMERA:
             render_camera(canvas, self.state, hits)
         elif vid == VIEW_PRINTER_CAM:
@@ -309,6 +338,7 @@ class UIController:
         with self.state.lock:
             self.state.view_id = nv
             self.state.launcher_page = self.order.index(nv)//12
+            self.state.info_card = None
             self.state.detail_request = None
             self.state.detail_data = None
             if nv == VIEW_ORBIT:
@@ -356,6 +386,12 @@ class UIController:
                 self.state.orbit_wake.set()
             return True
         if action == "goto":
+            if self.state.view_id == VIEW_HOME and not self.state.launcher_open and payload == VIEW_TRAFFIC:
+                s = self.state
+                s.traffic_page = 0
+                s.traffic_reverse = False
+                trip = s.routes.get(("Hamuliakovo", "Bratislava"))
+                s.traffic_tab = int(s.has_routing and trip is not None and 0 <= time.time() - trip.at < 1800)
             self.switch_to_view(int(payload))
             return True
         if action.startswith("goto_"):
@@ -380,7 +416,57 @@ class UIController:
             self.state.force_spotify_refresh.set()
             self.state.force_media.set()
             self.state.force_fuel.set()
+            self.state.traffic_wake.set()
+            self.state.releases_wake.set()
             self.state.orbit_wake.set()
+            return True
+        if action in (
+            "lightning",
+            "notice",
+            "read_all",
+            "info_card",
+            "road_tab",
+            "reverse",
+            "release_tab",
+            "page",
+            "update_list",
+        ):
+            s = self.state
+            with s.lock:
+                if action == "lightning":
+                    s.show_lightning = not s.show_lightning
+                elif action == "notice":
+                    payload.unread = False
+                    if payload.target == VIEW_RADAR_LOCAL:
+                        s.show_lightning = True
+                        s.radar_frame_idx = 0
+                    if payload.target == VIEW_INTERNET:
+                        s.net_page = 2
+                    self.switch_to_view(payload.target)
+                elif action == "read_all":
+                    for notice in s.notices:
+                        notice.unread = False
+                elif action == "info_card":
+                    s.info_card = payload
+                elif action == "road_tab":
+                    s.traffic_tab = payload
+                    s.traffic_page = 0
+                elif action == "reverse":
+                    s.traffic_reverse = not s.traffic_reverse
+                elif action == "release_tab":
+                    s.release_tab = payload
+                    s.release_page = 0
+                elif action == "page":
+                    attr = {
+                        VIEW_INBOX: "inbox_page",
+                        VIEW_TRAFFIC: "traffic_page",
+                        VIEW_RELEASES: "release_page",
+                    }.get(s.view_id)
+                    if attr:
+                        setattr(s, attr, payload)
+                elif action == "update_list":
+                    (s.traffic_wake if s.view_id == VIEW_TRAFFIC else s.releases_wake).set()
+                s.generation += 1
             return True
         if action == "launcher_page":
             self.state.launcher_page = (self.state.launcher_page+1) % ((len(self.order)+11)//12)

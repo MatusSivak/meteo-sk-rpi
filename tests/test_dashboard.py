@@ -69,6 +69,7 @@ class InternetTests(unittest.TestCase):
 class UiTests(unittest.TestCase):
     def test_navigation(self):
         state = AppState()
+        state.view_id = 19
         ui = UIController(DisplayConfig(), state)
         state.launcher_open = True
         ui.render()

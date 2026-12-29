@@ -175,6 +175,7 @@ class AdminTest(AioHTTPTestCase):
             r = await self.client.post("/api/settings", headers=headers, json={**values, **invalid})
             self.assertEqual(r.status, 400)
         values["display.views"] = [18, 2]
+        values["display.start_view"] = 2
         r = await self.client.post("/api/settings", headers=headers, json=values)
         self.assertEqual(r.status, 200)
         self.assertEqual(load_config(self.p).media.tmdb_key, "secret-api")
