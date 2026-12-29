@@ -392,8 +392,7 @@ class UIController:
                 s = self.state
                 s.traffic_page = 0
                 s.traffic_reverse = False
-                trip = s.routes.get(("Hamuliakovo", "Bratislava"))
-                s.traffic_tab = int(s.has_routing and trip is not None and 0 <= time.time() - trip.at < 1800)
+                s.traffic_tab = 1
             self.switch_to_view(int(payload))
             return True
         if action.startswith("goto_"):

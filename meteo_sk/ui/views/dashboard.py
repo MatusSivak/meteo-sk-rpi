@@ -22,7 +22,7 @@ from ...constants import (
     weekday_sk,
     wmo_label_sk,
 )
-from ...services.local_info import LEGS, PLACES, Card
+from ...services.local_info import LEGS, PLACES, Card, trip_for
 from ..theme import (
     HitZone,
     M_TXT,
@@ -78,6 +78,12 @@ def draw_badge(canvas, x, y, items):
         draw_text(d, (x, y), str(count), 11, M_TXT, "bold", "mm")
 
 
+def trip_color(trip):
+    if trip.delay is None:
+        return M_ACCENT
+    return M_CORAL if trip.delay >= 10 else M_AMBER if trip.delay else M_MINT
+
+
 def render_home(canvas, s, hits):
     d = base(canvas)
     now = dt.datetime.now()
@@ -88,17 +94,7 @@ def render_home(canvas, s, hits):
         net = s.net_stats
         speed = s.speed_samples[-1] if s.speed_samples else None
         ps = s.printer_status
-        trip = s.routes.get(LEGS[0])
-        reports = sum(row.tag == "Obmedzenie" for row in s.road_reports)
-        traffic_label = "Obmedzenia"
-        traffic_value = (
-            str(reports) if s.roads_at and 0 <= ts - s.roads_at < 1800 and not s.roads_error else "—"
-        )
-        traffic_color = M_AMBER if reports else M_MINT
-        if trip and 0 <= ts - trip.at < 1800:
-            traffic_label = "Do Bratislavy"
-            traffic_value = f"{trip.minutes} min"
-            traffic_color = M_CORAL if trip.delay >= 10 else M_AMBER if trip.delay else M_MINT
+        trip = trip_for(s.routes, LEGS[0], ts)
         event = min((e for e in s.calendar.events if e.end_ts > ts), key=lambda e: e.start_ts, default=None)
         configured = s.calendar.configured
         place = s.place_name
@@ -146,7 +142,7 @@ def render_home(canvas, s, hits):
     for i, (name, value, color, target) in enumerate(
         (
             ("Internet", network, M_CORAL if network == "Výpadok" else M_ACCENT, VIEW_INTERNET),
-            (traffic_label, traffic_value, traffic_color, VIEW_TRAFFIC),
+            ("Do Bratislavy", trip.duration_label, trip_color(trip), VIEW_TRAFFIC),
             ("3D tlač", printing, M_AMBER, VIEW_PRINTER_CAM),
         )
     ):
@@ -323,25 +319,27 @@ def render_list(canvas, s, hits, vid):
             "mm",
         )
     stamps = []
+    now = time.time()
     for i, row in enumerate(rows[page * count : page * count + count]):
         y = 53 + i * (67 if travel else 50)
         if i:
             d.line((16, y - 2, 464, y - 2), fill=(41, 61, 83))
         if travel:
             a, b = row[::-1] if reverse else row
-            trip = routes.get((a, b))
+            trip = trip_for(routes, (a, b), now)
             title = f"{a}  →  {b}"
             line(d, 16, y + 18, title, 320, 16)
-            if trip and 0 <= time.time() - trip.at < 1800:
-                stamps.append(trip.at)
-                delay = f"+{trip.delay} min" if trip.delay else "Bez zdržania"
-                color = M_CORAL if trip.delay >= 10 else (M_AMBER if trip.delay else M_MINT)
-                info = f"{trip.km:.1f} km".replace(".", ",") + "  •  " + delay
-                eta = f"{trip.minutes} min"
+            if trip.at is None:
+                delay = "Odhad bez aktuálnej premávky"
             else:
-                eta = "Mapa  ›"
-                color = M_ACCENT
-                info = "Otvoriť trasu v mobile" if not has_key else "Čas nie je dostupný"
+                stamps.append(trip.at)
+                if trip.delay is None:
+                    delay = "Zdržanie neznáme"
+                else:
+                    delay = f"+{trip.delay} min" if trip.delay else "Bez zdržania"
+            color = trip_color(trip)
+            info = f"{trip.km:.1f} km".replace(".", ",") + "  •  " + delay
+            eta = trip.duration_label
             line(d, 16, y + 43, info, 315, 13, color)
             line(d, 464, y + 29, eta, 129, 20, color, "bold", "rm")
             row = Card(
@@ -366,10 +364,15 @@ def render_list(canvas, s, hits, vid):
         hits.append(HitZone(8, y - 1, 471, y + (62 if travel else 47), "info_card", row))
     source = "CINEMAX Slovensko" if cinema else "SSC  •  Bratislava – Šamorín"
     if travel:
-        source = "TomTom" if has_key else "Google Maps"
         updated = min(stamps, default=0)
-        if not has_key:
-            error = "Časy jázd vyžadujú kľúč TomTom"
+        if len(stamps) == count:
+            source = "TomTom"
+        else:
+            source = ("TomTom  +  " if stamps else "") + "OSRM  •  © OpenStreetMap"
+            if not has_key:
+                error = "Premávka vyžaduje kľúč TomTom"
+            elif not error and not stamps:
+                error = "Čakám na TomTom…"
     if s.demo:
         error = "Ukážka"
     note = error or (time.strftime("Obnovené  %H:%M", time.localtime(updated)) if updated else "Načítavam…")

@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any
 
 from PIL import Image
 
@@ -327,7 +326,7 @@ class AppState:
         self.notices = []
         self.inbox_page = 0
         self.traffic_wake = threading.Event()
-        self.traffic_tab = 0
+        self.traffic_tab = 1  # Show driving times first, including offline estimates.
         self.traffic_reverse = False
         self.traffic_page = 0
         self.road_reports = []

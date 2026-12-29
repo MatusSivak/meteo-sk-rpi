@@ -37,7 +37,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 | 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
 | 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
 | 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
-| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Optional TomTom Routing API for travel time and delay |
+| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Offline OSRM driving times for all 12 directions (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom Routing API for traffic and delays |
 | 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
 | — | **Rýchle Menu** | Two pages of 4×3 tiles, editable order and visibility |
 

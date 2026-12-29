@@ -41,7 +41,7 @@ Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reš
 
 ## Domov a oznamy
 
-**Domov** je nová úvodná obrazovka s číslom 19. Ťuknutím na čas otvoríš pôvodné Hodiny. Ďalšie skratky vedú na počasie, internet, dopravu, 3D tlač, kalendár, oznamy a miestny radar. Stredná karta zobrazuje počet cestných obmedzení v oblasti a po načítaní údajov TomTom čas jazdy z Hamuliakova do Bratislavy.
+**Domov** je nová úvodná obrazovka s číslom 19. Ťuknutím na čas otvoríš pôvodné Hodiny. Ďalšie skratky vedú na počasie, internet, dopravu, 3D tlač, kalendár, oznamy a miestny radar. Stredná karta ukazuje čas jazdy z Hamuliakova do Bratislavy. Ťuknutím na ňu otvoríš **Doprava → Časy jázd**.
 
 Pri pôvodnom predvolenom nastavení sa Domov otvorí automaticky. Ak už máš uložené poradie všetkých 19 obrazoviek, nové štyri pribudnú na konci. Pri vlastnom výbere menšieho počtu obrazoviek zapni v správe cez **Menu** položky **Domov**, **Oznamy**, **Doprava** a **V kinách**. Ako úvodnú zvoľ **Domov**. V súbore `config.json` majú tieto obrazovky čísla 19 až 22. Pre ručný výber pôvodných Hodín nastav `display.menu_version` na 2 a `display.start_view` na 2.
 
@@ -59,7 +59,9 @@ Hlásenia pochádzajú z [mapy SSC](https://www.zjazdnost.sk/map/view.html). Apl
 
 **Časy jázd** ponúkajú šesť trás medzi štyrmi mestami a obcami. Vpravo hore prepínaš strany, tlačidlom **Otočiť** zmeníš smer. Ťuknutím na trasu zobrazíš QR kód pre Google Maps aj bez kľúča. Trasy vedú medzi pevnými bodmi v obciach.
 
-Pre časy jázd, kilometre a zdržanie nastav vlastný [TomTom Routing API kľúč](https://developer.tomtom.com/) v mobilnej správe v **Nastaveniach** alebo v `traffic.tomtom_key`. Po uložení reštartuj aplikáciu. Údaje sa obnovujú približne každých 15 minút. Pri zapnutom TomTom ide o 12 požiadaviek na obnovu, najviac približne 1 152 denne pri bežnom automatickom režime. Ručná obnova a reštart môžu spotrebu zvýšiť. Skontroluj kvóty a ceny svojho účtu. Po 30 minútach aplikácia starý čas jazdy skryje.
+**Aj bez API kľúča** sa okamžite zobrazia kilometre a orientačný čas pre všetkých dvanásť smerov. Označenie **cca** znamená uložený odhad bez aktuálnych kolón a uzávierok. Bratislavský bod je pri Hodžovom námestí. Odhady vychádzajú z [tabuľky OSRM](https://router.project-osrm.org/table/v1/driving/17.2533,48.0439;17.3127,48.0269;17.2372,48.0978;17.1077,48.1486?annotations=duration,distance) pre pevné súradnice v poradí Hamuliakovo, Šamorín, Rovinka, Bratislava. Mapové údaje © [prispievatelia OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL. Hodnoty sú súčasťou aplikácie, takže fungujú aj offline a medzi aktualizáciami sa nemenia.
+
+Pre čas podľa aktuálnej premávky a zdržanie nastav vlastný [TomTom Routing API kľúč](https://developer.tomtom.com/) v mobilnej správe v **Nastaveniach** alebo v `traffic.tomtom_key`. Po uložení reštartuj aplikáciu. Údaje sa obnovujú približne každých 15 minút. Pri zapnutom TomTom ide o 12 požiadaviek na obnovu, najviac približne 1 152 denne pri bežnom automatickom režime. Ručná obnova a reštart môžu spotrebu zvýšiť. Skontroluj kvóty a ceny svojho účtu. Ak je výsledok starší ako 30 minút alebo chýba, aplikácia pri danej trase zobrazí odhad s označením **cca**.
 
 ## V kinách
 
