@@ -190,7 +190,7 @@ class ServiceScheduler:
             if req_call:
                 fetch_flight_route(self.state, req_call)
 
-            on_view = (self.state.view_id == VIEW_FLIGHTS and not self.state.launcher_open)
+            on_view = self.state.viewing(VIEW_FLIGHTS)
             force = self.state.force_flight_refresh.is_set()
             now = time.monotonic()
 

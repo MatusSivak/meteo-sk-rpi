@@ -143,7 +143,7 @@ def run_orbit(cfg, state):
                 state.orbit_index = state.orbit_names.index(selected) if selected in state.orbit_names else 0
         with state.lock:
             index, lat, lon = state.orbit_index, state.home_lat, state.home_lon
-            active = state.view_id == VIEW_ORBIT and not state.launcher_open
+            active = state.viewing(VIEW_ORBIT)
         if active:
             try:
                 sat = sats[index]

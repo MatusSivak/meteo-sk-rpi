@@ -121,6 +121,12 @@ Or run in a desktop window (requires `pygame`):
 .venv/bin/python main.py --backend pygame
 ```
 
+## Local web portal
+
+Once mobile administration is enabled, open **Prehľad → Otvoriť webový portál** or append `/portal` to the local HTTPS origin. It uses the same login, server and configured app order. Browsing on a phone or desktop leaves the Pi screen alone. Use **Zobraziť na Pi** to open an app there. Plug switches, playback commands, measurements and read receipts act on shared services.
+
+The responsive pages use the Pi's existing data and workers. A visible camera, flight, satellite, plug or player page renews a 15-second activity window. The flight radius and satellite selection follow the device. Radar playback and lightning visibility are local to the browser. The portal remains on the private network.
+
 ## Live control from a phone
 
 In the authenticated local HTTPS panel, tap the preview or **Ovládať displej** in **Prehľad**. Tap, hold or swipe on the enlarged image to control the physical dashboard, including its device controls. Rotate the phone for a larger target. **Zavrieť** returns to the overview without changing the displayed app.

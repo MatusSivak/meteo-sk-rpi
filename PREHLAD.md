@@ -60,6 +60,18 @@ V hlavnom menu na displeji ťukni vľavo hore na **Stmievanie Zap** alebo **Stmi
 
 Zmena sa ukladá do `display.auto_night_dim` v `config.json` a platí aj po reštarte. Ak vidíš **Neuložené**, ostalo pôvodné nastavenie. Skontroluj oprávnenia na zápis do priečinka s konfiguráciou. V mobile nájdeš rovnakú voľbu v **Nastavenia → Displej → Nočné stmievanie**.
 
+## Webový portál pre mobil a počítač
+
+Pripoj sa k domácej Wi-Fi a v mobilnej správe otvor **Prehľad → Otvoriť webový portál**. Priama adresa je HTTPS adresa tvojej správy doplnená o `/portal`, napríklad `https://192.168.0.203:8080/portal`. Prihlás sa rovnakým heslom. V prehliadači môžeš použiť **Pridať na plochu**.
+
+- Zo spodnej lišty otvoríš Domov, Počasie, Dopravu alebo Aplikácie. Ponuka vychádza z nastavení viditeľnosti a poradia na Pi. Hodiny otvoríš cez riadok s meninami.
+- Aplikácie v portáli prezeráš nezávisle od displeja. Na otvorenie rovnakej aplikácie na zariadení použi **Zobraziť na Pi**. Vo Fotorámiku tým zobrazíš vybranú fotku. Prezentáciu a nahrávanie nájdeš pod **Pridať a spravovať fotky**.
+- Na radare si môžeš prehrávať snímky a zapínať blesky nezávisle od Pi. Flight Radar používa nastavený dosah zariadenia a stránka preletov zobrazuje vybraný satelit. Pri kamerách ide o obnovované snímky. Po zatvorení stránky záujem portálu o živé údaje vyprší do 15 sekúnd.
+- Zmena stavu zásuvky, ovládanie Spotify, označenie oznamov či ručné spustenie merania ovplyvňujú spoločné zariadenia a služby. Na prepnutie zásuvky treba potvrdiť jej názov. Vlastný čas príchodu, seriály a ďalšie nastavenia nájdeš cez ikonu správy vpravo hore.
+- Priame ovládanie dotykovej obrazovky ostáva dostupné cez **Aplikácie → Ovládať displej**. Odhlásenie v ponuke Aplikácie ukončí aj reláciu správy v tom istom prehliadači.
+
+Portál beží na Pi a používa existujúcu lokálnu HTTPS službu. Nevyžaduje ďalší otvorený port ani samostatný účet. Obsahuje aj súkromné údaje, preto ho nesprístupňuj cez internet.
+
 ## Ovládanie displeja z mobilu
 
 V mobilnej správe otvor **Prehľad** a ťukni na snímku alebo na **Ovládať displej**. Zväčšený náhľad sa obnovuje približne každých 0,4 sekundy. Na šírku máš väčšiu plochu na presné dotyky.

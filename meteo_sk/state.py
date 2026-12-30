@@ -351,6 +351,7 @@ class AppState:
         self.tonight_wake = threading.Event()
         self.frame = PhotoFrame()
         self.pending_app = None
+        self.portal_until: dict[int, float] = {}
         self.dynamic_home = True
         self.info_card = None
         self.demo = False
@@ -410,6 +411,12 @@ class AppState:
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)
+
+    def viewing(self, view: int) -> bool:
+        """On-demand workers also serve a portal tab while it keeps polling."""
+        with self.lock:
+            return ((self.view_id == view and not self.launcher_open)
+                    or self.portal_until.get(view, 0) > time.monotonic())
 
     def bump(self) -> None:
         with self.lock:

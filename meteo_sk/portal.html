@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a111c">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Meteo SK · Domov</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0a111c;--panel:#131f2f;--line:#253446;--muted:#a2b3c9;--a:#64e4ca;--blue:#77baff;--gold:#ffca76}
+body{margin:0;color:#f4f8ff;background:var(--bg);font:15px/1.45 system-ui,sans-serif}
+body,button,a{-webkit-tap-highlight-color:transparent}
+main,header,nav{max-width:970px;margin:auto;padding:0 16px}
+main{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+header,.row,.head,.tools,nav,.stats,.tab,.between,.actions{display:flex;align-items:center;gap:10px}
+header{padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:19px}
+header .icon{color:var(--a)}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;letter-spacing:-.7px;line-height:1.28}
+h2{font-size:18px;letter-spacing:-.45px}
+h3{font-size:15px}
+small,.sub,.note,time{font-size:13px;color:var(--muted)}
+small{display:block}
+.note{margin:10px 0}
+a,button{font:inherit;text-decoration:none;color:inherit;cursor:pointer}
+a{display:block}
+button,.btn{border:1px solid var(--line);background:#19283b;border-radius:13px;min-height:44px;padding:10px 13px;font-weight:600;font-size:14px;text-align:center}
+button:active,a:active{opacity:.68}
+button:disabled{opacity:.45}
+:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+svg{display:block;flex-shrink:0}
+.icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:39px;height:39px;border-radius:13px;background:color-mix(in srgb,currentColor 11%,transparent);color:var(--a)}
+.tools{margin-left:auto;gap:6px}
+.tools a,.round{width:42px;height:42px;display:grid;place-items:center;position:relative;background:var(--panel);border-radius:50%;border:1px solid var(--line);color:#e4ecfc}
+#badge:not(:empty){position:absolute;top:-3px;right:-2px;border-radius:12px;padding:1px 5px;background:#ff836d;color:#280c04;font-size:11px;font-weight:750}
+footer{position:fixed;bottom:0;left:0;right:0;z-index:3;background:#101b2a;border-top:1px solid #293648;padding-bottom:env(safe-area-inset-bottom)}
+nav{padding:7px;gap:0;justify-content:center}
+nav a{min-width:0;flex:1;display:grid;justify-items:center;gap:4px;padding:5px 0;font-weight:550;font-size:12px;color:var(--muted)}
+nav a.active{color:var(--a)}
+nav a.active svg{filter:drop-shadow(0 0 7px #64e4ca55)}
+.between,.head{justify-content:space-between}
+.head{margin:21px 0 11px}
+.head a,.link,.mint{font-size:13px;color:var(--a);font-weight:600}
+.panel,.hero,.stat,.app,dialog{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.panel{padding:15px}
+.panel+.panel,.panel+.actions,.actions+.panel,.panel+.stats,.stats+.panel,.hero+.stats,.hero+.panel,.hero+.row,.panel+.tab{margin-top:13px}
+.row{padding:13px 0;gap:12px;text-align:left;width:100%;background:none;border:none;border-radius:0;font:inherit}
+.row:first-child{padding-top:0}
+.row:last-child{padding-bottom:0}
+.row+.row{border-top:1px solid var(--line)}
+.panel>a+a{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.columns>div>a>.row{margin-top:12px}
+.columns .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app strong{overflow-wrap:anywhere;min-width:0}
+main>.head:first-child{margin-top:0}
+.photo+.head{margin-top:14px}
+#map{object-fit:contain}
+.scale{height:6px;border-radius:4px;background:linear-gradient(to right,#61ddbd 0 16%,#c2e472 16% 33%,#ffd173 33% 50%,#fa9867 50% 66%,#fa6f79 66% 83%,#b47aeb 83%);margin:18px 1px 9px;position:relative}
+.scale i{position:absolute;height:12px;top:-3px;border-radius:4px;width:5px;border:1px solid #131f2f;background:white}
+.row>:nth-child(2){min-width:0}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.row strong,.row b,.stat b,.app strong{display:block}
+.right{text-align:right}
+.val{font-weight:650;font-size:16px;white-space:nowrap;letter-spacing:-.4px}
+.gold{color:var(--gold)}
+.hero{border:0;background:#172b44}
+.sky{position:relative;overflow:hidden;isolation:isolate;padding:19px 19px 16px;min-height:174px;display:flex;flex-direction:column;justify-content:center}
+.sky>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.temp{font-size:56px;font-weight:620;letter-spacing:-3px;line-height:1.15}
+.cond{font-size:18px;line-height:1.6;font-weight:600}
+.sky small{color:#e1f1ff}
+.sky .high{font-size:13px;font-weight:550;margin-top:8px}
+.hours{display:grid;grid-template-columns:repeat(6,1fr);background:linear-gradient(180deg,#1d3852,#16273d);padding:14px 5px;gap:1px}
+.hours div{display:grid;justify-items:center;gap:5px;font-weight:600;font-size:14px}
+.hours small{font-size:11px;font-weight:500;color:#c0d0e3}
+.stats{align-items:stretch;gap:9px}
+.stat{padding:13px 12px;flex:1;min-width:0;border-radius:17px}
+.stat .label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:550;color:#bfccdc}
+.stat b{font-size:23px;margin-top:6px;line-height:1.3;letter-spacing:-.8px}
+.stat small{font-size:12px}
+.stat svg.chart{margin-top:9px}
+.alert{padding:12px 14px;background:#35291d;color:#ffd193;border-radius:15px;display:flex;gap:10px;align-items:center;font-size:13px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:10px}
+.app{display:flex;gap:9px;min-height:92px;align-items:flex-start;justify-content:center;flex-direction:column;padding:13px 14px;font-size:14px;border-radius:16px}
+.app strong{font-weight:580}
+.tab,.actions{gap:7px;margin:12px 0;flex-wrap:wrap}
+.tab{padding:4px;border-radius:14px;background:#111e2f}
+.tab>*{border:0;background:transparent;color:var(--muted);flex:1;text-align:center;border-radius:11px;padding:10px 4px;min-height:40px;font-size:13px;font-weight:600}
+.tab .on,.primary{background:#204440;color:var(--a)}
+.actions>*{flex:1;min-width:max-content}
+.actions .btn{display:flex;justify-content:center;gap:8px;align-items:center}
+.photo,.map{width:100%;height:auto;border-radius:15px;display:block;background:var(--panel);min-height:60px}
+.map{aspect-ratio:480/284}
+.chart{width:100%;height:auto;overflow:visible}
+.cover{width:min(70%,275px);border-radius:16px;margin:0 auto 15px;display:block}
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.gallery button{padding:0;overflow:hidden}
+.gallery img{width:100%;aspect-ratio:1.5;object-fit:cover;display:block}
+progress,input[type=range]{accent-color:var(--a);width:100%;height:16px}
+.big{font-size:32px;letter-spacing:-1.3px;font-weight:650}
+#toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#caf8ef;color:#052524;border-radius:14px;padding:12px 16px;z-index:5;max-width:92%;width:max-content;font-size:14px}
+#toast:empty{display:none}
+#offline{background:#553c20;text-align:center;color:#ffddac;padding:9px;font-size:13px}
+dialog{max-width:min(94%,480px);max-height:85dvh;overflow:auto;color:inherit}
+dialog::backdrop{background:#030912dc}
+dialog p{margin:12px 0}
+.rating{color:var(--gold);font-size:14px;min-width:48px;text-align:right}
+@media(min-width:540px){.grid{grid-template-columns:repeat(4,1fr)}.stat{padding:16px}.sky{min-height:224px;padding:26px}.temp{font-size:72px}}
+@media(min-width:760px){.columns{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:start}.columns>div>:first-child{margin-top:0}.single{max-width:680px;margin:auto}.sky{min-height:230px}nav{max-width:660px}.app{flex-direction:row;align-items:center;justify-content:start;min-height:76px}}
+@media(max-width:365px){main,header{padding-left:10px;padding-right:10px}.stat{padding:11px 8px}.stat b{font-size:20px}.stat .label{gap:4px;font-size:11px}.stats{gap:6px}.row{gap:8px}.panel{padding:12px}.temp{font-size:49px}.tools a{width:38px;height:38px}.tools{gap:4px}h1{font-size:19px}}
+</style>
+</head>
+<body>
+<div id="offline" role="status" hidden>Spojenie s Pi je prerušené. Obnovujem…</div>
+<header></header>
+<main id="content"><p class="note">Načítavam portál…</p></main>
+<footer><nav aria-label="Navigácia"></nav></footer>
+<div id="toast" role="status"></div>
+<dialog id="detail"><div class="between"><h2>Detail titulu</h2><button id="close">Zavrieť</button></div><article></article></dialog>
+<script src="/portal.js"></script>
+</body></html>

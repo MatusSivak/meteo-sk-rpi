@@ -1,0 +1,462 @@
+'use strict';
+const $=q=>document.querySelector(q);
+const content=$('#content'), dialog=$('#detail');
+let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
+const tz='Europe/Bratislava';
+const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
+const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
+const short=iso=>new Date(iso+'T12:00:00Z').toLocaleDateString('sk-SK',{timeZone:tz,weekday:'short',day:'numeric',month:'numeric'});
+const num=(n,dec=1)=>n==null?'—':Number(n).toLocaleString('sk-SK',{maximumFractionDigits:dec});
+const deg=n=>num(n)+'°';
+const fmtSec=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+// Only markup built by this tag is trusted. Service and user text is escaped by default.
+class Markup{constructor(value){this.value=value}}
+const escapeText=v=>v instanceof Markup?v.value:Array.isArray(v)?v.map(escapeText).join(''):
+ String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+function h(parts,...values){return new Markup(parts.reduce((s,p,i)=>s+(i?escapeText(values[i-1]):'')+p,''))}
+const paths=[
+ 'M3 6h12v12H3z M15 10l6-3v10l-6-3',
+ 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10',
+ 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+ 'M3 5h18v16H3zM7 3v5m10-5v5M3 11h18M7 15h2m4 0h2',
+ 'M22 2L2 10l8 3 4 8zM10 13l6-6',
+ 'M8 3v6m8-6v6M5 9h14v2a7 7 0 0 1-14 0zM12 18v4',
+ 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ 'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+ 'M6 19a4 4 0 0 1 0-8 6 6 0 0 1 11-2 5 5 0 0 1 0 10z',
+ 'M3 18l6-8 4 4 8-10M15 4h6v6',
+ 'M3 5h18v16H3zM7 3v5m10-5v5M3 11h18M7 15h10',
+ 'M3 8h10a3 3 0 1 0-3-3M2 12h17a2 2 0 1 0-2-2M4 16h10a3 3 0 1 1-3 3',
+ 'M21 12a9 9 0 1 1-9-9M12 12l8-8M17 12a5 5 0 1 1-5-5',
+ 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 12l7-7M3 12h4m10 0h4M12 3v4m0 10v4',
+ 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 3q-8 9 0 18 8-9 0-18M3 12h18',
+ 'M3 5h18v14H3zM3 9h18M8 5L5 9m9-4-3 4m9-4-3 4m-7 3 4 2-4 2z',
+ 'M3 18a10 10 0 1 1 18 0M12 15l5-6M5 13h1m6-7v1m6 6h1',
+ 'M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M5 12C-9 27 32 6 19 9',
+ 'M3 21h11M5 21V3h8v18M6 10h6m1 3h2c4 0 0 6 4 6 3 0 1-10 1-10l-4-5',
+ 'M3 11l9-8 9 8v10h-6v-7H9v7H3z',
+ 'M5 10a7 7 0 1 1 14 0v5l2 3H3l2-3zM10 21h4',
+ 'M3 16v-5l3-6h12l3 6v6H3zM3 11h18M6 14h2m8 0h2M5 17v3m14-3v3',
+ 'M3 9h18v11H3zM3 9L2 5l18-3 1 4zM8 5l3 3m4-4 3 3',
+ 'M3 5h18v14H3zM10 9l5 3-5 3z',
+ 'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M16 8h1',
+ 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ 'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
+ 'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ 'M15 5l-7 7 7 7',
+ 'M3 4h18v13H3zM12 17v4M8 21h8'
+];
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
+const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
+const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
+const panel=body=>h`<div class="panel">${body}</div>`;
+const empty=message=>panel(h`<small>${message||'Údaje zatiaľ nie sú dostupné.'}</small>`);
+const head=(name,id)=>h`<div class="head"><h2>${name}</h2>${has(id)?h`<a href="#${id}">Všetko ›</a>`:''}</div>`;
+const row=(title,sub,value='',id=null)=>h`<div class="row">${id==null?'':tile(id)}<div class="grow"><strong>${title}</strong><small>${sub}</small></div><div class="right">${value}</div></div>`;
+const link=(v,body)=>has(v)?h`<a href="#${v}">${body}</a>`:body;
+const href=(url,body)=>/^https:\/\/[^/]+\/./i.test(url)?h`<a href="${url}" target="_blank" rel="noopener noreferrer">${body}</a>`:body;
+const cards=(list,msg)=>list.length?panel(list.map(x=>href(x.link,row(x.title,x.body,h`<span class="rating">${x.tag}</span>`)))):empty(msg);
+const stat=(id,label,value,meta,plot='')=>h`<a class="stat" href="#${id}"><div class="label">${icon(id,16,colors[id])}${label}</div><b>${value}</b><small>${meta}</small>${plot}</a>`;
+const stats=items=>h`<div class="stats">${items}</div>`;
+const action=(name,label)=>h`<button data-action="${name}">${label}</button>`;
+const tabs=labels=>h`<div class="tab">${labels.map((v,i)=>h`<button data-tab="${i}" class="${i===tab?'on':''}">${v}</button>`)}</div>`;
+const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning);
+const media=(id,desc,version='',cls='photo')=>h`<img class="${cls}" src="${image(id)+'&v='+version}" alt="${desc}">`;
+const note=txt=>h`<p class="note">${txt}</p>`;
+const external=(url,txt)=>h`<a class="btn" href="${url}">${txt}</a>`;
+
+function sky(daylight,rain){
+ const top=rain?'#344d68':daylight?'#2d73a9':'#202958',low=rain?'#81919e':daylight?'#f7c58b':'#82679b';
+ return h`<svg viewBox="0 0 400 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+ <defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${low}"/></linearGradient>
+ <linearGradient id="shade"><stop stop-color="#102c48"/><stop offset=".62" stop-color="#132f4d" stop-opacity=".22"/><stop offset="1" stop-color="#1b3654" stop-opacity="0"/></linearGradient>
+ <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#6297ac"/><stop offset="1" stop-color="#1d3852"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffdc8c" stop-opacity=".85"/><stop offset="1" stop-color="#ffe2b7" stop-opacity="0"/></radialGradient>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h400v190H0z"/>
+ ${rain?'':daylight?h`<circle cx="305" cy="69" r="85" fill="url(#glow)"/><circle cx="305" cy="69" r="29" fill="#ffebae"/>`:
+ h`<path fill="#f3edcd" d="M316 41a22 22 0 1 0 14 30q-28 4-14-30"/><path stroke="white" d="M209 38h2m80 9h2m65-16h2m-11 38h1m-83-14h2m-43-35h1"/>`}
+ <path d="M211 69q4-7 18-6 9-20 27-9 18-24 35 1 11 0 15 8l33 4zM327 36q5-6 16-6 22-16 32 1l24 5z" fill="#f5f4e3" opacity=".58"/>
+ <path d="M120 105l50-22 37 15 23-5 19 4 25-8 16 5 12-2 20 9 45-18 33-4v53H120" fill="#506d89" opacity=".63"/>
+ <path d="M100 133L193 101l65 12 38-4 42 5 62-25v58H100" fill="#335974"/>
+ <path d="M0 130h400v60H0" fill="url(#lake)"/>
+ <path fill="#1e4057" d="M0 126l124-36 88 39 62 8H0M400 102l-43 18-82 10 125 3z"/>
+ <path stroke="#d7e4dc" stroke-linecap="round" opacity=".68" d="M262 140h35m-47 4h29m12 0h12m-27 4h24m-40 6h62m-79 7h30m18 4h61m-54 9h18m-131-24h25m134-11h38"/>
+ <path fill="#f9edcf" d="M331 117v31h-15zM333 122l9 25h-9z"/><path d="M313 150h32l-6 5h-20z" fill="#213954"/>
+ <path d="M400 147l-11-3-32 19-43 9-40 18h126M0 124l106 19 72 35 82 12H0" fill="#163249"/>
+ <path d="M238 82q5-3 11 1 3-6 10-6m-43-39q5-1 8 3 2-4 7-5m119 42q4-3 8 1 1-5 6-5" stroke="#243d55" stroke-width="1.8" fill="none"/>
+ <path fill="url(#shade)" d="M0 0h400v190H0z"/></svg>`;
+}
+function weatherIcon(code){
+ return h`<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+ ${code<=2?h`<circle cx="15" cy="12" r="7" fill="#ffcc5e" stroke="#ffdc81" stroke-width="2"/>`:''}
+ ${code>0?h`<path d="M6 20a5 5 0 0 1 0-10 7 7 0 0 1 13 1 5 5 0 1 1 1 9" fill="#dbe9f7"/>`:''}
+ ${code>=50?h`<path d="M9 22l-1 3m6-3-1 3m6-3-1 3" stroke="#75ceff" stroke-width="2" stroke-linecap="round"/>`:''}</svg>`;
+}
+function hero(w){
+ if(!w)return empty('Čakám na predpoveď počasia.');
+ const today=w.days[0];
+ return h`<div class="hero">${link(8,h`<div class="sky">${sky(w.is_day,w.wmo>=45)}
+ <div class="temp">${deg(w.temp)}</div><div class="cond">${w.label}</div>
+ <small>Pocitovo ${deg(w.feels_like)}</small>
+ <div class="high">${today?'↑ '+deg(today.t_max)+'　↓ '+deg(today.t_min):''}</div></div>`)}
+ ${w.hours.length?link(9,h`<div class="hours">${w.hours.slice(0,6).map(x=>h`<div><small>${String(x.hour).padStart(2,'0')}:00</small>${weatherIcon(x.wmo)}${deg(Math.round(x.temp))}</div>`)}</div>`):''}</div>`;
+}
+function chart(points,color='#68e3cb',mini=false){
+ const vals=points.filter(v=>v!=null);
+ if(!vals.length)return '';
+ const high=Math.max(...vals),low=Math.min(...vals),height=mini?34:95,width=mini?105:340;
+ let start=true;
+ const path=points.map((y,i)=>{
+  if(y==null){start=true;return ''}
+  const op=start?'M':'L';start=false;
+  return op+(width*i/Math.max(1,points.length-1)).toFixed(1)+' '+(height-4-(height-8)*(y-low)/(high-low||1)).toFixed(1);
+ }).join(' ');
+ return h`<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Minimum ${num(low)}, maximum ${num(high)}">
+ <path d="M0 4H${width}M0 ${height/2}H${width}M0 ${height-4}H${width}" stroke="#2b394b" fill="none"/>
+ <path d="${path}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+}
+
+function listEvents(items){
+ return items.map(x=>row(x.summary,[day(x.start_ts),x.location].filter(Boolean).join(' · '),
+  x.all_day?'Celý deň':date(x.start_ts),3));
+}
+function waste(items){
+ return items.map(x=>row(x.name,'Odvoz odpadu',short(x.date),7));
+}
+function warning(d){
+ return d.warning?h`<div class="alert">${icon(20,18)}${d.warning.event} · ${d.warning.level}. stupeň ${d.warning.until}</div>`:'';
+}
+function home(d){
+ const speed=d.samples?.at(-1),trip=d.routes?.[0];
+ const quick=[];
+ if(trip)quick.push(stat(21,'Bratislava',trip.tag,trip.live?'S premávkou':'Odhad',h`<svg class="chart" viewBox="0 0 100 32" aria-hidden="true">
+ <path d="M7 25h39c11 0 11-16 21-16h25" fill="none" stroke="#77baff" stroke-width="2.5" stroke-dasharray="4 2"/>
+ <circle cx="7" cy="25" r="4" fill="#77baff"/><circle cx="92" cy="9" r="5" stroke="#77baff" stroke-width="2" fill="#131f2f"/></svg>`));
+ if(has(16))quick.push(stat(16,'Internet',speed?num(speed[1]):'—','Mb/s',chart(d.samples.map(v=>v[1]),colors[16],true)));
+ if(has(11)&&d.air)quick.push(stat(11,'Ovzdušie',d.air.aqi,d.air.label,h`<div class="scale"><i style="left:${Math.min(96,Math.max(0,d.air.aqi/1.2))}%"></i></div>`));
+ const agenda=[];
+ if(d.events?.length)agenda.push(link(3,listEvents(d.events.slice(0,2))));
+ if(d.waste?.length)agenda.push(link(7,waste(d.waste.slice(0,1))));
+ if(d.tonight?.[0]?.length)agenda.push(link(23,row('Na večer',d.tonight[0][0].title,d.tonight[0][0].tag,23)));
+ const picks=[13,4,0,24].filter(has);
+ const alarm=d.notices?.filter(x=>x.unread).length||0;
+ return h`<div class="columns"><div>${hero(d.weather)}${quick.length?stats(quick):''}
+ ${warning(d)}
+ ${link(2,h`<div class="row">${tile(2)}<div class="grow">Meniny má ${d.nameday}</div><b data-clock>${date(d.at)}</b> ›</div>`)}
+ </div><div>
+ ${d.plan?h`${head('Najbližší odchod',21)}${link(21,panel(row(d.plan.city,'Príchod o '+d.plan.arrival,h`<b class="mint val">${d.plan.leave}</b>`,21)))}`:''}
+ ${agenda.length?h`${head('Na programe',3)}${panel(agenda)}`:''}
+ ${d.album?.current?h`${head('Fotorámik',24)}${link(24,h`<img class="photo" src="${image(24,d.album.current)}" alt="Aktuálna fotka">`)}`:
+ d.printer?.online?h`${head('3D tlač',1)}${link(1,panel(h`${row(d.printer.model,d.printer.filename,num(d.printer.progress,0)+' %',1)}<progress value="${d.printer.progress}" max="100"></progress>`))}`:''}
+ ${alarm?link(20,h`<div class="row">${tile(20)}<div class="grow">Neprečítané oznamy</div><b>${alarm} ›</b></div>`):''}
+ ${picks.length?h`${head('Rýchly prístup')}${grid(picks)}`:''}
+ </div></div>`;
+}
+function grid(group){
+ return h`<div class="grid">${group.map(i=>h`<a class="app" href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div>`;
+}
+function apps(){
+ return h`${menu.pages.map(([name,group])=>h`${head(name)}${grid(group)}`)}
+ ${head('Raspberry Pi')}<div class="actions">${external('/#ovladanie','Ovládať displej')}</div>`;
+}
+function forecast(d){
+ const w=d.weather;
+ if(view===2)return h`${panel(h`<div class="big" data-clock>${date(d.at)}</div>${row('Meniny',d.nameday,'',3)}
+ ${row('Mesiac',d.moon[1],d.moon[0]+' %',14)}${w?row('Slnko','Východ a západ',w.sunrise+' – '+w.sunset,8):''}`)}${warning(d)}`;
+ if(view===11){
+  const a=d.air;
+  if(!a)return empty();
+  return h`${panel(h`<small>Európsky index kvality ovzdušia</small><div class="big">${a.aqi} · ${a.label}</div>
+  ${row('Jemné častice','PM2,5',num(a.pm25)+' µg/m³')}
+  ${row('Prach','PM10',num(a.pm10)+' µg/m³')}
+  ${row('Ozón','O₃',num(a.o3)+' µg/m³')}
+  ${row('Oxid dusičitý','NO₂',num(a.no2)+' µg/m³')}
+  ${row('UV index','',num(a.uv))}
+  ${row('Peľ',['','Jelša','Breza','Trávy','Palina'][a.pollen_kind],num(a.pollen_max)+' zŕn/m³')}`)}`;
+ }
+ if(!w)return empty();
+ const hourly=w.hours.map(x=>row(String(x.hour).padStart(2,'0')+':00 · '+x.label,'Zrážky '+x.rain_prob+' % · '+num(x.rain_mm)+' mm',deg(x.temp),9));
+ const days=w.days.map(x=>row(short(x.date_str),x.label+' · '+x.rain_prob+' %',deg(x.t_min)+' až '+deg(x.t_max),10));
+ if(view===9)return hourly.length?panel(hourly):empty();
+ if(view===10)return days.length?panel(days):empty();
+ return h`<div class="columns"><div>${hero(w)}${warning(d)}
+ ${head('Aktuálne')}
+ ${panel([row('Vietor',w.wind,num(w.wind_kmh)+' km/h',11),row('Vlhkosť','',num(w.humidity)+' %'),row('Tlak','',w.pressure+' hPa'),row('Slnko','Východ a západ',w.sunrise+' – '+w.sunset)])}
+ ${note('Aktualizované '+day(w.updated_at)+' o '+date(w.updated_at))}
+ </div><div>${head('Predpoveď',10)}${days.length?panel(days):empty()}
+ ${head('Ďalšie prehľady')}${grid([9,11,13,12,14,17].filter(has))}</div></div>`;
+}
+function traffic(d){
+ const p=d.plan, diff=d.routes[1].minutes-d.routes[2].minutes;
+ return h`${p?panel(h`<small>Cieľ · ${p.city} · príchod o ${p.arrival}</small>
+ <div class="big">${p.leave}</div><small>Cesta ${p.duration} · rezerva ${p.buffer} min</small>`):''}
+ ${head('Z Hamuliakova')}
+ ${panel(d.routes.map(r=>href(r.link,row(r.city,h`${r.via?h`Cez ${r.via}<br>`:''}${r.body.split('  •  ').slice(r.via?1:0).join(' · ')}`,h`<b class="val">${r.tag}</b><small>Mapa ›</small>`,21))))}
+ ${note(diff?'Do Rovinky je '+(diff>0?'cez Šamorín a R7':'cez Kalinkovo a Dunajskú Lužnú')+' o '+Math.abs(diff)+' min rýchlejšie.':'Obe trasy do Rovinky trvajú rovnako dlho.')}
+ <div class="actions">${action('refresh','Obnoviť dopravu')}${external('/#nastavenia','Nastaviť príchod')}</div>
+ ${head('Stav ciest · SSC')}${cards(d.roads,d.roadsAt?'Žiadne hlásenia v okolí.':'Čakám na hlásenia z ciest.')}
+ ${note('Živá premávka TomTom · odhady OSRM © OpenStreetMap contributors')}`;
+}
+function internet(d){
+ if(!d.internet)return empty('Meranie internetu je vypnuté.');
+ const s=d.net,x=d.samples.at(-1),values=d.samples.filter(x=>d.at-x[0]<[1,6,24,168,720][tab]*3600);
+ return h`${stats([stat(16,'Sťahovanie',num(x?.[1]),'Mb/s'),stat(16,'Odosielanie',num(x?.[2]),'Mb/s')])}
+ ${tabs(['1 h','6 h','24 h','7 dní','30 dní'])}
+ ${values.length?panel([1,2].map((k,i)=>{
+ const v=values.map(x=>x[k]),valid=v.filter(y=>y!=null);
+ if(!valid.length)return '';
+ return h`<div class="between"><strong>${i?'Odosielanie':'Sťahovanie'}</strong><small>${num(Math.min(...valid))} – ${num(Math.max(...valid))} Mb/s</small></div>
+ ${chart(v,i?colors[21]:colors[16])}<div class="between note"><time>${date(values[0][0])} · ${day(values[0][0])}</time><time>${date(values.at(-1)[0])} · ${day(values.at(-1)[0])}</time></div>`;
+ })):empty('Za toto obdobie zatiaľ nie sú merania.')}
+ ${head('Kvalita pripojenia')}
+ ${panel([row('Odozva','Ping',num(s.ping)+' ms'),row('Kolísanie','Jitter',num(s.jitter)+' ms'),row('Strata paketov','',num(s.loss)+' %'),row('Dostupnosť','Za posledných 24 hodín',num(s.uptime,2)+' %'),row('Výpadky','',s.outages??'—')])}
+ <div class="actions">${d.measuring?note('Prebieha meranie…'):action('measure','Zmerať teraz')}</div>`;
+}
+function fuel(d){
+ if(!d.fuel.length)return empty();
+ const rows=d.fuel.slice(tab?-52:-12),last=rows.at(-1),prev=rows.at(-2);
+ return h`${tabs(['12 týždňov','52 týždňov'])}
+ ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2><div class="big">${num(last[i],3)} €/l</div>
+ ${chart(rows.map(x=>x[i]),colors[i===1?18:21])}
+ ${row('50 litrov',prev?'Týždenná zmena '+num((last[i]-prev[i])*100,2)+' centov/l':'',num(last[i]*50,2)+' €')}`))}
+ ${note('Slovenský priemer · '+short(last[0])+' · Oil Bulletin / fuel-prices.eu')}`;
+}
+function flights(d){
+ const planes=d.planes;
+ const focus=planes.find(x=>x.call===selectedFlight)||planes[0];
+ const scope=h`<svg viewBox="0 0 320 286" class="chart" aria-label="Lety v okolí">
+ <circle cx="160" cy="142" r="130" fill="#0c1a2a"/>
+ <g stroke="#315371" fill="none">${[43,87,130].map(r=>h`<circle cx="160" cy="142" r="${r}"/>`)}
+ <path d="M30 142h260M160 12v260M68 50l184 184M68 234L252 50"/></g>
+ <circle cx="160" cy="142" r="4" fill="#6ce8cf"/>
+ <g fill="#a2c2d7" font-size="10" text-anchor="middle"><text x="160" y="10">N</text><text x="160" y="284">S</text><text x="22" y="145">W</text><text x="298" y="145">E</text></g>
+ ${planes.map((p,i)=>{
+ const x=160+(p.lon-d.center[1])*111*Math.cos(d.center[0]*Math.PI/180)*130/d.range,y=142-(p.lat-d.center[0])*111*130/d.range;
+ return h`<g data-flight="${i}" style="cursor:pointer" transform="translate(${x} ${y})" fill="${focus===p?'#ffcd76':'#72cbff'}"><circle r="13" fill="transparent"/>
+ <path transform="rotate(${p.heading})" d="M0-10l2 7 8 5v2l-8-2v5l3 2v1h-10V9l3-2V2l-8 2V2l8-5z"/>
+ <text text-anchor="middle" font-size="9" y="21">${p.call}</text></g>`;
+ })}</svg>`;
+ return h`${panel(h`<div class="between"><strong>${'Lietadlá · '+planes.length}</strong><small>Okruh ${d.range} km</small></div>${scope}
+ ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+focus.route.airline:focus.aircraft_type,num(focus.dist_km)+' km',4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
+ ${d.age!=null?note('Aktualizácia pred '+d.age+' s'):note('Čakám na údaje ADS-B.')}
+ ${planes.length?panel(planes.map((p,i)=>h`<button class="row" data-flight="${i}"><div class="grow"><b>${p.call} · ${p.aircraft_type}</b><small>${num(p.alt_m)} m · ${num(p.speed_kmh)} km/h</small></div><b>${num(p.dist_km)} km</b></button>`)):''}`;
+}
+
+function radar(d){
+ if(!d.frames.length)return empty('Radarové snímky zatiaľ nie sú dostupné.');
+ radarIndex%=d.frames.length;
+ return h`<img id="map" class="map" src="${image(view,radarIndex)}&v=${d.frames[radarIndex]}" alt="Zrážky SHMÚ">
+ <div class="actions">${action('play',playing?'Pozastaviť':'Prehrať')}${action('lightning',lightning?'Skryť blesky':'Ukázať blesky')}</div>
+ <div class="tab">${d.frames.map((stamp,i)=>h`<button data-index="${i}" class="${i===radarIndex?'on':''}">${date(stamp)}</button>`).reverse()}</div>
+ ${note(d.at-d.frames[0]>1200?'Posledná snímka je staršia ako 20 minút.':'Zrážky a blesky · SHMÚ')}
+ ${grid([13,12,14].filter(i=>has(i)&&i!==view))}`;
+}
+function camera(d){
+ const p=d.printer;
+ const state={idle:'Pripravená',printing:'Tlačí',complete:'Hotovo',paused:'Pozastavená',preparing:'Príprava',error:'Chyba'};
+ return h`${d.camera?media(view,menu.names[view],d.at):empty('Čakám na aktuálnu snímku z kamery…')}
+ ${p?h`${head(p.model)}${p.online?panel(h`${row(state[p.state]||p.state,p.filename,num(p.progress)+' %',1)}
+ <progress value="${p.progress}" max="100"></progress>
+ ${row('Zostáva','',num(Math.ceil(p.time_left_s/60))+' min')}
+ ${row('Vrstva','',p.layer+' / '+p.total_layers)}${row('Dýza / podložka','',deg(p.nozzle_temp)+' / '+deg(p.bed_temp))}`):empty('Tlačiareň je offline.')}`:''}`;
+}
+function spotify(d){
+ const s=d.music;
+ if(!s.active)return empty(s.configured?'Čakám na aktívny prehrávač Spotify.':'Najprv pripoj Spotify na Pi.');
+ return panel(h`${s.cover?media(6,'Obal albumu',s.track,'cover'):''}<h2>${s.track}</h2><small>${s.artist} · ${s.album}</small>
+ <progress max="${s.duration_ms||1}" value="${s.progress_ms}"></progress>
+ <div class="between"><small>${fmtSec(s.progress_ms/1000)}</small><small>${fmtSec(s.duration_ms/1000)}</small></div>
+ <div class="actions">${action('prev','‹ Späť')}${action(s.playing?'pause':'play',s.playing?'Pauza':'Prehrať')}${action('next','Ďalej ›')}</div>
+ ${s.volume>=0?h`<label>Hlasitosť · ${s.volume} %<input id="volume" type="range" min="0" max="100" step="5" value="${s.volume}"></label>`:''}
+ ${row('Náhodné poradie',s.device,action('shuffle',s.shuffle?'Vypnúť':'Zapnúť'))}`);
+}
+function photos(d){
+ const a=d.album;
+ if(!a.ids.includes(photo))photo=a.current||a.ids[0];
+ return h`${photo?h`<img class="photo" src="${image(24,photo)}" alt="Vybraná fotka">
+ <div class="gallery">${a.ids.map(i=>h`<button data-photo="${i}"><img loading="lazy" src="/api/photos/${i}" alt="Fotka ${i}"></button>`)}</div>`:empty('Album je prázdny. V správe fotiek môžeš pridať zábery z mobilu.')}
+ <div class="actions">${external('/#fotky','Pridať a spravovať fotky')}</div>`;
+}
+function render(d){
+ switch(view){
+ case 19:return home(d);
+ case 2:case 8:case 9:case 10:case 11:return forecast(d);
+ case 0:case 1:return camera(d);
+ case 3:return d.events.length?panel(listEvents(d.events)):empty(d.calendarReady?'Žiadne nadchádzajúce udalosti.':'Kalendár zatiaľ nie je pripojený.');
+ case 4:return flights(d);
+ case 5:return d.plugs.length?panel(d.plugs.map(p=>row(p.name,p.online?p.model:'Offline',
+ h`<button type="button" class="${p.on?'primary':''}" data-plug="${p.id}" ${p.pending||!p.online?'disabled':''}>${p.pending?'Čakám…':p.on?'Vypnúť':'Zapnúť'}</button>`,5))):empty('Čakám na pripojené zásuvky Tapo.');
+ case 6:return spotify(d);
+ case 7:return h`${d.waste.length?panel(waste(d.waste)):empty('Žiadne plánované odvozy.')}${note('Cyklus komunálneho odpadu · '+d.cycle+' dní')}`;
+ case 12:case 13:return radar(d);
+ case 14:return d.satellite?h`${media(14,'Oblačnosť zo satelitu',d.satellite)}${note('SHMÚ / EUMETSAT · '+day(d.satellite)+' '+date(d.satellite))}`:empty();
+ case 15:return h`${tabs(['Filmy','Seriály'])}${note('Rebríček titulov pridaných za 48 hodín')}
+ ${d.chart[tab].length?panel(d.chart[tab].map((x,i)=>{
+ const previous=d.previous?.[tab]?.indexOf(x.title.toLowerCase());
+ const diff=previous===undefined?'':previous<0?'Nové':previous===i?'–':previous>i?'↑ '+(previous-i):'↓ '+(i-previous);
+ return h`<button class="row" data-film="${i}"><span class="icon">${i+1}</span><div class="grow"><b>${x.title}</b><small>${x.detail}</small></div><small>${diff}　›</small></button>`;
+ })):empty()}`;
+ case 16:return internet(d);
+ case 17:{
+ const o=d.orbit;
+ if(!o)return empty('Čakám na aktuálnu dráhu satelitu.');
+ return h`${media(17,d.sat,d.at)}${head(d.sat)}${panel([row('Výška','',num(o.height)+' km'),row('Rýchlosť','',num(o.speed)+' km/h'),row('Vzdialenosť','',num(o.distance)+' km'),o.pass?row('Najbližší viditeľný prelet',fmtSec(o.pass[1])+' min · '+o.pass[2]+'°',day(o.pass[0])+' '+date(o.pass[0])):note('Bez viditeľného preletu v najbližších dňoch.')])}`;
+ }
+ case 18:return fuel(d);
+ case 20:return d.notices.length?h`${panel(d.notices.map(x=>link(x.target,row(x.title,x.body,h`<small>${x.unread?'● ':''}${date(x.at)}</small>`,x.target))))}
+ <div class="actions">${action('read','Označiť všetky ako prečítané')}</div>`:empty('Žiadne nové oznamy.');
+ case 21:return traffic(d);
+ case 22:return h`${tabs(['Premiéry','Práve v kinách'])}${cards(d.releases[tab])}${note('Program kín CINEMAX')}`;
+ case 23:return h`${tabs(['Filmy na večer','Moje seriály'])}${cards(d.tonight[tab],d.notes[tab])}
+ ${tab?external('/#vecer','Spravovať sledované seriály'):note('Slovenské predplatné · TMDB a JustWatch')}`;
+ case 24:return photos(d);
+ default:return apps();
+ }
+}
+
+function message(text){
+ clearTimeout(toast);$('#toast').textContent=text;
+ toast=setTimeout(()=>$('#toast').textContent='',3600);
+}
+async function api(url,body,signal){
+ const res=await fetch('/api/'+url,{signal,cache:'no-store',...(body?{method:'POST',
+  headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(body)}:{})});
+ if(res.status===401){location.replace('/?portal=1'+location.hash);throw Error('Prihlás sa znova.')}
+ if(!res.ok)throw Error(res.status===409?'Údaje sa zmenili. Skús znova.':'Požiadavka sa nepodarila.');
+ return res.json();
+}
+function shell(){
+ const home=view===19, title=view===25?'Aplikácie':home?menu.place:menu.names[view];
+ document.title=title+' · Meteo SK';
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(27,24)}</a>`:
+ h`<a href="#${view===25?ids[0]:25}" class="round" aria-label="Späť">${icon(28)}</a>`}
+ <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
+ <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
+ <a href="/" aria-label="Správa displeja">${icon(26)}</a></div>`.value;
+ const nav=[...[19,8,21].filter(has),25];
+ const active=nav.includes(view)?view:25;
+ $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}">${icon(i,23)}${i===25?'Aplikácie':menu.names[i]}</a>`)}`.value;
+ content.className=[19,8,25].includes(view)?'':'single';
+}
+function paint(){
+ const count=data.notices?.filter(n=>n.unread).length;
+ if($('#badge')&&count!=null)$('#badge').textContent=count||'';
+ const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(29,17)} Zobraziť na Pi</button></div>`:'';
+ content.innerHTML=h`${render(data)}${cast}`.value;
+ if(view===25)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
+}
+async function refresh(){
+ clearTimeout(timer);
+ request?.abort();
+ if(view===25||document.hidden)return;
+ const job=request=new AbortController();
+ const timeout=setTimeout(()=>job.abort(),12000);
+ try{
+  const params=view===16?'?hours='+[1,6,24,168,720][tab]:'';
+  const fresh=await api('portal/'+view+params,null,job.signal);
+  if(job!==request)return;
+  const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
+    JSON.stringify(fresh.printer)===JSON.stringify(data.printer);
+  data=fresh;$('#offline').hidden=true;
+  if(unchangedCamera&&$('.photo')){
+   $('.photo').src=image(view)+'&v='+fresh.at;return;
+  }
+  if(!$('#volume:active')&&!dialog.open)paint();
+ }catch(err){
+  if(job!==request)return;
+  $('#offline').hidden=false;
+  if(!data)content.innerHTML=empty('Údaje sa nepodarilo načítať.').value;
+  if(!(err instanceof TypeError)&&err.name!=='AbortError')console.warn(err.message);
+ }finally{
+  clearTimeout(timeout);
+  if(job===request){
+   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000})[view]||15000;
+   timer=setTimeout(refresh,$('#offline').hidden?delay:4500);
+  }
+ }
+}
+function navigate(){
+ clearTimeout(timer);request?.abort();request=null;
+ if(dialog.open)dialog.close();
+ const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
+ view=has(target)?target:25;
+ data=null;tab=view===16?2:0;radarIndex=0;lightning=true;playing=false;selectedFlight=photo=null;
+ shell();window.scrollTo(0,0);
+ if(view===25){data={};$('#offline').hidden=true;paint();return}
+ content.innerHTML=note('Načítavam…').value;
+ refresh();
+}
+async function send(payload){
+ try{
+  if(payload.action==='logout'){
+   await api('logout',{});location.replace('/');return;
+  }
+  if(payload.action==='cast'){
+   if(view===24&&photo)await api('photos',{action:'show',ids:[photo]});
+   else await api('open',{id:view});
+   message('Otváram na displeji Pi.');return;
+  }
+  await api('portal/'+view,payload);
+  message(payload.action==='read'?'Označené ako prečítané.':'Požiadavka odoslaná.');
+ }catch(e){message(e.message)}
+ refresh();
+}
+async function detail(index){
+ const article=$('article');
+ article.textContent='Načítavam detail…';dialog.showModal();
+ try{
+  const x=await api('portal/15/detail?series='+tab+'&index='+index);
+  article.innerHTML=h`<h2>${x.title}</h2><p>${[x.year,x.runtime,x.rating&&x.rating+' / 10'].filter(Boolean).join(' · ')}</p>
+  ${x.cover?h`<img class="cover" src="data:image/jpeg;base64,${x.cover}" alt="">`:''}
+  <strong>${x.genres?.join(' · ')}</strong><p>${x.desc}</p>
+  ${x.providers?.length?h`<p>Predplatné na Slovensku · ${x.providers.join(', ')}</p>`:''}
+  ${/^[\w-]{11}$/.test(x.trailer)?external('https://youtu.be/'+x.trailer,'Pozrieť upútavku'):''}
+  ${note(x.source==='TMDB'?'TMDB · JustWatch':x.source)}`.value;
+ }catch(e){article.textContent='Detail titulu teraz nie je dostupný.'}
+}
+$('#close').onclick=()=>dialog.close();
+content.onchange=e=>{if(e.target.id==='volume')send({action:'volume',level:+e.target.value})};
+content.onclick=e=>{
+ const el=e.target.closest('button,[data-flight]');
+ if(!el)return;
+ const a=el.dataset;
+ if(a.tab!=null){tab=+a.tab;if(view===16)return refresh()}
+ else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
+ else if(a.photo!=null)photo=+a.photo;
+ else if(a.index!=null){radarIndex=+a.index;playing=false}
+ else if(a.film!=null)return detail(+a.film);
+ else if(a.plug){
+  const p=data.plugs.find(p=>p.id===a.plug);
+  if(p&&confirm((p.on?'Vypnúť ':'Zapnúť ')+p.name+'?'))return send({action:'switch',id:p.id,on:!p.on});
+  return;
+ }else if(a.action==='play'&&(view===12||view===13))playing=!playing;
+ else if(a.action==='lightning')lightning=!lightning;
+ else if(a.action)return send({action:a.action});
+ paint();
+};
+setInterval(()=>{
+ if(document.hidden)return;
+ if($('[data-clock]'))$('[data-clock]').textContent=date(Date.now()/1000);
+ if(playing&&data?.frames?.length){
+  radarIndex=(radarIndex+data.frames.length-1)%data.frames.length;
+  paint();
+ }
+},1000);
+async function start(){
+ try{
+  menu=await api('portal');
+  ids=menu.pages.flatMap(p=>p[1]);
+  window.onhashchange=navigate;
+  document.addEventListener('visibilitychange',refresh);
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  navigate();
+ }catch(e){
+  content.innerHTML=empty('Portál sa nepodarilo otvoriť. Skúšam znova…').value;
+  setTimeout(start,5000);
+ }
+}
+start();

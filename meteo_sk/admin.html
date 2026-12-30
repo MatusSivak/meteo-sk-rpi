@@ -34,6 +34,8 @@ nav .selected{color:var(--a);border-color:var(--a)}
 #login input,.key input{width:100%;margin:7px 0 14px}
 #overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
 #summary{font-size:13px;color:var(--a)}
+#portalLink{display:flex;align-items:center;justify-content:space-between;font-weight:600;
+ text-decoration:none;padding:14px 16px;color:var(--a);border:1px solid #296464;border-radius:14px;background:#102e36}
 #control{width:100%;border:0;padding:0;background:transparent;color:var(--a);-webkit-tap-highlight-color:transparent}
 #control span{color:inherit;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
 #remote{padding:14px;border:1px solid var(--line);border-radius:18px;background:#101c2c;color:inherit;
@@ -126,6 +128,7 @@ select{max-width:62%}
 <div id="panel" hidden>
 <nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button><button>Fotky</button></nav>
 <section id="overview">
+<a href="/portal" id="portalLink">Otvoriť webový portál <span>›</span></a>
 <div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
 <button id="control" aria-label="Ovládať displej" aria-haspopup="dialog">
 <img id="screen" alt="Čakám na snímku displeja">
@@ -688,7 +691,12 @@ async function refresh(){
  }catch(e){handle(e)}finally{busy=false}
 }
 async function openPanel(){
- populate(await api('settings'));signedIn(true);document.querySelector('nav button').click();
+ const settings=await api('settings');
+ if(new URLSearchParams(location.search).get('portal')==='1'){location.replace('/portal'+location.hash);return}
+ populate(settings);signedIn(true);
+ const tab={'#fotky':4,'#vecer':3,'#nastavenia':2,'#menu':1}[location.hash]||0;
+ document.querySelectorAll('nav button')[tab].click();
+ if(location.hash==='#ovladanie')$('control').click();
 }
 $('login').onsubmit=async e=>{
  e.preventDefault();

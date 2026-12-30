@@ -224,14 +224,17 @@ def application(path, state, display=None):
             req.path not in ("/", "/api/login")
             and sessions.get(req.cookies.get(COOKIE), 0) <= time.monotonic()
         ):
+            if req.path == "/portal":
+                raise web.HTTPFound("/?portal=1")
             raise web.HTTPUnauthorized()
         response = await handler(req)
+        scripts = "'self'" if req.path in ("/portal", "/portal.js") else "'unsafe-inline'"
         response.headers.update(
             {
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "DENY",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                "Content-Security-Policy": f"default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src {scripts}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             }
         )
         return response
@@ -443,6 +446,8 @@ def application(path, state, display=None):
         asyncio.get_running_loop().call_later(0.5, state.restart.set)
         return web.json_response({})
 
+    from .portal import register
+    register(routes, state, display, path, body)
     app.add_routes(routes)
     return app
 
