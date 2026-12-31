@@ -163,6 +163,24 @@ function apps(){
  return h`${menu.pages.map(([name,group])=>h`${head(name)}${grid(group)}`)}
  ${head('Raspberry Pi')}<div class="actions">${external('/#ovladanie','Ovládať displej')}</div>`;
 }
+function airHistory(a){
+ const hours=tab===1?168:24, end=a.history_end, start=end-hours*3600;
+ const lookup=new Map((a.history||[]).map(p=>[p[0],p]));
+ if(!end||!lookup.size)return h`${head('História ovzdušia')}${tabs(['24 hodín','7 dní'])}
+ ${empty('História zatiaľ nie je dostupná.')}`;
+ const points=Array.from({length:hours+1},(_,i)=>lookup.get(start+i*3600));
+ const metrics=[['EAQI','index',1,'#68e3cb'],['PM2,5','µg/m³',2,'#76ceff'],['PM10','µg/m³',3,'#ffd36b']];
+ const axis=Array.from({length:5},(_,i)=>date(start+(end-start)*i/4,
+     hours===24?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'numeric'}));
+ return h`${head('História ovzdušia')}${tabs(['24 hodín','7 dní'])}
+ ${metrics.map(([title,unit,k,color])=>{
+  const vals=points.map(p=>p?.[k]??null), valid=vals.filter(v=>v!=null);
+  return panel(h`${row(title,unit,valid.length?'max '+num(Math.max(...valid)):'—')}
+  ${valid.length?chart(vals,color):note('Údaje nedostupné')}
+  <div class="history-axis">${axis.map(t=>h`<small>${t}</small>`)}</div>`);
+ })}
+ ${note('CAMS / Open-Meteo · hodinové modelové údaje'+(a.stale?' · neaktuálne':'')+'. Nie miestne merania.')}`;
+}
 function forecast(d){
  const w=d.weather;
  if(view===2)return h`${panel(h`<div class="big" data-clock>${date(d.at)}</div>${row('Meniny',d.nameday,'',3)}
@@ -176,7 +194,7 @@ function forecast(d){
   ${row('Ozón','O₃',num(a.o3)+' µg/m³')}
   ${row('Oxid dusičitý','NO₂',num(a.no2)+' µg/m³')}
   ${row('UV index','',num(a.uv))}
-  ${row('Peľ',['','Jelša','Breza','Trávy','Palina'][a.pollen_kind],num(a.pollen_max)+' zŕn/m³')}`)}`;
+  ${row('Peľ',['','Jelša','Breza','Trávy','Palina'][a.pollen_kind],num(a.pollen_max)+' zŕn/m³')}`)}${airHistory(a)}`;
  }
  if(!w)return empty();
  const hourly=w.hours.map(x=>row(String(x.hour).padStart(2,'0')+':00 · '+x.label,'Zrážky '+x.rain_prob+' % · '+num(x.rain_mm)+' mm',deg(x.temp),9));

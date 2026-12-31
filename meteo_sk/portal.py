@@ -86,6 +86,11 @@ def overview(s, view, enabled, hours=24):
     if wants(c.VIEW_AIR, c.VIEW_WEATHER) and s.air.valid:
         data["air"] = dict(**fields(s.air, "aqi pm25 pm10 uv o3 no2 pollen_max pollen_kind updated_at"),
                            label=c.aqi_info_sk(s.air.aqi)[0])
+        if view == c.VIEW_AIR:
+            aq = s.air
+            data["air"].update(history_end=aq.history_end, stale=bool(aq.error),
+                               history=[(p.stamp, p.aqi, p.pm25, p.pm10)
+                                        for p in aq.history[-169:]])
     if wants(c.VIEW_INBOX):
         data["notices"] = [asdict(n) for n in s.notices]
     if wants(c.VIEW_WASTE):

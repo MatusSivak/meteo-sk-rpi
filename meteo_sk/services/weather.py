@@ -11,7 +11,7 @@ import urllib.request
 
 from ..config import LocationConfig
 from ..constants import KNOWN_PLACES
-from ..state import AirData, AppState, DaySlot, ForecastData, HourSlot
+from ..state import AirData, AirHour, AppState, DaySlot, ForecastData, HourSlot
 
 USER_AGENT = "MeteoSK-RPi/8.0"
 
@@ -199,6 +199,32 @@ def refresh_forecast(state: AppState) -> bool:
         return False
 
 
+def _parse_air_history(raw: dict, now: float) -> tuple[list[AirHour], int]:
+    """Return up to seven days of past hourly samples, never forecast hours."""
+    hourly = raw.get("hourly") or {}
+    times = hourly.get("time") or []
+    end = int(now // 3600) * 3600
+    start = end - 168 * 3600
+
+    def value(key: str, i: int) -> float | None:
+        try:
+            val = float(hourly[key][i])
+            return val if math.isfinite(val) and val >= 0 else None
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+
+    points = {}
+    for i, t in enumerate(times):
+        try:
+            stamp = int(t)
+        except (ValueError, TypeError, OverflowError):
+            continue
+        if start <= stamp <= end:
+            points[stamp] = AirHour(stamp, value("european_aqi", i),
+                                    value("pm2_5", i), value("pm10", i))
+    return sorted(points.values(), key=lambda p: p.stamp), end
+
+
 def refresh_air(state: AppState) -> bool:
     with state.lock:
         lat = state.home_lat if state.located else 48.73
@@ -209,7 +235,8 @@ def refresh_air(state: AppState) -> bool:
         f"latitude={lat:.4f}&longitude={lon:.4f}"
         "&current=european_aqi,pm2_5,pm10,uv_index,ozone,nitrogen_dioxide,"
         "alder_pollen,birch_pollen,grass_pollen,ragweed_pollen"
-        "&timezone=auto"
+        "&hourly=european_aqi,pm2_5,pm10&past_days=7&forecast_days=1"
+        "&timezone=auto&timeformat=unixtime"
     )
     try:
         raw = _http_get_json(url, timeout=12.0)
@@ -227,9 +254,14 @@ def refresh_air(state: AppState) -> bool:
                 best_p = val
                 best_k = idx
 
+        received_at = time.time()
+        history, history_end = _parse_air_history(raw, received_at)
         aq = AirData(
             valid=True,
-            updated_at=time.time(),
+            updated_at=received_at,
+            history=history,
+            history_end=history_end,
+            timezone=raw.get("timezone") or "Europe/Bratislava",
             aqi=max(0, min(500, int(round(float(cur.get("european_aqi") or 0))))),
             pm25=float(cur.get("pm2_5") or 0.0),
             pm10=float(cur.get("pm10") or 0.0),

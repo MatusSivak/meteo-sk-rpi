@@ -424,6 +424,7 @@ class UIController:
                 self.state.frame.controls_until = 0
             if nv == VIEW_ORBIT:
                 self.state.orbit_wake.set()
+            self.state.air_history_hours = 0
             self.state.launcher_open = False
             self.state.generation += 1
             if nv == VIEW_CAMERA:
@@ -519,6 +520,22 @@ class UIController:
                 self.state.auto_cycle_next = now + float(self.cfg.auto_cycle_sec)
                 self.state.auto_pause_until = 0.0
                 self.state.generation += 1
+            return True
+        if action == "air_history":
+            with self.state.lock:
+                self.state.air_history_hours = 24
+                self.state.generation += 1
+            return True
+        if action == "air_current":
+            with self.state.lock:
+                self.state.air_history_hours = 0
+                self.state.generation += 1
+            return True
+        if action == "air_period":
+            if payload in (24, 168):
+                with self.state.lock:
+                    self.state.air_history_hours = int(payload)
+                    self.state.generation += 1
             return True
         if action == "refresh":
             with self.state.lock:

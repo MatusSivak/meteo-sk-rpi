@@ -54,6 +54,15 @@ class ForecastData:
     error: str = ""
 
 
+@dataclass(frozen=True)
+class AirHour:
+    """One hourly CAMS model value, with unavailable measurements kept as None."""
+    stamp: int
+    aqi: float | None = None
+    pm25: float | None = None
+    pm10: float | None = None
+
+
 @dataclass
 class AirData:
     valid: bool = False
@@ -67,6 +76,9 @@ class AirData:
     pollen_max: int = 0
     pollen_kind: int = 0  # 0=none, 1=alder, 2=birch, 3=grass, 4=ragweed
     error: str = ""
+    history: list[AirHour] = field(default_factory=list)
+    history_end: int = 0
+    timezone: str = "Europe/Bratislava"
 
 
 @dataclass
@@ -296,6 +308,7 @@ class AppState:
         # Navigation & UI state
         self.view_id: int = start_view
         self.launcher_open: bool = False
+        self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
         self.radar_play: bool = start_anim
         self.radar_frame_idx: int = 0
         self.auto_cycle: bool = start_auto_cycle

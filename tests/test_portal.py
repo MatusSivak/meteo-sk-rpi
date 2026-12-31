@@ -127,6 +127,20 @@ class PortalTest(AioHTTPTestCase):
         self.assertEqual(self.s.view_id, c.VIEW_HOME)
         self.assertIsNone(self.s.pending_app)
 
+    async def test_air_history_is_bounded_and_only_in_air_view(self):
+        headers = await self.login()
+        self.s.air.history[5] = type(self.s.air.history[5])(
+            self.s.air.history[5].stamp, None, 0, None)
+        page = await (await self.client.get("/api/portal/11", headers=headers)).json()
+        history = page["air"]["history"]
+        self.assertEqual(len(history), 169)
+        self.assertEqual(history[5][1:], [None, 0, None])
+        self.assertEqual(history[-1][0], page["air"]["history_end"])
+        self.assertLessEqual(history[-1][0], page["at"])
+        home = await (await self.client.get("/api/portal/19", headers=headers)).json()
+        self.assertNotIn("history", home["air"])
+        self.assertEqual(self.s.view_id, c.VIEW_HOME)
+
     async def test_offline_and_history(self):
         headers = await self.login()
         self.s.routes.clear()
