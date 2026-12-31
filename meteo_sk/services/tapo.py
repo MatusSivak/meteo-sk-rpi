@@ -460,7 +460,7 @@ class TapoWorker:
                 next_poll = time.monotonic() + 8.0
                 continue
 
-            on_tapo_view = (self.state.view_id == VIEW_TAPO and not self.state.launcher_open)
+            on_tapo_view = self.state.viewing(VIEW_TAPO)
             if on_tapo_view and not self.state.tapo.scanned:
                 self.discover(force_scan=False)
                 next_poll = time.monotonic() + 8.0

@@ -1,0 +1,157 @@
+import io
+import json
+from pathlib import Path
+import tempfile
+import time
+from unittest.mock import patch
+
+from aiohttp.test_utils import AioHTTPTestCase
+from PIL import Image
+
+from main import _populate_demo_state
+from meteo_sk import admin, constants as c, portal
+from meteo_sk.config import load_config
+from meteo_sk.state import AppState, SpeedSample
+
+
+class PortalTest(AioHTTPTestCase):
+    async def get_application(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / "config.json"
+        with patch("getpass.getpass", return_value="example-test-password"), patch("builtins.print"):
+            admin.setup(path)
+        self.s = AppState()
+        _populate_demo_state(self.s)
+        self.s.commute.tomtom_key = "private-api-key"
+        self.s.camera.path = "private-camera-path"
+        display = load_config(path).display
+        if self._testMethodName == "test_custom_menu":
+            display.views = [c.VIEW_INTERNET, c.VIEW_HOME]
+        return admin.application(path, self.s, display)
+
+    async def login(self):
+        headers = {"X-Meteo": "1", "Origin": f"https://127.0.0.1:{self.server.port}"}
+        r = await self.client.post("/api/login", headers=headers, json={"password": "example-test-password"})
+        headers["Cookie"] = admin.COOKIE + "=" + r.cookies[admin.COOKIE].value
+        return headers
+
+    async def test_access_and_pages(self):
+        s = self.s
+        redirect = await self.client.get("/portal", allow_redirects=False)
+        self.assertEqual(redirect.status, 302)
+        self.assertEqual(redirect.headers["Location"], "/?portal=1")
+        for path in ("/portal.js", "/api/portal", "/api/portal/19", "/api/portal/0/image"):
+            self.assertEqual((await self.client.get(path)).status, 401)
+        headers = await self.login()
+        for path in ("/portal", "/portal.js"):
+            response = await self.client.get(path, headers=headers)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertIn("script-src 'self'", response.headers["Content-Security-Policy"])
+            await response.read()
+        for view in range(c.VIEW_COUNT):
+            response = await self.client.get(f"/api/portal/{view}", headers=headers)
+            self.assertEqual(response.status, 200, view)
+            text = await response.text()
+            for secret in ("private-api-key", "private-camera-path", "192.168.0.", "cover_url", "refresh_token"):
+                self.assertNotIn(secret, text)
+            self.assertIn("place", json.loads(text))
+        self.assertTrue(s.viewing(c.VIEW_CAMERA))
+        s.portal_until[c.VIEW_CAMERA] = time.monotonic() - 1
+        self.assertFalse(s.viewing(c.VIEW_CAMERA))
+        self.assertEqual(s.view_id, c.VIEW_HOME)
+        self.assertIsNone(s.pending_app)
+        self.assertIsNone(s.pending_touch)
+        self.assertFalse(s.launcher_open)
+        self.assertFalse(s.measure_now.is_set())
+        self.assertFalse(s.traffic_wake.is_set())
+
+    async def test_custom_menu(self):
+        headers = await self.login()
+        r = await self.client.get("/api/portal", headers=headers)
+        self.assertEqual((await r.json())["pages"][0][1], [c.VIEW_INTERNET, c.VIEW_HOME])
+        for path in ("0", "0/image", "24/image?index=1", "-1", "100", "open"):
+            self.assertEqual((await self.client.get("/api/portal/" + path, headers=headers)).status, 404)
+        self.assertEqual((await self.client.get("/api/portal/2", headers=headers)).status, 200)
+        page = await (await self.client.get("/api/portal/19", headers=headers)).json()
+        self.assertNotIn("events", page)
+        self.assertNotIn("routes", page)
+        self.assertNotIn("album", page)
+        self.assertEqual((await self.client.post("/api/portal/5", json={}, headers=headers)).status, 404)
+
+    async def test_images_and_independent_navigation(self):
+        h = await self.login()
+        s = self.s
+        raw = io.BytesIO()
+        Image.new("RGB", (192, 300)).save(raw, "JPEG")
+        ident = s.frame.add(raw.getvalue())
+        for view in (0, 1, 6, 12, 13, 14, 17, 24):
+            r = await self.client.get(f"/api/portal/{view}/image?index={ident}&lightning=0", headers=h)
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.content_type, "image/jpeg")
+            Image.open(io.BytesIO(await r.read())).verify()
+        self.assertTrue(s.show_lightning)
+        self.assertEqual(s.radar_frame_idx, 0)
+        self.assertIsNone(s.frame.mode.current)
+        self.assertIsNone(s.pending_app)
+        self.assertEqual(s.view_id, c.VIEW_HOME)
+
+    async def test_controls(self):
+        h = await self.login()
+
+        async def send(view, expected, **payload):
+            r = await self.client.post(f"/api/portal/{view}", json=payload, headers=h)
+            self.assertEqual(r.status, expected)
+
+        r = await self.client.post("/api/portal/16", json={"action": "measure"}, headers={"Cookie": h["Cookie"]})
+        self.assertEqual(r.status, 403)
+        await send(16, 400, action="open")
+        await send(16, 200, action="measure")
+        self.assertTrue(self.s.measure_now.is_set())
+        await send(16, 409, action="measure")
+        await send(6, 400, action="volume", level=True)
+        await send(6, 400, action="volume", level=101)
+        await send(6, 200, action="volume", level=40)
+        self.assertEqual(self.s.spotify.target_vol, 40)
+        self.assertTrue(self.s.spotify_cmd_event.is_set())
+        plug = self.s.tapo.plugs[0]
+        ident = portal.plug_id(plug)
+        await send(5, 409, action="switch", id="old", on=False)
+        await send(5, 200, action="switch", id=ident, on=False)
+        await send(5, 409, action="switch", id=ident, on=False)
+        self.assertTrue(plug.pending_cmd)
+        self.assertFalse(plug.target_on)
+        await send(20, 200, action="read")
+        self.assertFalse(any(n.unread for n in self.s.notices))
+        self.assertEqual(self.s.view_id, c.VIEW_HOME)
+        self.assertIsNone(self.s.pending_app)
+
+    async def test_air_history_is_bounded_and_only_in_air_view(self):
+        headers = await self.login()
+        self.s.air.history[5] = type(self.s.air.history[5])(
+            self.s.air.history[5].stamp, None, 0, None)
+        page = await (await self.client.get("/api/portal/11", headers=headers)).json()
+        history = page["air"]["history"]
+        self.assertEqual(len(history), 169)
+        self.assertEqual(history[5][1:], [None, 0, None])
+        self.assertEqual(history[-1][0], page["air"]["history_end"])
+        self.assertLessEqual(history[-1][0], page["at"])
+        home = await (await self.client.get("/api/portal/19", headers=headers)).json()
+        self.assertNotIn("history", home["air"])
+        self.assertEqual(self.s.view_id, c.VIEW_HOME)
+
+    async def test_offline_and_history(self):
+        headers = await self.login()
+        self.s.routes.clear()
+        data = await (await self.client.get("/api/portal/21", headers=headers)).json()
+        self.assertEqual(len(data["routes"]), 4)
+        self.assertTrue(all(not r["live"] and "cca" in r["tag"] for r in data["routes"]))
+        now = time.time()
+        self.s.speed_samples = [SpeedSample(now-(3000-i)*60, 2 if i == 34 else 60, 10, 4) for i in range(3000)]
+        result = await (await self.client.get("/api/portal/16?hours=720", headers=headers)).json()
+        self.assertLessEqual(len(result["samples"]), 1440)
+        self.assertEqual(min(x[1] for x in result["samples"]), 2)
+        result = await (await self.client.get("/api/portal/16?hours=1", headers=headers)).json()
+        self.assertLessEqual(len(result["samples"]), 60)
+        self.assertTrue(all(x[1] == 60 for x in result["samples"]))

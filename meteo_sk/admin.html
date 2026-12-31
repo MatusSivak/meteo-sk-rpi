@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="sk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Meteo SK · Správa</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#65ead1;--line:#253448;--dim:#a7b9cd}
+body{margin:0;background:#09111e;color:#f4f8ff;font:15px/1.45 system-ui,sans-serif}
+main{width:min(560px,100%);margin:auto;padding:20px 16px 40px}
+[hidden]{display:none!important}
+header,nav,.row,label,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:20px}
+header strong{display:flex;align-items:center;gap:10px;font-size:21px;letter-spacing:-.7px}
+svg{color:var(--a)}
+h1,h2,p{margin:0}
+h1{font-size:23px;letter-spacing:-.6px}
+h2{font-size:17px}
+p,small,span{color:var(--dim)}
+p{font-size:14px;margin:6px 0 14px}
+button,input,select{font:inherit;border:1px solid var(--line);border-radius:11px;padding:10px;background:#162337;color:inherit;min-height:44px}
+button{font-weight:600;cursor:pointer}
+button:disabled,input:disabled{opacity:.45}
+button:active{transform:translateY(1px)}
+button:hover{border-color:var(--a)}
+nav{border-bottom:1px solid var(--line);margin-bottom:18px}
+nav button,#logout{color:var(--dim);background:transparent;border:0;font-size:14px}
+nav button{flex:1;padding:11px 0;border-radius:0;border-bottom:2px solid transparent}
+nav .selected{color:var(--a);border-color:var(--a)}
+.primary{background:var(--a);color:#082825;border:0;width:100%}
+.card{border-radius:18px;background:#101c2c;border:1px solid var(--line);padding:16px;margin:14px 0}
+#login{margin-top:12vh}
+#login input,.key input{width:100%;margin:7px 0 14px}
+#overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
+#summary{font-size:13px;color:var(--a)}
+#portalLink{display:flex;align-items:center;justify-content:space-between;font-weight:600;
+ text-decoration:none;padding:14px 16px;color:var(--a);border:1px solid #296464;border-radius:14px;background:#102e36}
+#control{width:100%;border:0;padding:0;background:transparent;color:var(--a);-webkit-tap-highlight-color:transparent}
+#control span{color:inherit;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+#remote{padding:14px;border:1px solid var(--line);border-radius:18px;background:#101c2c;color:inherit;
+ width:min(100% - 12px,980px,150dvh - 300px);max-width:100%;max-height:100dvh}
+#remote::backdrop{background:#030912ed}
+body:has(#remote[open]){overflow:hidden}
+#remoteStatus{font-size:13px;color:var(--a)}
+#remoteStatus.warn{color:#ffc444}
+#mirror{width:100%;height:auto;display:block;margin:12px 0;background:#060c17;border-radius:10px;
+ touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#mirror:active{outline:2px solid var(--a)}
+#remoteKeys button{flex:1;font-size:14px;padding:8px 4px}
+#remoteKeys button:nth-child(2){color:var(--a)}
+#remote p{margin:12px 0 0;font-size:13px}
+@media(max-height:560px) and (orientation:landscape){
+ #remote{width:min(100% - 12px,150dvh - 105px);padding:4px 8px;border-radius:12px}
+ #remoteKeys,#remote p{display:none}
+ #mirror{margin:4px 0}
+ #closeRemote{padding:5px 12px;min-height:36px}
+}
+#services{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 0}
+#services span{display:flex;align-items:center;gap:8px;font-size:14px}
+#services span:before{content:"";height:8px;width:8px;border-radius:100%;background:#556277}
+#services .ready{color:#eaf1ff}
+#services .ready:before{background:var(--a)}
+label,.item{padding:9px 0;min-height:54px}
+.item+ .item,label+label{border-top:1px solid var(--line)}
+.item label{flex:1;justify-content:start;padding:0;gap:10px;min-height:44px}
+.item button{width:44px;font-size:19px;padding:0}
+input[type=checkbox]{width:21px;height:21px;min-height:0;margin:0;accent-color:var(--a)}
+input[type=number]{width:85px;text-align:right}
+input,select{font-size:16px;background:#0a1422}
+.key{display:block}
+footer:has(#save[hidden]){position:static}
+footer{position:sticky;bottom:0;padding:12px 0;background:#09111ef5}
+footer button{flex:1}
+#notice{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:#d6fff5;color:#12333a;max-width:90%;width:max-content;padding:12px 17px;border-radius:12px;box-shadow:0 6px 26px #0007}
+#notice:empty{display:none}
+#cost{display:block;color:var(--a);margin:8px 0}
+#apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+@media(min-width:480px){#apps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#apps h3{grid-column:1/-1;color:var(--a);font-size:14px;margin:16px 0 2px}
+#apps button{padding:8px 2px;font-size:13px;overflow-wrap:anywhere;min-height:46px}
+#recommended{width:100%;color:var(--a)}
+#apps .current{color:var(--a);border-color:var(--a)}
+#lookup input{min-width:0;flex:1}
+#following button,#results button{margin-left:auto;max-width:100%}
+#following .row,#results .row{padding:6px 0;overflow-wrap:anywhere}
+#results button{width:100%;text-align:left;color:var(--a)}
+#results:empty{display:none}
+#results{margin:8px 0}
+#version,#trafficStatus{display:block;margin:10px 0;color:var(--a)}
+#operations{display:flex;flex-wrap:wrap;gap:6px}
+#operations button{flex:1;font-size:13px}
+select{max-width:62%}
+#photos h1{margin-top:4px}
+#photos select{font-size:15px}
+#photos label{min-height:44px}
+#photos .row button{flex:1}
+#photos .row .secondary{flex:0 0 auto}
+#photos fieldset{margin:0;padding:0;border:0;min-width:0}
+#photoProgress{display:block;color:var(--a);margin:10px 0}
+#album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+#album button{padding:0;position:relative;overflow:hidden;aspect-ratio:3/2;min-height:0;border:2px solid transparent}
+#album img{display:block;width:100%;height:100%;object-fit:cover}
+#album .chosen{border-color:var(--a)}
+#album .playing:before,#album .chosen:before{content:"";position:absolute;right:5px;bottom:5px;background:var(--a);height:10px;width:10px;border-radius:50%;box-shadow:0 0 0 2px #09111ec2}
+#album .chosen:before{width:24px;height:24px;line-height:24px;content:attr(data-index);color:#082825}
+#photoCount,#photoNow{font-size:13px;color:var(--a)}
+#photoActions{margin:12px 0}
+#deletePhoto{color:#ff9797}
+#pickPhoto{display:flex;align-items:center;justify-content:center;gap:8px}
+#photos .card{padding:13px 15px}
+#photos .row{flex-wrap:wrap}
+#photos button{font-size:14px}
+#photos #pickPhoto{font-size:16px}
+#photoNote{font-size:13px}
+#photos .footnote{font-size:12px;margin:12px 0 0}
+@media(max-width:420px){nav{gap:4px}nav button{font-size:13px}}
+@media(max-width:345px){nav button{font-size:12px}main{padding:14px 10px 30px}}
+</style>
+<main>
+<header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
+<button id="logout" hidden>Odhlásiť</button></header>
+<form id="login" class="card" hidden>
+<h1>Správa displeja</h1><p>Prihlás sa heslom nastaveným na Raspberry Pi.</p>
+<label for="password">Heslo</label><input id="password" type="password" autocomplete="current-password" required maxlength="256">
+<button class="primary">Prihlásiť sa</button>
+</form>
+<div id="panel" hidden>
+<nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button><button>Fotky</button></nav>
+<section id="overview">
+<a href="/portal" id="portalLink">Otvoriť webový portál <span>›</span></a>
+<div class="card"><div class="row"><h2>Displej</h2><span id="summary"></span></div>
+<button id="control" aria-label="Ovládať displej" aria-haspopup="dialog">
+<img id="screen" alt="Čakám na snímku displeja">
+<span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg>Ovládať displej</span>
+</button></div>
+<div class="card"><h2>Otvoriť na displeji</h2><div id="apps"></div></div>
+<div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
+</section>
+<section hidden>
+<h1>Menu aplikácií</h1>
+<p>Zaškrtni aplikácie, ktoré chceš vidieť. Šípkami zmeníš ich poradie. Hodiny otvoríš aj ťuknutím na čas na Domove.</p>
+<button id="recommended">Použiť odporúčané menu</button>
+<p>Zapne 24 aplikácií v troch skupinách a nastaví Domov ako úvodnú obrazovku. Zmeny sa prejavia po uložení a reštarte.</p>
+<div class="card"><label>Po spustení <select id="first"></select></label></div>
+<label class="card">Po štarte otvoriť menu aplikácií<input id="display.start_apps" type="checkbox"></label>
+<div id="views" class="card"></div>
+</section>
+<section hidden>
+<h1>Nastavenia</h1>
+<div class="card" id="display"><h2>Displej</h2></div>
+<div class="card" id="travel"><h2>Odchod z Hamuliakova</h2>
+<p>V pracovné dni odpočítame čas jazdy a rezervu. Pri Rovinke vyberieme rýchlejšiu trasu.</p>
+<label>Cieľ<select id="traffic.destination"><option>Bratislava</option><option>Rovinka</option><option>Šamorín</option></select></label>
+<label>Príchod<input type="time" required id="traffic.arrival"></label>
+<small id="trafficStatus"></small></div>
+<div class="card" id="updates"><h2>Aktualizácia aplikácie</h2>
+<small id="version"></small>
+<p>Kontrola a inštalácia z vetvy main medzi 03:00 a 04:00 po zapnutí automatiky. Pri návrate sa automatika vypne.</p>
+<div id="operations"><button data-op="check">Skontrolovať</button><button data-op="install">Inštalovať</button><button data-op="rollback">Vrátiť verziu</button></div>
+</div>
+<div class="card" id="internet"><h2>Meranie internetu</h2></div>
+<div class="card" id="sources"><h2>Zdroje údajov</h2></div>
+<div class="card" id="keys"><h2>API kľúče</h2><p>Prázdne polia ponechajú existujúce hodnoty.</p></div>
+</section>
+<section hidden>
+<h1>Večer</h1>
+<div class="card"><h2>Moje seriály</h2>
+<p>Vyhľadaj názov a vyber správny rok. Zobrazíme iba pridané seriály a termíny pôvodného vysielania podľa TVmaze. Najviac 20 seriálov.</p>
+<form class="row" id="lookup"><input id="query" type="search" aria-label="Názov seriálu" placeholder="Názov seriálu" minlength="2" maxlength="80" required><button>Hľadať</button></form>
+<div id="results"></div><div id="following"></div></div>
+<div class="card" id="picks"><h2>Filmy na večer</h2><p>Všetky predplatné služby v SR podľa TMDB a JustWatch. Kľúč TMDB v3 pridaj v Nastaveniach.</p>
+<label>Žáner<select id="media.genre"></select></label></div>
+<p>Ulož zmeny a reštartuj aplikáciu.</p>
+</section>
+<section id="photos" hidden>
+<div class="row"><h1>Fotorámik</h1><span id="photoCount"></span></div>
+<p>Vyber jednu fotku alebo viac naraz. Hneď sa zobrazia na Raspberry Pi.</p>
+<fieldset id="photoFields">
+<input type="file" id="photoFiles" hidden multiple accept="image/*">
+<button id="pickPhoto" class="primary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:inherit" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 6-7 5 5 3-3 5 5"/><circle cx="16" cy="8" r="1"/></svg>Vybrať a zobraziť fotky</button>
+<small id="photoProgress" role="status"></small>
+<div class="card">
+<div class="row"><h2>Prezentácia</h2><span id="photoNow"></span></div>
+<div class="row" id="photoActions">
+<button id="prevPhoto" class="secondary" aria-label="Predošlá fotka">‹</button>
+<button id="playPhoto">Prehrať</button>
+<button id="nextPhoto" class="secondary" aria-label="Ďalšia fotka">›</button>
+</div>
+<label>Striedať každých<select id="photoSeconds"><option value="5">5 sekúnd</option><option value="10">10 sekúnd</option><option value="30">30 sekúnd</option><option value="60">1 minútu</option><option value="300">5 minút</option><option value="900">15 minút</option></select></label>
+<label>Zobrazenie<select id="photoFill"><option value="full">Celá fotka</option><option value="crop">Vyplniť displej</option></select></label>
+<label>Fotka na Domove namiesto 3D tlače<input type="checkbox" id="photoWidget"></label>
+</div>
+<div class="row"><h2>Môj album</h2><button id="selectPhotos">Vybrať viac</button></div>
+<p id="photoNote"></p>
+<div id="album"></div>
+<div class="row"><button id="allPhotos">Prehrať všetky</button><button id="deletePhoto">Odstrániť</button></div>
+<p class="footnote">Zmeny sa ukladajú hneď. Na Pi sa posielajú iba zmenšené kópie bez EXIF. Originály zostávajú v mobile.</p>
+</fieldset>
+</section>
+<footer><button id="restart">Reštartovať aplikáciu</button><button class="primary" id="save" hidden>Uložiť</button></footer>
+</div>
+<div id="notice" role="status"></div>
+</main>
+<dialog id="remote" aria-labelledby="remoteTitle">
+<div class="row"><div><h2 id="remoteTitle">Ovládanie displeja</h2>
+<span id="remoteStatus" role="status"></span></div><button id="closeRemote">Zavrieť</button></div>
+<canvas id="mirror" width="480" height="320" aria-label="Živý dotykový obraz displeja"></canvas>
+<div class="row" id="remoteKeys">
+<button data-gesture="swipe_right" aria-label="Predošlá obrazovka">‹ Predošlá</button>
+<button data-gesture="swipe_down">Menu</button>
+<button data-gesture="swipe_left" aria-label="Ďalšia obrazovka">Ďalšia ›</button>
+</div>
+<p>Ťukni na obraz, potiahni prstom alebo ho podrž. Zmeny sa prejavia priamo na zariadení. Pre väčší obraz otoč mobil nabok.</p>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+let timer, dirty=false, busy=false;
+function notice(message){
+  $('notice').textContent=message;
+  clearTimeout(timer);
+  timer=setTimeout(()=>$('notice').textContent='',5000);
+}
+function signedIn(ok){
+  $('panel').hidden=$('logout').hidden=!ok;
+  $('login').hidden=ok;
+  if(!ok){
+    if(remote.open)remote.close();
+    $('screen').removeAttribute('src');
+    $('album').replaceChildren();albumData=null;choosing=false;selection=[];
+    $('keys').querySelectorAll('input').forEach(el=>el.value='');
+  }
+}
+async function api(path,data){
+  const binary=data instanceof Blob;
+  const res=await fetch('/api/'+path,data===undefined?{}:{
+    method:'POST',headers:{'Content-Type':binary?'image/jpeg':'application/json','X-Meteo':'1'},body:binary?data:JSON.stringify(data)
+  });
+  if(res.status===401){
+    signedIn(false);
+    throw Error(path==='login'?'Nesprávne heslo.':'Prihlás sa znova.');
+  }
+  if(path.startsWith('photos') && res.status===409)throw Error('Album je plný alebo Fotorámik nie je v menu.');
+  if(res.status===429) throw Error('Priveľa pokusov. Počkaj minútu.');
+  if(!res.ok) throw Error('Požiadavka zlyhala. Skontroluj zadané hodnoty.');
+  return res.json();
+}
+function handle(error){notice(error instanceof TypeError?'Displej neodpovedá.':error.message)}
+document.querySelectorAll('nav button').forEach((b,index)=>b.onclick=()=>{
+  document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==index);
+  document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('selected',i===index));
+  document.querySelector('footer').hidden=index===4;
+  $('save').hidden=index===0;
+  if(index===4)syncPhotos();
+  refresh();
+});
+// Use one request at a time. A gesture supersedes a pending image read.
+const remote=$('remote'),mirror=$('mirror'),ctx=mirror.getContext('2d');
+let frameId=null,controls=null,remoteTimer,request,press,lastTap,sending=false,retryUntil=0;
+function remoteStatus(message,warn=false){
+ $('remoteStatus').textContent=message;
+ $('remoteStatus').classList.toggle('warn',warn);
+}
+function stopMirror(){
+ clearTimeout(remoteTimer);
+ request?.abort();
+ request=null;press=lastTap=frameId=controls=null;sending=false;retryUntil=0;
+ ctx.clearRect(0,0,mirror.width,mirror.height);
+}
+async function live(touch){
+ if(!remote.open||document.hidden||sending)return;
+ clearTimeout(remoteTimer);
+ request?.abort();
+ const job=request=new AbortController();
+ const timeout=setTimeout(()=>job.abort(),5000);
+ sending=!!touch;
+ let delay=400;
+ try{
+   const res=await fetch(touch?'/api/touch':'/api/screen.jpg?after='+(frameId??''),{
+     signal:job.signal,cache:'no-store',...(touch?{method:'POST',
+       headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(touch)}:{})
+   });
+   if(request!==job)return;
+   if(res.status===401){signedIn(false);notice('Prihlás sa znova.');return}
+   if(res.status===409){
+     retryUntil=Date.now()+1800;
+     remoteStatus('Obraz sa zmenil. Skús znova.',true);
+     controls=frameId=lastTap=null;delay=100;return;
+   }
+   if(!res.ok)throw Error();
+   if(res.status!==204){
+     const picture=new Image(),url=URL.createObjectURL(await res.blob());
+     try{
+       picture.src=url;
+       await picture.decode();
+       if(request!==job)return;
+       ctx.drawImage(picture,0,0);
+       controls=Number(res.headers.get('X-Controls'));
+       frameId=res.headers.get('X-Frame');
+     }finally{URL.revokeObjectURL(url)}
+   }
+   if(touch||Date.now()>=retryUntil){retryUntil=0;remoteStatus('● Naživo')}
+ }catch(e){
+   if(request!==job)return;
+   controls=frameId=lastTap=press=null;retryUntil=0;
+   remoteStatus('Čakám na displej…',true);
+   delay=1200;
+ }finally{
+   clearTimeout(timeout);
+   if(request===job){
+     sending=false;request=null;
+     remoteTimer=setTimeout(()=>live(),delay);
+   }
+ }
+}
+$('control').onclick=()=>{
+ remote.showModal();
+ remoteStatus('Pripájam…');
+ live();
+};
+$('closeRemote').onclick=()=>remote.close();
+remote.onclose=()=>{stopMirror();refresh()};
+document.addEventListener('visibilitychange',()=>{
+ if(!remote.open)return;
+ if(document.hidden)stopMirror();
+ else live();
+});
+function gesture(kind,x=0,y=0,revision=controls){
+ if(revision===null||controls===null||sending)return;
+ live({kind,x,y,controls:revision});
+}
+for(const button of $('remoteKeys').children)button.onclick=()=>gesture(button.dataset.gesture);
+function point(e){
+ const r=mirror.getBoundingClientRect();
+ return {x:Math.floor((e.clientX-r.left)*mirror.width/r.width),
+         y:Math.floor((e.clientY-r.top)*mirror.height/r.height),time:e.timeStamp};
+}
+mirror.oncontextmenu=e=>e.preventDefault();
+mirror.onpointerdown=e=>{
+ if(!e.isPrimary){press=null;return}
+ if(e.button!==0||sending||controls===null)return;
+ mirror.setPointerCapture(e.pointerId);
+ press={...point(e),id:e.pointerId,controls};
+};
+mirror.onlostpointercapture=mirror.onpointercancel=()=>{press=null};
+mirror.onpointerup=e=>{
+ const start=press;
+ press=null;
+ if(!start||start.id!==e.pointerId)return;
+ const end=point(e),dx=end.x-start.x,dy=end.y-start.y;
+ const ax=Math.abs(dx),ay=Math.abs(dy);
+ // Match the physical panel's 48 px swipe and 650 ms long press.
+ let kind;
+ if(Math.max(ax,ay)>=48){
+   kind=ax>=ay?(dx<0?'swipe_left':'swipe_right'):(dy<0?'swipe_up':'swipe_down');
+ }else if(end.x<0||end.x>=mirror.width||end.y<0||end.y>=mirror.height)return;
+ else if(end.time-start.time>=650)kind='long_press';
+ else if(lastTap&&end.time-lastTap.time<=320&&Math.abs(lastTap.x-end.x)<=48&&Math.abs(lastTap.y-end.y)<=48)kind='double_tap';
+ else kind='tap';
+ lastTap=kind==='tap'?end:null;
+ const at=kind==='tap'||kind==='double_tap'?end:start;
+ gesture(kind,at.x,at.y,start.controls);
+};
+let albumData=null, choosing=false, selection=[], photoBusy=false, photoRevision=0;
+function drawAlbum(data){
+ const rebuild=!albumData||albumData.ids.join()!==data.ids.join();
+ albumData=data;
+ selection=selection.filter(id=>data.ids.includes(id));
+ if(rebuild){
+  $('album').replaceChildren(...data.ids.slice().reverse().map((id,i)=>{
+    const button=document.createElement('button'),img=document.createElement('img');
+    button.dataset.id=id;img.loading='lazy';img.alt='Fotka '+(data.ids.length-i);img.src='/api/photos/'+id;
+    button.append(img);
+    button.onclick=()=>{
+      if(!choosing)return controlPhoto('show',{ids:[id]});
+      if(selection.includes(id))selection=selection.filter(item=>item!==id);
+      else selection.push(id);
+      drawAlbum(albumData);
+    };
+    return button;
+  }));
+ }
+ for(const button of $('album').children){
+  const id=+button.dataset.id,index=selection.indexOf(id);
+  button.classList.toggle('playing',!choosing&&id===data.current);
+  button.classList.toggle('chosen',index>=0);
+  button.dataset.index=index+1;
+  button.setAttribute('aria-pressed',String(choosing?index>=0:id===data.current));
+ }
+ const count=data.ids.length, slides=data.playlist.length;
+ $('photoCount').textContent=count+' / '+data.maximum+' fotiek';
+ $('photoNow').textContent=data.current?(data.active?'Na displeji':'Vybrané')+' · '+(data.playlist.indexOf(data.current)+1)+' / '+slides:'';
+ $('photoActions').hidden=slides<2;
+ $('playPhoto').textContent=data.playing&&data.active?'Pozastaviť':'Prehrať';
+ $('photoSeconds').value=data.interval;
+ $('photoFill').value=data.fill?'crop':'full';
+ $('photoWidget').checked=data.widget;
+ $('selectPhotos').hidden=!count;
+ $('selectPhotos').textContent=choosing?'Zrušiť výber':'Vybrať viac';
+ $('photoNote').textContent=!count?'Album je prázdny.':choosing?'Ťukaj na fotky v poradí, v akom ich chceš prehrať.':'Ťukni na fotku, ak ju chceš nechať na displeji alebo odstrániť.';
+ $('allPhotos').textContent=choosing?'Zobraziť výber ('+selection.length+')':'Prehrať všetky';
+ $('allPhotos').disabled=choosing?!selection.length:!count;
+ $('deletePhoto').disabled=choosing?selection.length!==1:(!data.current||data.playing);
+ $('deletePhoto').textContent=choosing?'Odstrániť jednu':'Odstrániť aktuálnu';
+ $('deletePhoto').hidden=$('allPhotos').hidden=!count;
+ $('pickPhoto').disabled=count>=data.maximum;
+ $('photoFields').disabled=!data.enabled||!!data.error||photoBusy;
+ if(data.error||!data.enabled)$('photoProgress').textContent=data.error||'V Menu zapni Fotorámik, ulož a reštartuj aplikáciu.';
+}
+async function syncPhotos(){
+ if(photoBusy||$('panel').hidden)return;
+ const rev=++photoRevision;
+ try{
+  const result=await api('photos');
+  if(rev===photoRevision&&!$('panel').hidden)drawAlbum(result);
+ }catch(e){handle(e)}
+}
+async function photoTask(task){
+ if(photoBusy)return;
+ photoBusy=true;photoRevision++;$('photoFields').disabled=true;
+ try{await task()}catch(e){handle(e)}
+ finally{
+   photoBusy=false;$('photoFields').disabled=false;
+   await syncPhotos();
+ }
+}
+async function sendPhoto(action,extra={}){
+ const data=await api('photos',{action,...extra});
+ choosing=false;selection=[];
+ drawAlbum(data);
+}
+function controlPhoto(action,extra){
+ return photoTask(()=>sendPhoto(action,extra));
+}
+$('photoSeconds').onchange=e=>controlPhoto('settings',{interval:+e.target.value});
+$('photoFill').onchange=e=>controlPhoto('settings',{fill:e.target.value==='crop'});
+$('photoWidget').onchange=e=>controlPhoto('settings',{widget:e.target.checked});
+$('prevPhoto').onclick=()=>controlPhoto('prev');
+$('nextPhoto').onclick=()=>controlPhoto('next');
+$('playPhoto').onclick=()=>controlPhoto(albumData.playing&&albumData.active?'pause':'play');
+$('allPhotos').onclick=()=>controlPhoto('show',{ids:choosing?selection:albumData.ids});
+$('selectPhotos').onclick=()=>{choosing=!choosing;selection=[];drawAlbum(albumData)};
+$('deletePhoto').onclick=()=>{
+ const id=choosing?selection[0]:albumData.current;
+ if(id&&confirm('Odstrániť fotku č. '+(albumData.ids.indexOf(id)+1)+' z Raspberry Pi? Originál v mobile zostane.'))controlPhoto('delete',{id});
+};
+async function smallPhoto(file){
+ // Use the phone's decoder (including its native orientation handling), one file at a time.
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  if(file.type==='image/svg+xml'||file.size>64*1024*1024)throw Error('Formát alebo veľkosť');
+  img.src=url;await img.decode();
+  const scale=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#0a1422';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('JPEG')),'image/jpeg',0.9));
+ }finally{URL.revokeObjectURL(url);img.removeAttribute('src')}
+}
+$('pickPhoto').onclick=()=>$('photoFiles').click();
+$('photoFiles').onchange=e=>{
+ const files=Array.from(e.target.files);e.target.value='';
+ if(!files.length)return;
+ if(!albumData||files.length>albumData.maximum-albumData.ids.length)return notice('Pre tento výber nie je v albume dosť miesta.');
+ photoTask(async()=>{
+   const ids=[];
+   for(const [index,file] of files.entries()){
+     $('photoProgress').textContent='Odosielam '+(index+1)+' z '+files.length+'…';
+     try{
+       const blob=await smallPhoto(file);
+       ids.push((await api('photos/upload',blob)).id);
+     }catch(err){
+       if($('panel').hidden)return;
+       if(err instanceof TypeError){$('photoProgress').textContent='Spojenie sa prerušilo.';throw err}
+       if(err.message.includes('plný')){notice(err.message);break}
+     }
+   }
+   $('photoProgress').textContent='Uložené '+ids.length+' z '+files.length+(ids.length<files.length?'. Pri chybe skús JPG alebo PNG.':'');
+   if(ids.length)await sendPhoto('show',{ids});
+ });
+};
+const fields=[
+ ['display','display.dynamic_home','Domov podľa časti dňa'],
+ ['travel','traffic.plan','Plánovať odchod'],
+ ['travel','traffic.buffer','Rezerva (min)'],
+ ['picks','media.min_rating','Min. hodnotenie z 10'],
+ ['updates','updates.automatic','Automatické aktualizácie'],
+ ['display','display.day_brightness','Denný jas (%)'],['display','display.auto_night_dim','Nočné stmievanie'],
+ ['display','display.night_brightness','Nočný jas (%)'],['display','display.start_auto_cycle','Striedanie po štarte'],
+ ['display','display.auto_cycle_sec','Striedať každých (s)'],
+ ['internet','internet.enabled','Pravidelné testy'],['internet','internet.interval_minutes','Interval (min)'],
+ ['internet','internet.size_mib','Príjem (MiB)'],['internet','internet.upload_mib','Upload (MiB, 0 vypne)'],
+ ['sources','weather.interval_minutes','Počasie (min)'],['sources','media.enabled','Rebríček filmov a seriálov'],
+ ['sources','media.interval_minutes','Rebríček (min)'],
+ ['keys','traffic.tomtom_key','TomTom Routing API'],
+ ['keys','media.tmdb_key','TMDB API kľúč (v3)'],['keys','spotify.client_id','Spotify Client ID'],
+ ['keys','spotify.client_secret','Spotify Client Secret'],['keys','spotify.refresh_token','Spotify Refresh Token']
+];
+for(const [group,k,name] of fields){
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.textContent=name;
+  if(group==='keys') label.className='key';
+  input.id=k;
+  label.append(input);
+  $(group).append(label);
+}
+const cost=document.createElement('small');
+cost.id='cost';
+$('internet').append(cost);
+function estimate(){
+ const daily=(+$('internet.size_mib').value + +$('internet.upload_mib').value)*1440/+$('internet.interval_minutes').value/1024;
+ cost.textContent=$('internet.enabled').checked&&isFinite(daily)?'Približne '+daily.toFixed(2).replace('.',',')+' GiB denne':'';
+}
+function selected(){return Array.from($('views').querySelectorAll('input:checked'),el=>+el.value)}
+let names, initialDimming;
+function updateFirst(value=+$('first').value){
+ const ids=selected();
+ $('first').replaceChildren(...ids.map(i=>new Option(names[i],i)));
+ if(ids.includes(value)) $('first').value=value;
+ const rows=Array.from($('views').children);
+ rows.forEach((row,i)=>{
+   row.children[1].disabled=i===0;
+   row.children[2].disabled=i===rows.length-1;
+ });
+}
+let followed=[];
+function drawShows(){
+ $('following').replaceChildren(...followed.map(show=>{
+   const row=document.createElement('div'),b=document.createElement('button');
+   row.className='row';b.textContent='Odobrať';
+   b.onclick=()=>{followed=followed.filter(s=>s.id!==show.id);dirty=true;drawShows()};
+   row.append(show.name,b);return row;
+ }));
+ if(!followed.length) $('following').textContent='Zatiaľ nesleduješ žiadny seriál.';
+}
+$('lookup').onsubmit=async e=>{
+ e.preventDefault();$('results').textContent='Hľadám…';
+ try{
+  const shows=await api('shows',{query:$('query').value.trim()});
+  $('results').replaceChildren(...shows.map(show=>{
+    const b=document.createElement('button');
+    b.textContent='+  '+show.name;
+    b.onclick=()=>{
+      if(followed.some(s=>s.id===show.id))return notice('Seriál už sleduješ.');
+      if(followed.length>=20)return notice('Môžeš sledovať až 20 seriálov.');
+      followed.push(show);dirty=true;drawShows();$('results').replaceChildren();$('query').value='';
+    };return b;
+  }));
+  if(!shows.length)$('results').textContent='Nič sa nenašlo.';
+ }catch(err){$('results').textContent='Vyhľadávanie zlyhalo. Skús to znova.'}
+};
+function populate(data){
+ const v=data.values,ids=v['display.views'];
+ names=data.names;
+ followed=v['media.shows'];drawShows();$('results').replaceChildren();
+ $('media.genre').replaceChildren(...Object.entries(data.genres).map(([id,name])=>new Option(name,id)));
+ for(const k of ['traffic.arrival','traffic.destination','media.genre'])$(k).value=v[k];
+ $('display.start_apps').checked=v['display.start_apps'];
+ $('apps').replaceChildren();
+ for(const [name,group] of data.pages){
+   const heading=document.createElement('h3');
+   heading.textContent=name;
+   $('apps').append(heading);
+   for(const id of group){
+     const b=document.createElement('button');b.textContent=names[id];
+     b.onclick=async()=>{try{await api('open',{id});notice('Otváram '+names[id]);setTimeout(refresh,750)}
+       catch(e){notice('Po zmene menu reštartuj aplikáciu.')}};
+     $('apps').append(b);
+   }
+ }
+ initialDimming=v['display.auto_night_dim'];
+ $('views').replaceChildren();
+ const rows=new Map();
+ for(const id of new Set([...ids,...data.order,data.clock])){
+   const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input');
+   row.className='row item';
+   input.type='checkbox';input.value=id;input.checked=ids.includes(id);
+   label.append(input,names[id]);row.append(label);
+   for(const up of [true,false]){
+     const btn=document.createElement('button');
+     btn.textContent=up?'↑':'↓';
+     btn.setAttribute('aria-label',names[id]+(up?' nahor':' nadol'));
+     btn.onclick=()=>{
+       if(up) row.previousElementSibling.before(row);
+       else row.nextElementSibling.after(row);
+       dirty=true;updateFirst();
+     };
+     row.append(btn);
+   }
+   rows.set(id,row);
+   $('views').append(row);
+ }
+ $('recommended').onclick=()=>{
+   for(const id of [...data.order,data.clock]){
+     const row=rows.get(id);
+     row.querySelector('input').checked=id!==data.clock;
+     $('views').append(row);
+   }
+   $('display.start_apps').checked=false;
+   updateFirst(data.order[0]);
+   dirty=true;
+   notice('Odporúčané menu je pripravené na uloženie.');
+ };
+ updateFirst(v['display.start_view']);
+ for(const [group,k] of fields){
+   const el=$(k);
+   if(group==='keys'){
+     el.type='password';el.autocomplete='new-password';el.value='';
+     el.placeholder=data.configured.includes(k)?'Nastavené':'Nevyplnené';
+   }else if(data.limits[k]){
+     el.type='number';el.required=true;
+     [el.min,el.max]=data.limits[k];el.value=v[k];
+   }else{el.type='checkbox';el.checked=v[k]}
+ }
+ updateDimming();estimate();dirty=false;
+}
+function updateDimming(){
+ $('display.night_brightness').disabled=!$('display.auto_night_dim').checked;
+}
+$('panel').oninput=e=>{
+ if($('photos').contains(e.target))return;
+ if(e.target.id==='display.auto_night_dim') updateDimming();
+ if(e.target.id==='query')return;
+ dirty=true;
+ if($('views').contains(e.target)){
+   if(!selected().length){e.target.checked=true;notice('Ponechaj aspoň jednu aplikáciu.')}
+   updateFirst();
+ }
+ estimate();
+};
+$('save').onclick=async()=>{
+ if(!$('traffic.arrival').checkValidity()){
+   document.querySelectorAll('nav button')[2].click();$('traffic.arrival').reportValidity();return;
+ }
+ const v={'display.views':selected(),'display.start_view':+$('first').value,
+   'display.start_apps':$('display.start_apps').checked,'traffic.arrival':$('traffic.arrival').value,
+   'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
+ for(const [group,k] of fields){
+   const el=$(k);
+   if(el.disabled) continue;
+   if(!el.checkValidity()){
+     document.querySelectorAll('nav button')[2].click();el.reportValidity();return;
+   }
+   if(group==='keys'){if(el.value.trim()) v[k]=el.value.trim()}
+   else v[k]=el.type==='checkbox'?el.checked:+el.value;
+ }
+ try{
+   // Preserve changes made on the touchscreen while this form was open.
+   if(v['display.auto_night_dim']===initialDimming) delete v['display.auto_night_dim'];
+   populate(await api('settings',v));
+   notice('Uložené. Pre zmenu trás, seriálov alebo menu reštartuj aplikáciu.');
+ }catch(e){handle(e)}
+};
+$('restart').onclick=async()=>{
+ if(!confirm((dirty?'Neuložené zmeny sa stratia. ':'')+'Reštartovať aplikáciu a odhlásiť sa?')) return;
+ try{
+   await api('restart',{});signedIn(false);
+   notice('Aplikácia sa reštartuje. O chvíľu sa prihlás znova.');
+ }catch(e){handle(e)}
+};
+function diagnostics(s){
+ $('trafficStatus').textContent='TomTom · '+s.usage+' / '+s.limit+' tento mesiac'+(s.traffic?' · '+s.traffic:'');
+ $('version').textContent=s.updates.version+' · '+s.updates.message;
+ for(const b of $('operations').children)b.disabled=!s.updates.enabled||s.updates.busy||
+   (b.dataset.op==='rollback'&&!s.updates.rollback);
+}
+for(const button of $('operations').children)button.onclick=async()=>{
+ const action=button.dataset.op;
+ if(dirty)return notice('Najprv ulož zmeny.');
+ if(action!=='check'&&!confirm('Pri zmene verzie sa aplikácia reštartuje. Pokračovať?'))return;
+ try{await api('update',{action});notice('Požiadavka prijatá.');await refresh()}catch(e){handle(e)}
+};
+async function refresh(){
+ if(busy||document.hidden||$('panel').hidden||remote.open)return;
+ busy=true;
+ try{
+   const s=await api('status');
+   diagnostics(s);
+   if(!$('photos').hidden)await syncPhotos();
+   if($('overview').hidden)return;
+   for(const b of $('apps').querySelectorAll('button'))b.classList.toggle('current',b.textContent===s.view);
+   $('summary').textContent=s.view+'  ·  jas '+s.brightness+' %';
+   $('screen').src='/api/screen.jpg?t='+Date.now();
+   $('services').replaceChildren(...Object.entries(s.services).map(([name,ok])=>{
+     const span=document.createElement('span');span.textContent=name;
+     span.className=ok?'ready':'';span.setAttribute('aria-label',name+(ok?' dostupné':' bez údajov'));return span;
+   }));
+ }catch(e){handle(e)}finally{busy=false}
+}
+async function openPanel(){
+ const settings=await api('settings');
+ if(new URLSearchParams(location.search).get('portal')==='1'){location.replace('/portal'+location.hash);return}
+ populate(settings);signedIn(true);
+ const tab={'#fotky':4,'#vecer':3,'#nastavenia':2,'#menu':1}[location.hash]||0;
+ document.querySelectorAll('nav button')[tab].click();
+ if(location.hash==='#ovladanie')$('control').click();
+}
+$('login').onsubmit=async e=>{
+ e.preventDefault();
+ try{await api('login',{password:$('password').value});await openPanel()}catch(err){handle(err)}
+ finally{$('password').value=''}
+};
+$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(err){handle(err)}};
+openPanel().catch(e=>{signedIn(false);if(e.message!=='Prihlás sa znova.')handle(e)});
+setInterval(refresh,5000);
+</script>
+</html>

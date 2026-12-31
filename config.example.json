@@ -1,4 +1,5 @@
 {
+  "admin": { "enabled": false, "port": 8080 },
   "location": {
     "place": "Hamuliakovo",
     "district": "Senec",
@@ -40,13 +41,32 @@
     "days_ahead": 7,
     "timezone": "Europe/Bratislava"
   },
+  "updates": { "automatic": false },
+  "traffic": { "tomtom_key": "", "destination": "Bratislava", "arrival": "09:00", "buffer": 5, "plan": true },
+  "media": {
+    "enabled": true,
+    "base_url": "https://piratebay.party",
+    "tmdb_key": "",
+    "genre": 0,
+    "min_rating": 7,
+    "shows": [],
+    "interval_minutes": 30
+  },
+  "internet": {
+    "enabled": true,
+    "interval_minutes": 10,
+    "size_mib": 16,
+    "upload_mib": 2
+  },
   "display": {
     "backend": "auto",
     "fb_device": "auto",
     "width": 480,
     "height": 320,
     "rotation": 0,
-    "start_view": 2,
+    "start_view": 19,
+    "dynamic_home": true,
+    "start_apps": false,
     "start_animation": true,
     "start_auto_cycle": false,
     "auto_cycle_sec": 18,
@@ -54,7 +74,9 @@
     "day_brightness": 100,
     "night_brightness": 24,
     "backlight_gpio": -1,
-    "fps": 15
+    "fps": 15,
+    "menu_version": 5,
+    "views": null
   },
   "touch": {
     "device": "auto",
@@ -66,5 +88,14 @@
     "max_x": 3900,
     "min_y": 200,
     "max_y": 3900
+  },
+  "weather": {
+    "interval_minutes": 15
+  },
+  "orbit": {
+    "starlink_ids": [
+      44714,
+      44718
+    ]
   }
 }

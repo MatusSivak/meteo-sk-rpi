@@ -1,13 +1,14 @@
-"""Thread-safe shared application state for all 13 Meteo SK views."""
+"""Thread-safe shared application state for all 25 Meteo SK views."""
 
 from __future__ import annotations
 
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any
 
 from PIL import Image
+from .constants import VIEW_HOME
+from .services.frame import PhotoFrame
 
 
 @dataclass
@@ -156,6 +157,7 @@ class RadarFrame:
     image_sk: Image.Image | None = None      # Pre-rendered/cropped RGBA echo layer for SK
     image_local: Image.Image | None = None   # Pre-rendered/cropped RGBA echo layer for local
     raw_png: Image.Image | None = None       # Original 800x550 decoded RGBA radar overlay
+    strikes: list[tuple[float, float]] | None = None  # lon, lat. None indicates no matching product.
 
 
 @dataclass
@@ -274,10 +276,24 @@ class CalendarData:
     error: str = ""
 
 
+@dataclass(frozen=True)
+class MediaTitle:
+    title: str
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class SpeedSample:
+    at: float
+    mbps: float | None
+    ttfb: int | None
+    upload: float | None = None
+
+
 class AppState:
     """Central thread-safe container shared between UI thread and background services."""
 
-    def __init__(self, start_view: int = 2, start_anim: bool = True, start_auto_cycle: bool = False):
+    def __init__(self, start_view: int = VIEW_HOME, start_anim: bool = True, start_auto_cycle: bool = False):
         self.lock = threading.RLock()
         self.generation: int = 0
 
@@ -318,6 +334,65 @@ class AppState:
         self.spotify_cmd_event = threading.Event()
         self.force_waste_refresh = threading.Event()
         self.force_calendar_refresh = threading.Event()
+        self.force_media = threading.Event()
+        self.force_fuel = threading.Event()
+        self.lightning_wake = threading.Event()
+        self.show_lightning = True
+        self.notices = []
+        self.inbox_page = 0
+        self.traffic_wake = threading.Event()
+        self.traffic_tab = 1  # Show driving times first, including offline estimates.
+        from .config import TrafficConfig
+        self.commute = TrafficConfig()
+        self.traffic_used = 0
+        self.traffic_page = 0
+        self.road_reports = []
+        self.roads_at = 0
+        self.roads_error = ""
+        self.routes = {}
+        self.routes_error = ""
+        self.has_routing = False
+        self.releases_wake = threading.Event()
+        self.release_tab = 0
+        self.release_page = 0
+        self.releases = [[], []]
+        self.release_errors = ["", ""]
+        self.release_times = [0, 0]
+        self.tonight = [[], []]
+        self.tonight_notes = ["Načítavam…", "Načítavam…"]
+        self.tonight_tab = self.tonight_page = 0
+        self.tonight_wake = threading.Event()
+        self.frame = PhotoFrame()
+        self.pending_app = None
+        self.portal_until: dict[int, float] = {}
+        self.dynamic_home = True
+        self.info_card = None
+        self.demo = False
+        self.orbit_wake = threading.Event()
+        self.detail_wake = threading.Event()
+        self.restart = threading.Event()
+        self.update_restart = threading.Event()
+        self.admin_ready = threading.Event()
+        self.screen = None
+        self.screen_id = 0  # Changes on every presented frame, including animations.
+        self.controls_id = 0  # Changes when the targets for a touch change.
+        self.pending_touch = None
+        self.launcher_page = 0
+        self.orbit_ready = False
+        self.orbit_index = 0
+        self.orbit_names = ["ISS"]
+        self.orbit_data = None
+        self.orbit_message = "Načítavam dráhu…"
+        self.fuel_data = []
+        self.fuel_error = ""
+        self.fuel_weeks = 12
+        self.detail_request = None
+        self.detail_data = None
+        self.detail_page = 0
+        self.previous_chart = None
+        self.net_stats = {}
+        self.net_page = 0
+        self.measure_now = threading.Event()
         self.stop_event = threading.Event()
 
         # Domain states
@@ -326,6 +401,18 @@ class AppState:
         self.alert = AlertData()
         self.waste = WasteData()
         self.calendar = CalendarData()
+        self.media: tuple[list[MediaTitle], list[MediaTitle]] = ([], [])
+        self.media_tab = 0
+        self.media_page = 0
+        self.media_updated = 0.0
+        self.media_status = "Načítavam…"
+        self.speed_samples: list[SpeedSample] = []
+        self.internet_enabled = False
+        self.upload_enabled = False
+        self.internet_interval = 600
+        self.internet_hours = 24
+        self.internet_status = "Meranie vypnuté"
+        self.measuring = False
         self.flights = FlightData()
         self.radar = RadarData()
         self.tapo = TapoState()
@@ -337,6 +424,12 @@ class AppState:
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)
+
+    def viewing(self, view: int) -> bool:
+        """On-demand workers also serve a portal tab while it keeps polling."""
+        with self.lock:
+            return ((self.view_id == view and not self.launcher_open)
+                    or self.portal_until.get(view, 0) > time.monotonic())
 
     def bump(self) -> None:
         with self.lock:

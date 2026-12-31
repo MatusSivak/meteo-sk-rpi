@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import threading
 import time
 
@@ -16,6 +17,17 @@ from .printer_telemetry import PrinterTelemetryWorker
 from .shmu import refresh_alerts, refresh_radar, refresh_satellite
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
+from .media import run_media
+from .cinema import run_details
+from .tonight import run_tonight
+from .orbit import run_orbit
+from .fuel import run_fuel
+from .local_info import run_releases
+from .commute import run_traffic
+from .notifications import run_notifications
+from .lightning import run_lightning
+from .connectivity import run_connectivity
+from .internet import run_internet
 from .waste import rebuild_waste_offline, refresh_waste
 from .weather import init_location, refresh_air, refresh_forecast, resolve_place_shmu
 
@@ -35,6 +47,7 @@ class ServiceScheduler:
         self._threads: list[threading.Thread] = []
 
     def start(self) -> None:
+        self.state.commute = self.cfg.traffic
         init_location(self.cfg.location, self.state)
         with self.state.lock:
             self.state.waste.zko_28d = self.cfg.waste.zko_28d
@@ -43,6 +56,13 @@ class ServiceScheduler:
 
         workers = [
             ("meteo-core", self._meteo_loop),
+            ("linet", lambda: run_lightning(self.state)),
+            ("notifications", lambda: run_notifications(self.state)),
+            ("traffic", lambda: run_traffic(self.cfg.traffic, self.state, Path(self.cfg.cache_path).with_name(".tomtom-usage.json"))),
+            ("tonight", lambda: run_tonight(self.cfg.media, self.state)),
+            ("releases", lambda: run_releases(self.state)),
+            ("orbit", lambda: run_orbit(self.cfg.orbit, self.state)),
+            ("fuel", lambda: run_fuel(self.state)),
             ("flights-adsb", self._flight_loop),
             ("ip-camera", self.camera_worker.run_forever),
             ("printer-camera", self.printer_camera_worker.run_forever),
@@ -50,6 +70,20 @@ class ServiceScheduler:
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
+        if self.cfg.internet.enabled is True:
+            self.state.internet_enabled = True
+            self.state.upload_enabled = bool(self.cfg.internet.upload_mib)
+            minutes = self.cfg.internet.interval_minutes
+            self.state.internet_interval = 60 * (minutes if type(minutes) is int and 1 <= minutes <= 1440 else 10)
+            self.state.internet_status = "Načítavam…"
+            path = Path(self.cfg.cache_path).with_name(".internet.sqlite3")
+            workers.append(("connectivity", lambda: run_connectivity(self.state, path)))
+            workers.append(("internet", lambda: run_internet(self.cfg.internet, self.state, path)))
+        if self.cfg.media.enabled is True:
+            workers.append(("media", lambda: run_media(self.cfg.media, self.state, Path(self.cfg.cache_path))))
+            workers.append(("details", lambda: run_details(self.cfg.media, self.state)))
+        else:
+            self.state.media_status = "Prehľad je vypnutý"
         for name, target in workers:
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
@@ -57,6 +91,15 @@ class ServiceScheduler:
 
     def stop(self) -> None:
         self.state.stop_event.set()
+        self.state.measure_now.set()
+        self.state.force_media.set()
+        self.state.force_fuel.set()
+        self.state.lightning_wake.set()
+        self.state.tonight_wake.set()
+        self.state.releases_wake.set()
+        self.state.traffic_wake.set()
+        self.state.orbit_wake.set()
+        self.state.detail_wake.set()
         self.state.cam_wake.set()
         self.state.printer_cam_wake.set()
         self.state.tapo_cmd_event.set()
@@ -87,7 +130,7 @@ class ServiceScheduler:
             if manual or now >= due_wx:
                 self.state.set_status("Načítavam počasie...")
                 ok = refresh_forecast(self.state)
-                due_wx = time.monotonic() + (900.0 if ok else 60.0)
+                due_wx = time.monotonic() + (60 * self.cfg.weather.interval_minutes if ok else 60.0)
 
             if manual or self.state.force_calendar_refresh.is_set() or now >= due_cal:
                 self.state.force_calendar_refresh.clear()
@@ -147,7 +190,7 @@ class ServiceScheduler:
             if req_call:
                 fetch_flight_route(self.state, req_call)
 
-            on_view = (self.state.view_id == VIEW_FLIGHTS and not self.state.launcher_open)
+            on_view = self.state.viewing(VIEW_FLIGHTS)
             force = self.state.force_flight_refresh.is_set()
             now = time.monotonic()
 

@@ -4,27 +4,49 @@ Full-featured port & landscape upgrade of **Meteo SK 8.0** from ESP32-C3 (240×2
 
 Runs directly on the Linux framebuffer (`/dev/fb1` or `/dev/fb0`) with zero X11/Wayland desktop overhead (works great on **Raspberry Pi OS Lite**), and also supports Pygame/X11 for desktop testing.
 
-## Features (All 13 Views + Quick Launcher)
+## Dashboard, monitoring and mobile administration
+
+[Slovenský návod na aktualizáciu a nastavenie](PREHLAD.md)
+
+Default speed tests transfer 16 MiB down and 2 MiB up every ten minutes (2.53 GiB/day plus overhead), even with an existing config. Set `internet.enabled` to `false` to disable both tests and minute connectivity checks. Use `internet.upload_mib` of zero for download only.
+
+Run `bash install.sh` after updating to install the new dependencies. Mobile administration is disabled by default. Run `.venv/bin/python main.py --setup-admin` as the service user, restart the service and verify the displayed SHA-256 certificate fingerprint before logging in from your private network. Keep the port private. The live preview can include camera and calendar data. See [PREHLAD.md](PREHLAD.md) for all settings and data sources.
+
+Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `main`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
+
+## Features (25 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
 | 0 | **IP Kamera** | Hikvision / HiLook / Annke ISAPI (Digest & Basic auth), auto-discovery (SADP multicast, ONVIF WS-Discovery, fast `/24` LAN scan), auto sub-stream MJPEG switch, fullscreen 480×320 with translucent clock/temp/FPS HUD |
-| 1 | **Hodiny** | Home dashboard: big digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
-| 2 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, smooth dead-reckoning motion, tap-to-lock aircraft, live route lookup (`adsbdb.com`), `30/60/120 km` range toggle |
-| 3 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
-| 4 | **Spotify** | OAuth2 refresh token flow, **album cover art**, track marquee, animated equalizer, live progress bar, Play/Pause/Prev/Next/Shuffle + interactive Volume slider |
-| 5 | **Odvoz Odpadu** | Hamuliakovo live iCal (`obechamuliakovo.sk`) + verified 2026/2027 offline fallback, big colored wheelie bin hero card, upcoming 5 pickups, `14D / 28D` ZKO toggle |
-| 6 | **Počasie** | Open-Meteo current conditions, large vector weather icon, feels-like, humidity, wind speed & direction, pressure trend, sunrise/sunset |
-| 7 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
-| 8 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
-| 9 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina); tap **História** for hourly EAQI, PM2.5 and PM10 graphs for the last 24 hours or 7 days, supplied by [CAMS / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) (modelled values, not local sensor measurements). |
-| 10 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
-| 11 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
-| 12 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
-| — | **Rýchle Menu** | 4×4 touch launcher grid (all 13 views + `AUTO` slideshow toggle + Refresh) |
+| 1 | **3D Tlač** | Printer camera and live telemetry |
+| 2 | **Hodiny** | Large digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
+| 3 | **Kalendár** | Seven-day iCal calendar |
+| 4 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, smooth dead-reckoning motion, tap-to-lock aircraft, live route lookup (`adsbdb.com`), `30/60/120 km` range toggle |
+| 5 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
+| 6 | **Spotify** | OAuth2 refresh token flow, **album cover art**, track marquee, animated equalizer, live progress bar, Play/Pause/Prev/Next/Shuffle + interactive Volume slider |
+| 7 | **Odvoz Odpadu** | Hamuliakovo live iCal (`obechamuliakovo.sk`) + verified 2026/2027 offline fallback, big colored wheelie bin hero card, upcoming 5 pickups, `14D / 28D` ZKO toggle |
+| 8 | **Počasie** | Open-Meteo current conditions, large vector weather icon, feels-like, humidity, wind speed & direction, pressure trend, sunrise/sunset |
+| 9 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
+| 10 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
+| 11 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina); hourly 24-hour and 7-day EAQI, PM2.5 and PM10 graphs on the touchscreen and web portal ([CAMS / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), modelled values, not local sensor measurements). |
+| 12 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns, dBZ legend and timestamp-matched LINET lightning |
+| 13 | **Radar okolia** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km and 50 km rings, nearby rain, lightning and approximate strike distance |
+| 14 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |
+| 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
+| 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
+| 17 | **ISS a satelity** | Day/night world map, orbital tracks, local viewing predictions and selected Starlinks |
+| 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
+| 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
+| 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
+| 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Outbound OSRM times from Hamuliakovo including two routes to Rovinka (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom traffic, budget and weekday departure planner |
+| 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
+| 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
+| 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
+| — | **Rýchle Menu** | 24 default apps in three tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
 
 Plus:
-- **Automatic Night Dimming** based on sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
+- **Automatic Night Dimming** toggled by **Stmievanie** in the launcher or in mobile settings. The choice is saved immediately. When enabled it follows sunrise/sunset (uses sysfs/GPIO PWM backlight when wired, or instant software brightness scaling so it works on every 3.5" SPI TFT board; wakes to full brightness for 15 s on touch).
 - **XPT2046 Resistive Touch Driver** with median noise filtering, 4-point calibration tool, tap / double-tap / long-press / 4-way swipes, and large dedicated bottom navigation buttons.
 
 ---
@@ -53,6 +75,8 @@ You should see `/dev/fb1` (or `/dev/fb0` at 480×320) and an input device named 
 
 ## 2. Install & Configure
 
+Use Raspberry Pi OS Bookworm or newer. Run the installer as the regular Raspberry Pi user. It calls sudo where needed.
+
 ```bash
 chmod +x install.sh calibrate_touch.py main.py get_spotify_token.py
 ./install.sh
@@ -78,7 +102,7 @@ Tap each of the 4 corner crosshairs with your finger or stylus. This creates `to
 
 Run interactively to test:
 ```bash
-python3 main.py
+.venv/bin/python main.py
 ```
 
 Or start the systemd background service (enabled automatically by `install.sh`):
@@ -88,17 +112,30 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 13 screens offline to PNG files:
+You can also render all 25 screens offline to PNG files:
 ```bash
-python3 main.py --render-demo ./preview_shots
+.venv/bin/python main.py --render-demo ./preview_shots
 ```
 Or run in a desktop window (requires `pygame`):
 ```bash
-python3 main.py --backend pygame
+.venv/bin/python main.py --backend pygame
 ```
 
+## Local web portal
+
+Once mobile administration is enabled, open **Prehľad → Otvoriť webový portál** or append `/portal` to the local HTTPS origin. It uses the same login, server and configured app order. Browsing on a phone or desktop leaves the Pi screen alone. Use **Zobraziť na Pi** to open an app there. Plug switches, playback commands, measurements and read receipts act on shared services.
+
+The responsive pages use the Pi's existing data and workers. A visible camera, flight, satellite, plug or player page renews a 15-second activity window. The flight radius and satellite selection follow the device. Radar playback and lightning visibility are local to the browser. The portal remains on the private network.
+
+## Live control from a phone
+
+In the authenticated local HTTPS panel, tap the preview or **Ovládať displej** in **Prehľad**. Tap, hold or swipe on the enlarged image to control the physical dashboard, including its device controls. Rotate the phone for a larger target. **Zavrieť** returns to the overview without changing the displayed app.
+
+The dialog polls for changed frames roughly every 400 ms while visible. The display loop rejects stale gestures when controls change and prioritizes local input. No additional port or cloud service is needed.
+
 ## Touch & Gesture Controls
-- **Bottom bar**: `◀` / `▶` switch views, `MENU` opens 4×4 launcher, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
+- **Bottom bar**: `◀` / `▶` switch views, `Menu` opens the launcher, `Domov` returns home, right pill runs the current view's context action (`SKEN`, `14D/28D`, `PLAY/PAUZA`, `30/60/120 KM`, `SHUFFLE`, `OBNOV`).
 - **Swipe Left / Right**: Next / previous view.
-- **Swipe Down** (or double-tap empty space): Open 4×4 Launcher menu.
+- **Swipe Down** (or double-tap empty space): Open the launcher. Swipe horizontally or tap **Denne**, **Počasie a obloha** or **Dom a zábava** to change groups.
+- Tap the time on **Domov** to open **Hodiny**. By default this detail is outside the swipe and auto-cycle sequence. The mobile **Menu** can enable a standalone clock or restore all three groups with **Použiť odporúčané menu**. Save and restart to apply.
 - **Long Press** (0.65 s): Context action (Camera rescan, Flight range, Tapo rescan, Spotify shuffle, Waste 14d/28d, Radar play/pause, Weather refresh).

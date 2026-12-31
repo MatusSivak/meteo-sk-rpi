@@ -62,8 +62,7 @@ class PrinterCameraWorker:
     def _is_active(self) -> bool:
         with self.state.lock:
             return (
-                self.state.view_id == VIEW_PRINTER_CAM
-                and not self.state.launcher_open
+                self.state.viewing(VIEW_PRINTER_CAM)
                 and not self.state.stop_event.is_set()
             )
 
@@ -99,7 +98,8 @@ class PrinterCameraWorker:
             cam.raw_size = raw_sz
             cam.found = True
             cam.status = "LIVE"
-            self.state.generation += 1
+            if self.state.view_id == VIEW_PRINTER_CAM and not self.state.launcher_open:
+                self.state.generation += 1
         return True
 
     def _stream_ffmpeg_rtsp(self, url: str) -> None:

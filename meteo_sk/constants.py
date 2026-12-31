@@ -22,13 +22,23 @@ VIEW_AIR = 11
 VIEW_RADAR_SK = 12
 VIEW_RADAR_LOCAL = 13
 VIEW_SATELLITE = 14
+VIEW_MEDIA = 15
+VIEW_INTERNET = 16
+VIEW_ORBIT = 17
+VIEW_FUEL = 18
+VIEW_HOME = 19
+VIEW_INBOX = 20
+VIEW_TRAFFIC = 21
+VIEW_RELEASES = 22
+VIEW_TONIGHT = 23
+VIEW_FRAME = 24
 
 VIEW_NAMES = [
     "Kamera",      # 0
     "3D Tlač",     # 1 (Xiaomi C100 / 3D printer camera)
     "Hodiny",      # 2
     "Kalendár",    # 3 (Google Calendar iCal)
-    "Lety",        # 4
+    "Flight Radar",  # 4
     "Tapo",        # 5
     "Spotify",     # 6
     "Odpad",       # 7
@@ -37,26 +47,44 @@ VIEW_NAMES = [
     "5 dní",       # 10
     "Ovzdušie",    # 11
     "Radar SK",    # 12
-    "Radar Obec",  # 13
+    "Radar okolia",  # 13
     "Družica",     # 14
+    "Filmy a seriály",  # 15
+    "Internet",    # 16
+    "ISS a satelity",
+    "Ceny palív",
+    "Domov", "Oznamy", "Doprava", "V kinách", "Večer", "Fotorámik",
 ]
 VIEW_SHORT = [
     "KAM", "3D", "ČAS", "KAL", "LETY", "TAPO", "SPT", "ODP",
-    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT",
+    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER", "FOTO",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
+# IDs remain stable across menu revisions. The clock opens from Home.
+MENU_VERSION = 5
+APP_GROUPS = (
+    ("Denne", (VIEW_HOME, VIEW_CALENDAR, VIEW_INBOX, VIEW_WASTE,
+               VIEW_TRAFFIC, VIEW_FUEL, VIEW_FLIGHTS, VIEW_INTERNET)),
+    ("Počasie a obloha", (VIEW_WEATHER, VIEW_HOURLY, VIEW_DAILY, VIEW_AIR,
+                          VIEW_RADAR_LOCAL, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_ORBIT)),
+    ("Dom a zábava", (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO, VIEW_FRAME,
+                      VIEW_SPOTIFY, VIEW_TONIGHT, VIEW_RELEASES, VIEW_MEDIA)),
+)
+DEFAULT_ORDER = [vid for _, group in APP_GROUPS for vid in group]
 
-# Auto-cycle sequence (skips live cameras 0 & 1)
-AUTO_CYCLE_SEQ = [
-    VIEW_CLOCK,
-    VIEW_CALENDAR,
-    VIEW_FLIGHTS,
-    VIEW_WASTE,
-    VIEW_WEATHER,
-    VIEW_HOURLY,
-    VIEW_RADAR_SK,
-    VIEW_RADAR_LOCAL,
-]
+
+def app_pages(order):
+    """Keep sections for hidden apps and reordering within a section."""
+    pages = [(label, [v for v in order if v in group]) for label, group in APP_GROUPS]
+    pages = [(label, page) for label, page in pages if page]
+    if len(order) <= 8 and (len(pages) != 1 or VIEW_CLOCK in order):
+        return [("Moje aplikácie", order)]
+    if [v for _, page in pages for v in page] == list(order):
+        return pages
+    # A custom order can mix categories. Never reorder it to fit the tabs.
+    size = 8 if len(order) <= 24 else 7
+    return [(f"Moje {i // size + 1}", order[i:i + size]) for i in range(0, len(order), size)]
+
 
 FLIGHT_RANGES_KM = (30, 60, 120)
 FLIGHT_RANGES_NM = (17, 33, 65)

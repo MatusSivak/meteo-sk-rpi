@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import time
@@ -34,6 +35,14 @@ class SpotifyWorker:
                 state.spotify.status = "Doplň Spotify API v config.json"
             else:
                 saved_rt = cache.get("spotify_refresh_token")
+                # Ignore a rotated token after editing credentials in the mobile admin.
+                origin = hashlib.sha256((cfg.client_id+"\0"+cfg.refresh_token).encode()).hexdigest()
+                previous = cache.get("spotify_token_origin")
+                if previous != origin:
+                    if previous is not None:
+                        cache.delete("spotify_refresh_token")
+                        saved_rt = None
+                    cache.set("spotify_token_origin",origin)
                 self.refresh_token = str(saved_rt) if saved_rt else cfg.refresh_token
                 state.spotify.status = "Pripájam Spotify..."
 
@@ -257,7 +266,7 @@ class SpotifyWorker:
                 next_poll = time.monotonic() + 4.0
                 continue
 
-            on_view = (self.state.view_id == VIEW_SPOTIFY and not self.state.launcher_open)
+            on_view = self.state.viewing(VIEW_SPOTIFY)
             if on_view and (self.state.force_spotify_refresh.is_set() or time.monotonic() >= next_poll):
                 self.state.force_spotify_refresh.clear()
                 ok = self.poll_player()

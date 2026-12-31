@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
-DEFAULT_CACHE_PATH = Path(__file__).resolve().parent.parent / ".meteo_cache.json"
-DEFAULT_CALIB_PATH = Path(__file__).resolve().parent.parent / "touch_calibration.json"
+DATA_DIR = Path(os.environ.get("METEO_DATA_DIR", Path(__file__).resolve().parent.parent))
+DEFAULT_CONFIG_PATH = DATA_DIR / "config.json"
+DEFAULT_CACHE_PATH = DATA_DIR / ".meteo_cache.json"
+DEFAULT_CALIB_PATH = DATA_DIR / "touch_calibration.json"
 
 
 @dataclass
@@ -70,13 +72,56 @@ class CalendarConfig:
 
 
 @dataclass
+class TrafficConfig:
+    tomtom_key: str = ""
+    destination: str = "Bratislava"
+    arrival: str = "09:00"
+    buffer: int = 5
+    plan: bool = True
+
+
+@dataclass
+class MediaConfig:
+    enabled: bool = True
+    base_url: str = "https://piratebay.party"
+    tmdb_key: str = ""
+    genre: int = 0
+    min_rating: int = 7
+    shows: list[dict] = field(default_factory=list)
+    interval_minutes: int = 30
+
+
+@dataclass
+class OrbitConfig:
+    starlink_ids: list[int] = field(default_factory=lambda: [44714, 44718])
+
+
+@dataclass
+class WeatherConfig:
+    interval_minutes: int = 15
+
+
+
+@dataclass
+class InternetConfig:
+    enabled: bool = True
+    interval_minutes: int = 10
+    size_mib: int = 16
+    upload_mib: int = 2
+
+
+@dataclass
 class DisplayConfig:
     backend: str = "auto"           # "auto", "fbdev", "pygame", "headless"
     fb_device: str = "auto"         # "auto" (/dev/fb1 -> /dev/fb0) or explicit e.g. "/dev/fb1"
     width: int = 480
     height: int = 320
     rotation: int = 0               # 0, 90, 180, 270
-    start_view: int = 2             # 0=Kamera, 1=3D Tlač, 2=Hodiny, 3=Kalendár, ...
+    start_view: int = 19            # Domov
+    views: list[int] | None = None
+    menu_version: int = 1
+    dynamic_home: bool = True
+    start_apps: bool = False
     start_animation: bool = True
     start_auto_cycle: bool = False
     auto_cycle_sec: int = 18
@@ -101,7 +146,20 @@ class TouchConfig:
 
 
 @dataclass
+class UpdateConfig:
+    automatic: bool = False
+
+
+@dataclass
+class AdminConfig:
+    enabled: bool = False
+    port: int = 8080
+
+
+@dataclass
 class AppConfig:
+    updates: UpdateConfig = field(default_factory=UpdateConfig)
+    admin: AdminConfig = field(default_factory=AdminConfig)
     location: LocationConfig = field(default_factory=LocationConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     printer_camera: PrinterCameraConfig = field(default_factory=PrinterCameraConfig)
@@ -109,6 +167,11 @@ class AppConfig:
     spotify: SpotifyConfig = field(default_factory=SpotifyConfig)
     waste: WasteConfig = field(default_factory=WasteConfig)
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
+    orbit: OrbitConfig = field(default_factory=OrbitConfig)
+    weather: WeatherConfig = field(default_factory=WeatherConfig)
+    traffic: TrafficConfig = field(default_factory=TrafficConfig)
+    media: MediaConfig = field(default_factory=MediaConfig)
+    internet: InternetConfig = field(default_factory=InternetConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     touch: TouchConfig = field(default_factory=TouchConfig)
     cache_path: str = str(DEFAULT_CACHE_PATH)
@@ -122,12 +185,61 @@ def _merge_dataclass(dc_obj: Any, raw: dict[str, Any] | None) -> None:
             setattr(dc_obj, key, val)
 
 
+def valid_shows(shows):
+    return (isinstance(shows, list) and len(shows) <= 20
+            and all(isinstance(s, dict) and set(s)=={"id","name"}
+                    and type(s["id"]) is int and 0 < s["id"] < 100000000
+                    and isinstance(s["name"], str) and 0 < len(s["name"]) <= 100
+                    and s["name"].isprintable() for s in shows)
+            and len({s["id"] for s in shows}) == len(shows))
+
+
+def valid_time(value):
+    import re
+    return isinstance(value, str) and bool(re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]",value))
+
+
+# Previously shipped full menus, including older layouts expanded on upgrade.
+_LEGACY_MENUS = (
+    [2, 3, 8, 7, 0, 1, 5, 6, 15, 16, 17, 18, 4, 9, 10, 11, 12, 13, 14, 19, 20, 21, 24, 23, 22],
+    [2, 3, 8, 7, 0, 1, 5, 6, 15, 16, 17, 18, 4, 9, 10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 24],
+    [19, 20, 21, 13, 3, 8, 7, 24, 15, 16, 4, 23, 2, 0, 1, 5, 6, 17, 9, 10, 11, 12, 14, 22, 18],
+    [19, 20, 21, 13, 3, 8, 7, 18, 15, 16, 4, 23, 2, 0, 1, 5, 6, 17, 9, 10, 11, 12, 14, 22, 24],
+    [19, 20, 21, 13, 3, 8, 7, 18, 15, 16, 17, 22, 2, 0, 1, 5, 6, 4, 9, 10, 11, 12, 14, 23, 24],
+)
+
+
+def _load_menu(display: DisplayConfig) -> None:
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK
+
+    order, version = display.views, display.menu_version
+    if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
+        order = DEFAULT_ORDER
+    elif version in (1, 2, 3, 4):
+        # Only expand complete old menus. A shorter list can mean deliberately hidden apps.
+        if version == 1 and sorted(order) == list(range(19)):
+            order = order + [19, 20, 21, 24, 23, 22]
+        if version <= 2 and sorted(order) == list(range(23)):
+            order = order + [23]
+        if version <= 3 and sorted(order) == list(range(24)):
+            order = order + [24]
+        if order in _LEGACY_MENUS:
+            order = DEFAULT_ORDER
+        elif VIEW_HOME in order and display.start_view != VIEW_CLOCK:
+            order = [v for v in order if v != VIEW_CLOCK]
+    display.views = list(dict.fromkeys(order))
+    if display.start_view not in display.views:
+        display.start_view = display.views[0]
+
+
 def load_config(path: str | Path | None = None) -> AppConfig:
     cfg = AppConfig()
     cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
     if cfg_path.exists():
         with cfg_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
+        _merge_dataclass(cfg.updates, data.get("updates"))
+        _merge_dataclass(cfg.admin, data.get("admin"))
         _merge_dataclass(cfg.location, data.get("location"))
         _merge_dataclass(cfg.camera, data.get("camera"))
         _merge_dataclass(cfg.printer_camera, data.get("printer_camera"))
@@ -135,11 +247,37 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         _merge_dataclass(cfg.spotify, data.get("spotify"))
         _merge_dataclass(cfg.waste, data.get("waste"))
         _merge_dataclass(cfg.calendar, data.get("calendar"))
+        _merge_dataclass(cfg.orbit, data.get("orbit"))
+        _merge_dataclass(cfg.weather, data.get("weather"))
+        _merge_dataclass(cfg.traffic, data.get("traffic"))
+        _merge_dataclass(cfg.media, data.get("media"))
+        _merge_dataclass(cfg.internet, data.get("internet"))
         _merge_dataclass(cfg.display, data.get("display"))
         _merge_dataclass(cfg.touch, data.get("touch"))
         if "cache_path" in data:
             cfg.cache_path = str(data["cache_path"])
 
+    if cfg.traffic.destination not in ("Bratislava","Rovinka","Šamorín"):
+        cfg.traffic.destination = "Bratislava"
+    if not valid_time(cfg.traffic.arrival):
+        cfg.traffic.arrival = "09:00"
+    if type(cfg.media.genre) is not int:
+        cfg.media.genre = 0
+    if not valid_shows(cfg.media.shows):
+        cfg.media.shows = []
+    _load_menu(cfg.display)
+    for obj, attr, low, high, default in (
+        (cfg.traffic, "buffer", 0, 60, 5),
+        (cfg.media, "min_rating", 0, 9, 7),
+        (cfg.media, "interval_minutes", 10, 1440, 30),
+        (cfg.weather, "interval_minutes", 5, 1440, 15),
+        (cfg.internet, "upload_mib", 0, 16, 2),
+        (cfg.internet, "size_mib", 1, 64, 16),
+        (cfg.internet, "interval_minutes", 1, 1440, 10),
+    ):
+        value = getattr(obj, attr)
+        if type(value) is not int or not low <= value <= high:
+            setattr(obj, attr, default)
     # Clean empty strings from tapo plug_ips and calendar ical_urls
     cfg.tapo.plug_ips = [ip.strip() for ip in cfg.tapo.plug_ips if isinstance(ip, str) and ip.strip()]
     if isinstance(cfg.calendar.ical_urls, str):
@@ -147,6 +285,25 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     else:
         cfg.calendar.ical_urls = [u.strip() for u in cfg.calendar.ical_urls if isinstance(u, str) and u.strip()]
     return cfg
+
+
+def write_private(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".meteo-private-", delete=False) as f:
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(f.name, path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def merge(path, updates):
+    raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for key, value in updates.items():
+        section, name = key.split(".")
+        raw.setdefault(section, {})[name] = value
+    write_private(path, json.dumps(raw, indent=2, ensure_ascii=False).encode() + b"\n")
 
 
 class LocalCache:

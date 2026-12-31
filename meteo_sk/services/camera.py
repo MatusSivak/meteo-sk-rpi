@@ -129,7 +129,7 @@ class CameraWorker:
 
     def _is_active(self) -> bool:
         with self.state.lock:
-            return self.state.view_id == VIEW_CAMERA and not self.state.launcher_open and not self.state.stop_event.is_set()
+            return self.state.viewing(VIEW_CAMERA) and not self.state.stop_event.is_set()
 
     def _request(
         self,
@@ -451,7 +451,8 @@ class CameraWorker:
                 cam.frame_img = fitted
                 cam.raw_size = raw_size
                 cam.status = "LIVE"
-                self.state.generation += 1
+                if self.state.view_id == VIEW_CAMERA and not self.state.launcher_open:
+                    self.state.generation += 1
             return True
         except Exception:
             return False

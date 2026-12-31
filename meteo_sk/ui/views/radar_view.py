@@ -17,6 +17,7 @@ from ...constants import (
     VIEW_RADAR_SK,
     VIEW_SATELLITE,
 )
+from ...services.lightning import nearest
 from ...services.shmu import shmu_src_x, shmu_src_y
 from ...state import AppState
 from ..theme import (
@@ -28,7 +29,6 @@ from ..theme import (
     M_ORANGE,
     M_PURPLE,
     M_TXT,
-    M_TXT_MUTED,
     M_TXT_SUB,
     draw_aa_circle,
     draw_glass_surface,
@@ -71,6 +71,7 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
         frames = list(rd.frames)
         f_idx = min(state.radar_frame_idx, len(frames) - 1) if frames else 0
         playing = state.radar_play
+        lightning = state.show_lightning
         rain_near = rd.rain_near
         err = rd.error
         located = state.located
@@ -154,6 +155,38 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             draw_text(draw, (ix + 1, iy - 10), code, size=9, color=(6, 10, 18, 200), weight="semibold", anchor="mm")
             draw_text(draw, (ix, iy - 11), code, size=9, color=(236, 244, 255), weight="semibold", anchor="mm")
 
+        # LINET locations belong to this exact historical CMAX frame.
+        points = frame.strikes
+        text = "Blesky vypnuté"
+        color = M_TXT_SUB
+        if lightning:
+            if points is None:
+                text = "Blesky • bez dát"
+            else:
+                km = nearest(points, home_lat, home_lon) if located else None
+                text = "Blesky • bez záznamu" if not points else "Blesky • SHMÚ"
+                if km is not None:
+                    text = f"Blesky • cca {round(km)} km"
+                color = M_AMBER if points else M_MINT
+                cells = set()
+                for lon, lat in points:
+                    x, y = map(round, _project_shmu(shmu_src_x(lon), shmu_src_y(lat), cx_src, cy_src, zoom))
+                    cell = (x // 9, y // 12)
+                    if cell in cells or not (4 <= x < 476 and 6 <= y < MAP_H - 6):
+                        continue
+                    cells.add(cell)
+                    bolt = [
+                        (x + 1, y - 7),
+                        (x - 5, y + 1),
+                        (x - 1, y + 1),
+                        (x - 3, y + 7),
+                        (x + 5, y - 2),
+                        (x + 1, y - 2),
+                        (x + 3, y - 7),
+                    ]
+                    draw.line(bolt + [bolt[0]], fill=(41, 26, 4), width=3)
+                    draw.polygon(bolt, fill=(255, 225, 60))
+
         # Glowing home pin
         if located:
             ix, iy = int(round(hx_m)), int(round(hy_m))
@@ -173,11 +206,17 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             radius=3,
         )
 
-        # Floating Rain/Status Pill (bottom-right)
+        draw_glass_surface(canvas,(225,MAP_H-34,470,MAP_H-8),radius=12,fill=(10,14,24,217),border=(*color,125),shadow=False)
         if rain_near and local:
-            draw_glass_surface(canvas, (344, MAP_H - 34, 470, MAP_H - 8), radius=12, fill=(*M_AMBER, 44), border=(*M_AMBER, 110), shadow=False)
-        elif not playing:
-            draw_glass_surface(canvas, (390, MAP_H - 34, 470, MAP_H - 8), radius=12, fill=(*M_AMBER, 40), border=(*M_AMBER, 100), shadow=False)
+            draw_glass_surface(
+                canvas,
+                (237, 10, 302, 40),
+                radius=11,
+                fill=(10, 14, 24, 195),
+                border=(*M_AMBER, 90),
+                shadow=False,
+            )
+            draw_text(ImageDraw.Draw(canvas), (270, 25), "Zrážky", 11, M_AMBER, "semibold", "mm")
 
         ink = M_MINT if (playing and len(frames) > 1) else M_AMBER
         n_f = max(1, len(frames))
@@ -188,16 +227,14 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             draw_translucent_pill(canvas, (x, 22, x + pw, 28), fill=(*ink, 245) if i == (step - 1) else (255, 255, 255, 48), radius=3)
 
         draw = ImageDraw.Draw(canvas)
-        lbl_mode = "Radar obec" if local else "Radar SK"
+        lbl_mode = "Radar okolia" if local else "Radar SK"
         draw_text(draw, (22, 25), f"{lbl_mode}  •  {title}", size=12, color=M_TXT, weight="semibold", anchor="lm")
         draw_text(draw, (320, 25), hhmm, size=13, color=M_AMBER if stale else M_TXT, weight="semibold", anchor="lm")
         draw_text(draw, (160, MAP_H - 21), "10–60 dBZ", size=9, color=M_TXT_SUB, weight="medium", anchor="lm")
-        if rain_near and local:
-            draw_text(draw, (407, MAP_H - 21), "Zrážky blízko", size=10, color=M_AMBER, weight="semibold", anchor="mm")
-        elif not playing:
-            draw_text(draw, (430, MAP_H - 21), "Pauza", size=10, color=M_AMBER, weight="semibold", anchor="mm")
-
+        draw_text(draw, (345, MAP_H - 21), text, 12, color, "semibold", "mm")
+        draw_text(draw, (453, MAP_H - 21), "✓" if lightning else "+", 14, color, "bold", "mm")
         hits.append(HitZone(0, 0, SCREEN_W, MAP_H, "radar_toggle_play"))
+        hits.append(HitZone(222,MAP_H-38,479,MAP_H-1,"lightning"))
     else:
         draw_glass_surface(canvas, (36, 56, 444, 246), radius=18)
         draw = ImageDraw.Draw(canvas)

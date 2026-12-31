@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import signal
 import sys
 import time
@@ -17,7 +18,8 @@ from meteo_sk.constants import (
     VIEW_CLOCK,
     VIEW_COUNT,
     VIEW_FLIGHTS,
-    VIEW_NAMES,
+    VIEW_INTERNET,
+    VIEW_ORBIT, VIEW_NAMES, VIEW_HOME, VIEW_TRAFFIC, VIEW_TONIGHT, VIEW_RELEASES,
     VIEW_PRINTER_CAM,
     VIEW_RADAR_LOCAL,
     VIEW_RADAR_SK,
@@ -135,6 +137,48 @@ def _populate_demo_state(state: AppState) -> None:
     rd.ellipse((300, 290, 340, 320), fill=(255, 220, 0, 235))
     state.radar.frames = [RadarFrame(stamp=now - i * 300, raw_png=raw_rad) for i in range(6)]
     state.radar.rain_near = True
+    from meteo_sk.services.local_info import Card
+    from meteo_sk.services.commute import Trip, ROUTES
+    from meteo_sk.services.notifications import Monitor, Notice
+
+    state.demo = True
+    for i, frame in enumerate(state.radar.frames):
+        frame.strikes = [(17.42 + i * 0.04, 48.13), (17.65 + i * 0.04, 48.19), (17.68, 48.03), (17.97, 48.04)]
+    state.traffic_tab = 1
+    state.has_routing = True
+    for i, route in enumerate(ROUTES):
+        state.routes[route] = Trip([32, 27, 22, 10][i], [7, 15, 1, 1][i], route.metres/1000, now)
+    state.tonight = [[Card(title,info,score+" / 10") for title,info,score in (
+        ("Duna", "Sci-fi  •  Max", "7,8"), ("Môj sused Totoro", "Animovaný  •  Netflix", "8,0"),
+        ("Grandhotel Budapešť", "Komédia  •  Disney+", "8,1"), ("Interstellar", "Sci-fi  •  Max", "8,5"))], []]
+    state.tonight_notes = ["", "Vyber seriály v mobile v časti Večer"]
+    state.road_reports = [Card("I/63 • Rovinka", "Suchá vozovka", "Vozovka")]
+    state.roads_at = now
+    state.release_times = [now, now]
+    state.releases = [
+        [
+            Card(
+                name,
+                kind,
+                (datetime.date.today() + datetime.timedelta(days=2 + i * 7)).isoformat() if not tab else "",
+                "https://www.cine-max.sk/filmy/",
+            )
+            for i, (name, kind) in enumerate(
+                [
+                    ("Zimné ráno", "Dráma  •  104 min"),
+                    ("Na konci ulice", "Komédia  •  96 min"),
+                    ("Modré hlbiny", "Dokument  •  85 min"),
+                    ("Posledný vlak", "Triler  •  108 min"),
+                ]
+            )
+        ]
+        for tab in range(2)
+    ]
+    state.notices = [
+        Notice(now - 300, "Internet je späť", "Kontrola spojenia prešla", VIEW_INTERNET, False),
+        Notice(now - 480, "Výpadok internetu", "Internet nedostupný", VIEW_INTERNET, False),
+    ]
+    Monitor().update(state, now)
 
     # Sample live IP camera scene to demonstrate the fullscreen translucent HUD
     cam_bg = Image.new("RGB", (480, 320), (34, 46, 62))
@@ -211,6 +255,35 @@ def _populate_demo_state(state: AppState) -> None:
     from meteo_sk.state import CalendarData, CalendarEvent
     now_dt = datetime.datetime.now()
     today_dt = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    from meteo_sk.state import SpeedSample, MediaTitle
+    import math
+    state.net_stats = dict(status="Ukážka",online=True,ping=17.4,jitter=2.1,loss=0,uptime=99.86,
+                           outages=1,down=120,observed=86000,at=now)
+    state.fuel_data = [(datetime.date.today()-datetime.timedelta(weeks=11-i),
+                        1.53 + math.sin(i*.65)*.05, 1.61 + math.cos(i*.83)*.08) for i in range(12)]
+    state.fuel_error = "Ukážka"
+    state.orbit_names = ["ISS • ukážka","Starlink"]
+    state.orbit_data = {"path":[((i*3.85+45)%360-180,51*math.sin(i*math.pi/46)) for i in range(101)],
+                        "sun":(0,20),"home":(17.25,48.04),"distance":3344,"height":421,"speed":27581,
+                        "pass":(now+4500,210,56)}
+    state.internet_enabled = True
+    state.upload_enabled = True
+    state.internet_status = "Ukážkové údaje"
+    state.speed_samples = [
+        SpeedSample(now - (143 - i) * 600, 78 + 7 * math.sin(i / 4) + 4 * math.cos(i * 3)
+                    - (23 if 78 <= i < 94 else 0), 67 + i % 12, 24 + math.sin(i/4)*4)
+        for i in range(144)
+    ]
+    state.media_status = "Ukážka"
+    state.media_updated = now
+    state.media = (
+        [MediaTitle("Interstellar", "2014"), MediaTitle("Duna", "2021"),
+         MediaTitle("Oppenheimer", "2023"), MediaTitle("Marťan", "2015"),
+         MediaTitle("Tenet", "2020"), MediaTitle("Prvý kontakt", "2016")],
+        [MediaTitle("Severance", "S02E04"), MediaTitle("The Last of Us", "S02E02"),
+         MediaTitle("Slow Horses", "S04E01"), MediaTitle("Silo", "S02E08"),
+         MediaTitle("Fallout", "S01E03"), MediaTitle("Dark", "S03E01")],
+    )
     state.calendar = CalendarData(
         configured=True,
         valid=True,
@@ -284,7 +357,9 @@ def render_demo_shots(out_dir: Path, cfg) -> None:
         print(f"Saved {fname}")
     state.air_history_hours = 0
 
+    state.view_id = VIEW_HOME
     state.launcher_open = True
+    state.launcher_page = 0
     img = ui.render()
     fname = out_dir / "view_launcher.png"
     img.save(fname)
@@ -293,18 +368,32 @@ def render_demo_shots(out_dir: Path, cfg) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Meteo SK 8.0 for Raspberry Pi 3B + 3.5\" 480x320 XPT2046")
+    parser.add_argument("--setup-admin", action="store_true", help="Configure protected LAN administration")
     parser.add_argument("--config", type=str, default=None, help="Path to config.json")
     parser.add_argument("--backend", choices=["auto", "fbdev", "pygame", "headless"], default=None, help="Override display backend")
     parser.add_argument("--fullscreen", action="store_true", help="Run Pygame backend in fullscreen mode")
-    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..14)")
-    parser.add_argument("--render-demo", type=str, default=None, help="Render all 15 demo views + launcher to directory and exit")
+    parser.add_argument("--view", type=int, default=None, help="Override starting view index (0..24)")
+    parser.add_argument(
+        "--render-demo",
+        type=str,
+        default=None,
+        help="Render all 25 demo views + launcher to directory and exit",
+    )
     args = parser.parse_args()
 
+    from meteo_sk.config import DEFAULT_CONFIG_PATH
+    config_path = Path(args.config or DEFAULT_CONFIG_PATH).resolve()
+    if args.setup_admin:
+        from meteo_sk.admin import setup
+        setup(config_path)
+        return 0
     cfg = load_config(args.config)
     if args.backend:
         cfg.display.backend = args.backend
     if args.view is not None:
         cfg.display.start_view = args.view % VIEW_COUNT
+        if cfg.display.start_view not in cfg.display.views:
+            cfg.display.views.append(cfg.display.start_view)
 
     if args.render_demo:
         render_demo_shots(Path(args.render_demo), cfg)
@@ -316,13 +405,15 @@ def main() -> int:
         start_anim=cfg.display.start_animation,
         start_auto_cycle=cfg.display.start_auto_cycle,
     )
+    from meteo_sk.services.frame import PhotoFrame
+    state.frame = PhotoFrame(config_path.parent)
     state.auto_cycle_next = time.monotonic() + float(cfg.display.auto_cycle_sec)
     state.brightness_pct = cfg.display.day_brightness
 
     display = create_display(cfg.display, fullscreen=args.fullscreen)
     is_pygame = isinstance(display, PygameDisplay)
     touch = TouchManager(cfg.touch, width=cfg.display.width, height=cfg.display.height, use_pygame=is_pygame)
-    ui = UIController(cfg.display, state)
+    ui = UIController(cfg.display, state, config_path=config_path)
     scheduler = ServiceScheduler(cfg, cache, state)
 
     running = True
@@ -336,6 +427,12 @@ def main() -> int:
 
     touch.start()
     scheduler.start()
+    from meteo_sk import updates
+    updates.start(config_path,state)
+    check_ready = time.monotonic()+30
+    if cfg.admin.enabled:
+        from meteo_sk.admin import start
+        start(config_path, cfg, state)
     if state.view_id == VIEW_CAMERA:
         state.cam_wake.set()
     elif state.view_id == VIEW_PRINTER_CAM:
@@ -350,17 +447,17 @@ def main() -> int:
     target_dt = 1.0 / max(5, min(30, cfg.display.fps))
 
     try:
-        while running:
+        while running and not state.restart.is_set() and not state.update_restart.is_set():
             loop_t0 = time.monotonic()
 
             if is_pygame and not touch.poll_pygame():
                 break
 
             events = touch.drain_events()
-            for ev in events:
-                ui.handle_event(ev)
-
+            remote = ui.handle_inputs(events)
             dirty, br = ui.tick()
+            if remote is not None:
+                dirty = True
             if br != last_br:
                 display.set_backlight(br)
                 last_br = br
@@ -377,9 +474,9 @@ def main() -> int:
 
             if gen != last_gen:
                 dirty = True
-            if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER) and now_sec != last_sec:
+            if not launcher and vid in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_CLOCK, VIEW_WEATHER, VIEW_ORBIT, VIEW_HOME) and now_sec != last_sec:
                 dirty = True
-            if not launcher and vid == VIEW_CALENDAR and (now_sec // 60) != (last_sec // 60):
+            if (launcher or vid in (VIEW_CALENDAR, VIEW_INTERNET, VIEW_TRAFFIC, VIEW_TONIGHT, VIEW_RELEASES)) and (now_sec // 60) != (last_sec // 60):
                 dirty = True
             if not launcher and vid == VIEW_FLIGHTS and loop_t0 >= next_flight_anim:
                 with state.lock:
@@ -400,9 +497,16 @@ def main() -> int:
             if dirty:
                 frame = ui.render()
                 display.present(frame, brightness_pct=br)
+                if cfg.admin.enabled:
+                    ui.publish_screen(frame, interacted=bool(events) or remote is not None)
+                    if remote is not None:
+                        remote.set_result(True)
                 last_gen = gen
                 last_sec = now_sec
 
+            if check_ready and last_gen >= 0 and loop_t0 >= check_ready and (not cfg.admin.enabled or state.admin_ready.is_set()):
+                updates.ready()
+                check_ready = None
             elapsed = time.monotonic() - loop_t0
             sleep_t = target_dt - elapsed
             if sleep_t > 0.002:
@@ -411,7 +515,8 @@ def main() -> int:
         scheduler.stop()
         touch.stop()
         display.close()
-
+    if state.restart.is_set():
+        os.execv(sys.executable, [sys.executable, *sys.argv])
     return 0
 
 

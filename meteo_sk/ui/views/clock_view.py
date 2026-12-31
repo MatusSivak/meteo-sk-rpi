@@ -8,7 +8,7 @@ import time
 from PIL import Image, ImageDraw
 
 from ...constants import (
-    VIEW_CLOCK,
+    VIEW_CLOCK, VIEW_WEATHER, VIEW_WASTE, VIEW_RADAR_LOCAL,
     WASTE_KINDS,
     get_meniny_sk,
     weekday_sk,
@@ -84,7 +84,7 @@ def render_clock(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> N
     draw_glass_surface(canvas, (14, y_top, 160, y_bot), radius=16, fill=(255, 255, 255, 15), border=(255, 255, 255, 24))
     draw_glass_surface(canvas, (168, y_top, 312, y_bot), radius=16, fill=(255, 255, 255, 15), border=(255, 255, 255, 24))
     draw_glass_surface(canvas, (320, y_top, 466, y_bot), radius=16, fill=(255, 255, 255, 15), border=(255, 255, 255, 24))
-    hits.append(HitZone(14, y_top, 160, y_bot, "goto", 6))
+    hits.append(HitZone(14, y_top, 160, y_bot, "goto", VIEW_WEATHER))
 
     # Bottom Priority Glass Pill (y=238..274)
     today_num = (datetime.date.today() - datetime.date(1970, 1, 1)).days
@@ -95,10 +95,10 @@ def render_clock(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> N
     elif 0 <= waste_diff <= 1:
         wc = WASTE_KINDS.get(wd.events[0].kind, WASTE_KINDS[0])[2]
         draw_glass_surface(canvas, (14, 238, 466, 274), radius=14, fill=(*wc, 28), border=(*wc, 75), shadow=False)
-        hits.append(HitZone(14, 238, 466, 274, "goto", 5))
+        hits.append(HitZone(14, 238, 466, 274, "goto", VIEW_WASTE))
     elif rain_near:
         draw_glass_surface(canvas, (14, 238, 466, 274), radius=14, fill=(*M_ACCENT, 28), border=(*M_ACCENT, 75), shadow=False)
-        hits.append(HitZone(14, 238, 466, 274, "goto", 11))
+        hits.append(HitZone(14, 238, 466, 274, "goto", VIEW_RADAR_LOCAL))
     else:
         draw_glass_surface(canvas, (14, 238, 466, 274), radius=14, fill=(255, 255, 255, 11), border=(255, 255, 255, 20), shadow=False)
 

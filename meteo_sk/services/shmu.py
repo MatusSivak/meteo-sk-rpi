@@ -199,6 +199,7 @@ def refresh_radar(state: AppState) -> bool:
                     merged = [frame] + [f for f in state.radar.frames if f.stamp != frame.stamp]
                     merged.sort(key=lambda f: f.stamp, reverse=True)
                     state.radar.frames = merged[:RADAR_HISTORY]
+                    state.lightning_wake.set()
                     state.radar.rain_near = rain_near
                     state.radar.error = ""
                     state.generation += 1
@@ -213,6 +214,7 @@ def refresh_radar(state: AppState) -> bool:
         rain_near = _check_rain_near(newest.raw_png, home_lat, home_lon) if (located and newest.raw_png) else False
         with state.lock:
             state.radar.frames = fetched[:RADAR_HISTORY]
+            state.lightning_wake.set()
             state.radar.rain_near = rain_near
             state.radar.loading_history = False
             state.radar.error = ""
