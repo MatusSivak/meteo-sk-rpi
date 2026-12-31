@@ -8,7 +8,8 @@ from unittest.mock import patch
 from meteo_sk.config import DisplayConfig, InternetConfig, load_config, merge
 from meteo_sk.constants import (
     DEFAULT_ORDER, MENU_VERSION, VIEW_CALENDAR, VIEW_CLOCK, VIEW_COUNT, VIEW_HOME,
-    VIEW_INTERNET, VIEW_MEDIA, VIEW_WEATHER, app_pages,
+    VIEW_INTERNET, VIEW_MEDIA, VIEW_WEATHER, VIEW_RADAR_LOCAL, VIEW_AIR, VIEW_CAMERA, VIEW_TAPO,
+    app_pages, favorite_views,
 )
 from meteo_sk.hardware.touch import TouchEvent
 from meteo_sk.services.internet import DAY, history, measure, run_internet
@@ -165,6 +166,34 @@ class UiTests(unittest.TestCase):
             self.assertEqual(cfg.start_view, VIEW_WEATHER)
             merge(path, {"display.menu_version": MENU_VERSION})
             self.assertEqual(load_config(path).display.views, custom)
+
+    def test_favorite_shortcuts_and_visibility(self):
+        defaults = [VIEW_RADAR_LOCAL, VIEW_AIR, VIEW_CAMERA, VIEW_TAPO]
+        self.assertEqual(favorite_views(DEFAULT_ORDER), defaults)
+        self.assertEqual(favorite_views([VIEW_HOME, VIEW_AIR]), [VIEW_AIR])
+        self.assertEqual(favorite_views(DEFAULT_ORDER, []), [])
+        self.assertEqual(favorite_views(DEFAULT_ORDER, [True, VIEW_HOME, VIEW_AIR, VIEW_AIR, 999]), [VIEW_AIR])
+        state = AppState()
+        ui = UIController(DisplayConfig(favorites=defaults), state)
+        for i, target in enumerate(defaults):
+            ui.switch_to_view(VIEW_HOME)
+            ui.render()
+            pin = [h for h in ui.hits if h.action == "goto" and h.payload == target and h.y0 >= 230]
+            self.assertEqual(len(pin), 1)
+            h = pin[0]
+            self.assertGreaterEqual(h.y1 - h.y0, 44)
+            ui.handle_event(TouchEvent("tap", (h.x0+h.x1)//2, (h.y0+h.y1)//2))
+            self.assertEqual(state.view_id, target)
+
+    def test_favorite_config_persistence(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            merge(path, {"display.views": [VIEW_HOME, VIEW_AIR, VIEW_CAMERA],
+                         "display.favorites": [VIEW_CAMERA, VIEW_TAPO, VIEW_AIR]})
+            cfg = load_config(path).display
+            self.assertEqual(cfg.favorites, [VIEW_CAMERA, VIEW_AIR])
+            merge(path, {"display.favorites": []})
+            self.assertEqual(load_config(path).display.favorites, [])
 
     def test_navigation(self):
         state = AppState()

@@ -73,6 +73,17 @@ APP_GROUPS = (
 DEFAULT_ORDER = [vid for _, group in APP_GROUPS for vid in group]
 
 
+DEFAULT_FAVORITES = (VIEW_RADAR_LOCAL, VIEW_AIR, VIEW_CAMERA, VIEW_TAPO)
+
+def favorite_views(order, selection=None):
+    """At most four unique, enabled shortcuts; a deliberately empty list is valid."""
+    enabled = set(order) - {VIEW_HOME, VIEW_CLOCK}
+    if not isinstance(selection, list) and not isinstance(selection, tuple):
+        selection = DEFAULT_FAVORITES
+    return list(dict.fromkeys(v for v in selection
+                              if type(v) is int and v in enabled))[:4]
+
+
 def app_pages(order):
     """Keep sections for hidden apps and reordering within a section."""
     pages = [(label, [v for v in order if v in group]) for label, group in APP_GROUPS]

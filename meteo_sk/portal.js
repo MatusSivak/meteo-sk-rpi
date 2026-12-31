@@ -130,37 +130,52 @@ function waste(items){
 function warning(d){
  return d.warning?h`<div class="alert">${icon(20,18)}${d.warning.event} · ${d.warning.level}. stupeň ${d.warning.until}</div>`:'';
 }
+function homeHero(d){
+ const w=d.weather,today=w?.days[0],hours=w?.hours.slice(0,6)||[];
+ return h`<section class="home-hero" aria-label="Čas a počasie">
+ ${link(2,h`<div class="clock-card"><small>Miestny čas</small>
+ <b class="live-time" data-clock>${date(d.at)}</b><small>${date(d.at,{weekday:'short',day:'numeric',month:'numeric'})}</small>
+ <span class="nameday">Meniny · ${d.nameday}</span></div>`)}
+ ${link(8,h`<div class="weather-card"><small>Počasie</small>
+ <div class="weather-value">${w?weatherIcon(w.wmo):''}<b>${w?deg(w.temp):'—'}</b></div>
+ <strong>${w?.label||'Čakám na dáta'}</strong>
+ <small>${today?'↑ '+deg(today.t_max)+'　↓ '+deg(today.t_min):''}</small></div>`)}
+ </section>${hours.length?link(9,h`<div class="home-hours">${hours.map(x=>h`<div><small>${String(x.hour).padStart(2,'0')}:00</small>
+ ${weatherIcon(x.wmo)}<b>${deg(Math.round(x.temp))}</b></div>`)}</div>`):''}`;
+}
+function favorites(){
+ const picks=(menu.favorites||[]).filter(has);
+ return picks.length?h`<section class="favorites" aria-label="Obľúbené aplikácie">
+ <div class="head"><h2>Obľúbené</h2><a href="#25">Všetky ›</a></div>
+ <div class="favorite-grid">${picks.map(i=>h`<a href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div></section>`:'';
+}
 function home(d){
  const speed=d.samples?.at(-1),trip=d.routes?.[0];
  const quick=[];
- if(trip)quick.push(stat(21,'Bratislava',trip.tag,trip.live?'S premávkou':'Odhad',h`<svg class="chart" viewBox="0 0 100 32" aria-hidden="true">
- <path d="M7 25h39c11 0 11-16 21-16h25" fill="none" stroke="#77baff" stroke-width="2.5" stroke-dasharray="4 2"/>
- <circle cx="7" cy="25" r="4" fill="#77baff"/><circle cx="92" cy="9" r="5" stroke="#77baff" stroke-width="2" fill="#131f2f"/></svg>`));
- if(has(16))quick.push(stat(16,'Internet',speed?num(speed[1]):'—','Mb/s',chart(d.samples.map(v=>v[1]),colors[16],true)));
- if(has(11)&&d.air)quick.push(stat(11,'Ovzdušie',d.air.aqi,d.air.label,h`<div class="scale"><i style="left:${Math.min(96,Math.max(0,d.air.aqi/1.2))}%"></i></div>`));
+ if(has(21)&&trip)quick.push(stat(21,'Bratislava',trip.tag,trip.live?'S premávkou':'Odhad'));
+ if(has(16))quick.push(stat(16,'Internet',d.net?.online===false?'Výpadok':speed?.[1]!=null?num(speed[1]):'—',d.net?.online===false?'Bez spojenia':'Mb/s'));
+ if(has(11)&&d.air)quick.push(stat(11,'Ovzdušie',d.air.aqi,d.air.label));
  const agenda=[];
  if(d.events?.length)agenda.push(link(3,listEvents(d.events.slice(0,2))));
  if(d.waste?.length)agenda.push(link(7,waste(d.waste.slice(0,1))));
  if(d.tonight?.[0]?.length)agenda.push(link(23,row('Na večer',d.tonight[0][0].title,d.tonight[0][0].tag,23)));
- const picks=[13,4,0,24].filter(has);
  const alarm=d.notices?.filter(x=>x.unread).length||0;
- return h`<div class="columns"><div>${hero(d.weather)}${quick.length?stats(quick):''}
- ${warning(d)}
- ${link(2,h`<div class="row">${tile(2)}<div class="grow">Meniny má ${d.nameday}</div><b data-clock>${date(d.at)}</b> ›</div>`)}
- </div><div>
+ return h`${homeHero(d)}${warning(d)}${favorites()}
+ <div class="columns home-columns"><div>
+ ${quick.length?h`${head('Aktuálne')}${stats(quick)}`:''}
  ${d.plan?h`${head('Najbližší odchod',21)}${link(21,panel(row(d.plan.city,'Príchod o '+d.plan.arrival,h`<b class="mint val">${d.plan.leave}</b>`,21)))}`:''}
+ ${d.printer?.online?h`${head('3D tlač',1)}${link(1,panel(h`${row(d.printer.model,d.printer.filename,num(d.printer.progress,0)+' %',1)}<progress value="${d.printer.progress}" max="100"></progress>`))}`:''}
+ </div><div>
  ${agenda.length?h`${head('Na programe',3)}${panel(agenda)}`:''}
- ${d.album?.current?h`${head('Fotorámik',24)}${link(24,h`<img class="photo" src="${image(24,d.album.current)}" alt="Aktuálna fotka">`)}`:
- d.printer?.online?h`${head('3D tlač',1)}${link(1,panel(h`${row(d.printer.model,d.printer.filename,num(d.printer.progress,0)+' %',1)}<progress value="${d.printer.progress}" max="100"></progress>`))}`:''}
- ${alarm?link(20,h`<div class="row">${tile(20)}<div class="grow">Neprečítané oznamy</div><b>${alarm} ›</b></div>`):''}
- ${picks.length?h`${head('Rýchly prístup')}${grid(picks)}`:''}
+ ${alarm?link(20,panel(row('Neprečítané oznamy','Otvoriť schránku',h`<b>${alarm} ›</b>`,20))):''}
+ ${d.album?.current?h`${head('Fotorámik',24)}${link(24,h`<img class="photo" src="${image(24,d.album.current)}" alt="Aktuálna fotka">`)}`:''}
  </div></div>`;
 }
 function grid(group){
  return h`<div class="grid">${group.map(i=>h`<a class="app" href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div>`;
 }
 function apps(){
- return h`${menu.pages.map(([name,group])=>h`${head(name)}${grid(group)}`)}
+ return h`${favorites()}${menu.pages.map(([name,group])=>h`${head(name)}${grid(group)}`)}
  ${head('Raspberry Pi')}<div class="actions">${external('/#ovladanie','Ovládať displej')}</div>`;
 }
 function airHistory(a){
@@ -355,9 +370,9 @@ function shell(){
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
  <a href="/" aria-label="Správa displeja">${icon(26)}</a></div>`.value;
- const nav=[...[19,8,21].filter(has),25];
+ const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(25);
  const active=nav.includes(view)?view:25;
- $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}">${icon(i,23)}${i===25?'Aplikácie':menu.names[i]}</a>`)}`.value;
+ $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===25?'Aplikácie':menu.names[i]}</a>`)}`.value;
  content.className=[19,8,25].includes(view)?'':'single';
 }
 function paint(){

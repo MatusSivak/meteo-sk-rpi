@@ -20,7 +20,7 @@ from ...constants import (
     VIEW_CALENDAR,
     VIEW_PRINTER_CAM,
     VIEW_RADAR_LOCAL,
-    VIEW_WASTE,
+    VIEW_WASTE, VIEW_NAMES,
     weekday_sk,
     wmo_label_sk,
 )
@@ -34,7 +34,7 @@ from ..theme import (
     M_MINT,
     M_ACCENT,
     M_CORAL,
-    M_PURPLE,
+    M_PURPLE, M_TEAL,
     draw_text,
     draw_glass_surface,
     draw_weather_icon,
@@ -88,7 +88,7 @@ def trip_color(trip):
     return M_CORAL if trip.delay >= 10 else M_AMBER if trip.delay else M_MINT
 
 
-def render_home(canvas, s, hits):
+def render_home(canvas, s, hits, favorites=(), icon=None, accents=()):
     d = base(canvas)
     now = dt.datetime.now(LOCAL)
     ts = now.timestamp()
@@ -114,23 +114,26 @@ def render_home(canvas, s, hits):
             else:
                 hits.append(HitZone(*box, "goto", target))
 
-    line(d, 15, 18, weekday_sk(now.weekday(), True) + "  •  " + now.strftime("%d. %m."), 193, 14, M_TXT_SUB)
-    draw_text(d, (13, 63), now.strftime("%H:%M"), 59, M_TXT, "display_semibold", "lm")
-    hits.append(HitZone(0, 0, 202, 99, "goto", VIEW_CLOCK))
-    d.line((206, 16, 206, 85), fill=(59, 78, 98))
-    line(d, 220, 19, place, 174, 13, M_MINT)
+    # Time and temperature are the two glanceable numbers; both open their details.
+    panel(canvas, (10, 8, 205, 94), M_ACCENT, True)
+    line(d, 22, 23, weekday_sk(now.weekday(), True) + "  •  " + now.strftime("%d. %m."), 174, 13, M_TXT_SUB)
+    draw_text(d, (20, 61), now.strftime("%H:%M"), 56, M_TXT, "display_semibold", "lm")
+    hits.append(HitZone(10, 8, 205, 94, "goto", VIEW_CLOCK))
+    panel(canvas, (211, 8, 405, 94), M_TEAL if fc.valid else M_ACCENT)
+    line(d, 220, 22, place, 173, 13, M_TXT_SUB)
     if fc.valid:
-        draw_weather_icon(canvas, 247, 60, fc.wmo, fc.is_day, size=53)
-    line(d, 282, 48, f"{fc.temp:.1f}°".replace(".", ",") if fc.valid else "—", 120, 29, M_TXT, "bold")
-    line(d, 282, 77, wmo_label_sk(fc.wmo, fc.is_day) if fc.valid else "Čakám na dáta", 126, 12, M_TXT_SUB)
-    link((210, 0, 405, 99), VIEW_WEATHER)
-    panel(canvas, (412, 18, 466, 80), M_ACCENT)
-    x, y = 439, 48
+        draw_weather_icon(canvas, 245, 60, fc.wmo, fc.is_day, size=48)
+    line(d, 271, 48, f"{fc.temp:.1f}°".replace(".", ",") if fc.valid else "—", 126, 30, M_TXT, "bold")
+    line(d, 271, 77, wmo_label_sk(fc.wmo, fc.is_day) if fc.valid else "Čakám na dáta", 126, 12, M_TXT_SUB)
+    link((211, 8, 405, 94), VIEW_WEATHER)
+    panel(canvas, (412, 8, 470, 94), M_ACCENT)
+    x, y = 441, 43
     d.arc((x - 9, y - 12, x + 9, y + 6), 180, 360, fill=M_TXT, width=2)
     d.line([(x - 8, y - 3), (x - 11, y + 7), (x + 11, y + 7), (x + 8, y - 3)], fill=M_TXT, width=2)
     d.ellipse((x - 2, y + 10, x + 2, y + 13), fill=M_TXT)
-    draw_badge(canvas, 457, 22, notices)
-    link((406, 0, 479, 96), VIEW_INBOX)
+    draw_text(d, (441, 76), "Oznamy", 10, M_TXT_SUB, "medium", "mm")
+    draw_badge(canvas, 458, 19, notices)
+    link((412, 8, 470, 94), VIEW_INBOX)
 
     if net.get("online") is False:
         network = "Výpadok"
@@ -172,13 +175,13 @@ def render_home(canvas, s, hits):
         )
     ):
         x = 12 + 155 * i
-        box = (x, 101, x + 146, 170)
+        box = (x, 101, x + 146, 166)
         if i==2 and VIEW_FRAME in canvas.info["navigation_order"] and widget(canvas,s.frame,box):
             link(box,VIEW_FRAME)
             continue
         panel(canvas, box, color)
-        line(d, x + 12, 119, name, 125, 12, M_TXT_SUB)
-        line(d, x + 12, 148, value, 128, 20, color, "bold")
+        line(d, x + 12, 116, name, 120, 12, M_TXT_SUB)
+        line(d, x + 12, 143, value, 124, 22, color, "bold")
         link(box, target)
     if event:
         start = dt.datetime.fromtimestamp(event.start_ts, LOCAL)
@@ -219,22 +222,33 @@ def render_home(canvas, s, hits):
             ("Na večer", tip, M_MINT, VIEW_TONIGHT)
             if evening
             else (
-                "Oznamy",
-                newest.title + "  •  " + newest.body.split(" • ")[0].strip()
-                if newest
-                else "Žiadne nové oznamy",
+                newest.title if newest else "Oznamy",
+                newest.body.split(" • ")[0].strip() if newest else "Žiadne nové oznamy",
                 M_AMBER if newest else M_MINT,
                 VIEW_INBOX,
             ),
         )
     ):
-        y = 200 + 52 * i
-        d.rounded_rectangle((14, y - 14, 17, y + 14), radius=2, fill=color)
-        line(d, 27, y, label, 111, 12, color)
-        line(d, 139, y, text, 307, 14, M_TXT)
-        draw_text(d, (461, y), "›", 19, M_TXT_SUB, "medium", "mm")
-        link((10, y - 22, 469, y + 22), target)
-    d.line((15, 226, 464, 226), fill=(35, 51, 71))
+        x = 12 + i * 233
+        box = (x, 173, x + 223, 225)
+        panel(canvas, box, color, target == VIEW_INBOX and bool(newest))
+        line(d, x + 12, 187, label, 185, 12, color)
+        line(d, x + 12, 209, text, 185, 14, M_TXT)
+        draw_text(d, (x + 213, 209), "›", 17, M_TXT_SUB, "medium", "mm")
+        link(box, target)
+    # Pinned destinations share the same selection as the web portal.
+    if favorites:
+        gap = 6
+        width = (456 - gap * (len(favorites) - 1)) // len(favorites)
+        for i, target in enumerate(favorites):
+            x = 12 + i * (width + gap)
+            box = (x, 233, x + width, 279)
+            panel(canvas, box, accents[target] if accents else M_ACCENT)
+            if icon:
+                icon(canvas, target, x + 18, 256, accents[target])
+            title = VIEW_NAMES[target]
+            line(d, x + 37, 256, title, width - 43, 11, M_TXT, "semibold")
+            link(box, target)
     draw_modern_dock(
         canvas,
         VIEW_HOME,

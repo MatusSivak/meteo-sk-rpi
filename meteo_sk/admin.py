@@ -22,7 +22,7 @@ from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
-from .constants import DEFAULT_ORDER, MENU_VERSION, SCREEN_H, SCREEN_W, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, app_pages
+from .constants import DEFAULT_ORDER, MENU_VERSION, SCREEN_H, SCREEN_W, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, VIEW_HOME, app_pages, favorite_views
 from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
 NETWORKS = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
@@ -130,7 +130,7 @@ def settings(path):
         return getattr(getattr(cfg, section), name)
 
     return dict(
-        values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views"]},
+        values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views", "display.favorites"]},
         genres=GENRES,
         configured=[k for k in KEYS if value(k)],
         limits=LIMITS,
@@ -164,6 +164,11 @@ def validate(data):
             and all(type(i) is int and i in range(len(VIEW_NAMES)) for i in v)
             and len(set(v)) == len(v)
         ):
+            continue
+        if (k == "display.favorites" and isinstance(v, list) and len(v) <= 4
+                and all(type(i) is int and i in range(len(VIEW_NAMES))
+                        and i not in (VIEW_HOME, VIEW_CLOCK) for i in v)
+                and len(set(v)) == len(v)):
             continue
         raise ValueError
     if data.get("display.start_view") not in data.get("display.views", []):
@@ -300,6 +305,8 @@ def application(path, state, display=None):
         except ValueError:
             raise web.HTTPBadRequest()
         with state.lock:
+            data["display.favorites"] = favorite_views(
+                data["display.views"], data.get("display.favorites", load_config(path).display.favorites))
             merge(path, {**data, "display.menu_version": MENU_VERSION})
             if display is not None:
                 for field in ("auto_night_dim", "day_brightness", "night_brightness"):

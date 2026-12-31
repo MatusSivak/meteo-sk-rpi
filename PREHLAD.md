@@ -176,3 +176,7 @@ Panel zobrazuje celoštátne týždenné priemery benzínu 95 a nafty z Oil Bull
 .venv/bin/python -m unittest discover -s tests
 sudo journalctl -u meteo-sk.service -n 50
 ```
+
+### Obľúbené aplikácie
+
+V mobilnej správe v záložke **Menu** ťukni na hviezdičku najviac pri štyroch zapnutých aplikáciách (ďalším ťuknutím ju zrušíš). Po uložení a reštarte sa rovnaké skratky zobrazia na Domove displeja aj vo webovom portáli. Predvolené skratky sú Radar okolia, Ovzdušie, Kamera a Tapo.

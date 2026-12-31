@@ -139,7 +139,7 @@ select{max-width:62%}
 </section>
 <section hidden>
 <h1>Menu aplikácií</h1>
-<p>Zaškrtni aplikácie, ktoré chceš vidieť. Šípkami zmeníš ich poradie. Hodiny otvoríš aj ťuknutím na čas na Domove.</p>
+<p>Zaškrtni aplikácie, ktoré chceš vidieť. Šípkami zmeníš ich poradie. Hviezdičkou vyber až 4 obľúbené skratky na Domov. Hodiny otvoríš aj ťuknutím na čas na Domove.</p>
 <button id="recommended">Použiť odporúčané menu</button>
 <p>Zapne 24 aplikácií v troch skupinách a nastaví Domov ako úvodnú obrazovku. Zmeny sa prejavia po uložení a reštarte.</p>
 <div class="card"><label>Po spustení <select id="first"></select></label></div>
@@ -515,15 +515,22 @@ function estimate(){
  cost.textContent=$('internet.enabled').checked&&isFinite(daily)?'Približne '+daily.toFixed(2).replace('.',',')+' GiB denne':'';
 }
 function selected(){return Array.from($('views').querySelectorAll('input:checked'),el=>+el.value)}
-let names, initialDimming;
+let names, initialDimming, favorites=[];
 function updateFirst(value=+$('first').value){
  const ids=selected();
  $('first').replaceChildren(...ids.map(i=>new Option(names[i],i)));
  if(ids.includes(value)) $('first').value=value;
+ favorites=favorites.filter(i=>ids.includes(i));
  const rows=Array.from($('views').children);
  rows.forEach((row,i)=>{
    row.children[1].disabled=i===0;
    row.children[2].disabled=i===rows.length-1;
+   const star=row.querySelector('[data-favorite]');
+   if(star){
+     const id=+star.dataset.favorite,on=favorites.includes(id);
+     star.disabled=!ids.includes(id);
+     star.textContent=on?'★':'☆';star.setAttribute('aria-pressed',String(on));
+   }
  });
 }
 let followed=[];
@@ -554,7 +561,7 @@ $('lookup').onsubmit=async e=>{
 };
 function populate(data){
  const v=data.values,ids=v['display.views'];
- names=data.names;
+ names=data.names;favorites=[...(v['display.favorites']||[])];
  followed=v['media.shows'];drawShows();$('results').replaceChildren();
  $('media.genre').replaceChildren(...Object.entries(data.genres).map(([id,name])=>new Option(name,id)));
  for(const k of ['traffic.arrival','traffic.destination','media.genre'])$(k).value=v[k];
@@ -590,6 +597,16 @@ function populate(data){
      };
      row.append(btn);
    }
+   if(id!==data.clock&&id!==19){
+     const star=document.createElement('button');star.dataset.favorite=id;
+     star.setAttribute('aria-label','Obľúbené: '+names[id]);
+     star.onclick=()=>{
+       if(favorites.includes(id))favorites=favorites.filter(v=>v!==id);
+       else if(favorites.length<4)favorites.push(id);
+       else return notice('Vyber najviac štyri obľúbené aplikácie.');
+       dirty=true;updateFirst();
+     };row.append(star);
+   }
    rows.set(id,row);
    $('views').append(row);
  }
@@ -600,6 +617,7 @@ function populate(data){
      $('views').append(row);
    }
    $('display.start_apps').checked=false;
+   favorites=[13,11,0,5];
    updateFirst(data.order[0]);
    dirty=true;
    notice('Odporúčané menu je pripravené na uloženie.');
@@ -635,7 +653,7 @@ $('save').onclick=async()=>{
  if(!$('traffic.arrival').checkValidity()){
    document.querySelectorAll('nav button')[2].click();$('traffic.arrival').reportValidity();return;
  }
- const v={'display.views':selected(),'display.start_view':+$('first').value,
+ const v={'display.views':selected(),'display.favorites':favorites.filter(i=>selected().includes(i)),'display.start_view':+$('first').value,
    'display.start_apps':$('display.start_apps').checked,'traffic.arrival':$('traffic.arrival').value,
    'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
  for(const [group,k] of fields){

@@ -20,10 +20,10 @@ from ..constants import (
 )
 
 # Refined 2026 modern palette (softer, balanced luminance, iOS / VisionOS inspired)
-M_BG         = (10, 14, 24)
+M_BG         = (10, 15, 24)
 M_TXT        = (246, 248, 252)
-M_TXT_SUB    = (168, 179, 198)
-M_TXT_MUTED  = (118, 130, 152)
+M_TXT_SUB    = (185, 197, 216)
+M_TXT_MUTED  = (145, 159, 181)
 M_ACCENT     = (86, 186, 255)      # Modern Apple sky blue
 M_MINT       = (64, 224, 158)      # Soft mint emerald
 M_TEAL       = (54, 206, 220)
@@ -161,8 +161,8 @@ def draw_glass_surface(
     canvas: Image.Image,
     rect: tuple[int, int, int, int],
     radius: int = 16,
-    fill: tuple[int, int, int, int] = (255, 255, 255, 16),
-    border: tuple[int, int, int, int] = (255, 255, 255, 28),
+    fill: tuple[int, int, int, int] = (255, 255, 255, 22),
+    border: tuple[int, int, int, int] = (255, 255, 255, 42),
     shadow: bool = True,
     tint_top: tuple[int, int, int, int] | None = None,
 ) -> None:
@@ -665,13 +665,13 @@ def draw_modern_dock(
 ) -> None:
     """Sleek borderless Apple/Nest-style bottom navigation dock (no harsh neon outlines)."""
     y0 = SCREEN_H - NAV_H
-    strip = Image.new("RGBA", (SCREEN_W, NAV_H), (8, 12, 22, 185))
+    strip = Image.new("RGBA", (SCREEN_W, NAV_H), (11, 18, 29, 244))
     sd = ImageDraw.Draw(strip)
-    sd.line((0, 0, SCREEN_W, 0), fill=(255, 255, 255, 20), width=1)
+    sd.line((0, 0, SCREEN_W, 0), fill=(255, 255, 255, 36), width=1)
     canvas.alpha_composite(strip, (0, y0))
 
     # Fixed menu and home targets stay in the same place across apps.
-    draw_glass_surface(canvas, (10, y0 + 5, 44, SCREEN_H - 5), radius=12, fill=(255, 255, 255, 16), border=(255, 255, 255, 22), shadow=False)
+    draw_glass_surface(canvas, (10, y0 + 5, 44, SCREEN_H - 5), radius=10, fill=(255, 255, 255, 25), border=(255, 255, 255, 47), shadow=False)
     draw_glass_surface(canvas, (50, y0 + 4, 129, SCREEN_H - 4), radius=12, fill=(*M_ACCENT, 34), border=(*M_ACCENT, 68), shadow=False)
     hits.append(HitZone(0, y0, 46, SCREEN_H, "prev"))
     hits.append(HitZone(48, y0, 131, SCREEN_H, "launcher"))
@@ -685,15 +685,15 @@ def draw_modern_dock(
     if ctx_label and ctx_action:
         draw_glass_surface(canvas, (356, y0 + 5, 430, SCREEN_H - 5), radius=12, fill=(*ctx_color, 30), border=(*ctx_color, 65), shadow=False)
         hits.append(HitZone(354, y0, 432, SCREEN_H, ctx_action))
-    draw_glass_surface(canvas, (436, y0 + 5, 470, SCREEN_H - 5), radius=12, fill=(255, 255, 255, 16), border=(255, 255, 255, 22), shadow=False)
+    draw_glass_surface(canvas, (436, y0 + 5, 470, SCREEN_H - 5), radius=10, fill=(255, 255, 255, 25), border=(255, 255, 255, 47), shadow=False)
     hits.append(HitZone(434, y0, SCREEN_W, SCREEN_H, "next"))
 
     # Dock labels and icons
     ov = Image.new("RGBA", (SCREEN_W, NAV_H), (0, 0, 0, 0))
     od = ImageDraw.Draw(ov)
     cy = NAV_H // 2
-    draw_text(od, (27, cy - 1), "‹", size=20, color=M_TXT, weight="medium", anchor="mm")
-    draw_text(od, (453, cy - 1), "›", size=20, color=M_TXT, weight="medium", anchor="mm")
+    draw_text(od, (27, cy - 1), "‹", size=23, color=M_TXT, weight="semibold", anchor="mm")
+    draw_text(od, (453, cy - 1), "›", size=23, color=M_TXT, weight="semibold", anchor="mm")
 
     gx, gy = 68, cy
     for dx in (-4, 2):
@@ -707,11 +707,18 @@ def draw_modern_dock(
         draw_text(od, (185, cy), "Domov", 12, M_MINT, "semibold", "mm")
 
     if ctx_label and ctx_action:
-        draw_text(od, (393, cy), ctx_label, size=11, color=ctx_color, weight="semibold", anchor="mm")
+        size = 12
+        if FONTS.get(size, "semibold").getlength(ctx_label) > 68:
+            size = 10
+        draw_text(od, (393, cy), ctx_label, size=size, color=ctx_color, weight="semibold", anchor="mm")
 
     center_x = ((220 if show_home else 132) + (354 if ctx_label else 432)) // 2
     title = VIEW_NAMES[view_id % VIEW_COUNT]
-    draw_text(od, (center_x, 11 if auto_cycle else cy), title, 13, M_TXT, "semibold", "mm")
+    available = (354 if ctx_label else 432) - (220 if show_home else 132) - 12
+    size = 13
+    while size > 10 and FONTS.get(size, "semibold").getlength(title) > available:
+        size -= 1
+    draw_text(od, (center_x, 11 if auto_cycle else cy), title, size, M_TXT, "semibold", "mm")
     if auto_cycle:
         draw_text(od, (center_x, 26), "Auto", 10, M_MINT, "semibold", "mm")
     canvas.alpha_composite(ov, (0, y0))

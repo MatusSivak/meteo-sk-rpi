@@ -261,7 +261,8 @@ def register(routes, state, display, path, body):
 
     @routes.get("/api/portal")
     async def menu(req):
-        return web.json_response(dict(pages=c.app_pages(order), names=c.VIEW_NAMES, place=state.place_name))
+        return web.json_response(dict(pages=c.app_pages(order), names=c.VIEW_NAMES, place=state.place_name,
+                                      favorites=c.favorite_views(order, getattr(display, "favorites", None))))
 
     @routes.get("/api/portal/{view}")
     async def page(req):

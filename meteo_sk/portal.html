@@ -9,7 +9,7 @@
 <title>Meteo SK · Domov</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--bg:#0a111c;--panel:#131f2f;--line:#253446;--muted:#a2b3c9;--a:#64e4ca;--blue:#77baff;--gold:#ffca76}
+:root{color-scheme:dark;--bg:#0a111c;--panel:#131f2f;--line:#35465c;--muted:#b9c5d8;--a:#64e4ca;--blue:#86c4ff;--gold:#ffca76}
 body{margin:0;color:#f4f8ff;background:var(--bg);font:15px/1.45 system-ui,sans-serif}
 body,button,a{-webkit-tap-highlight-color:transparent}
 main,header,nav{max-width:970px;margin:auto;padding:0 16px}
@@ -111,6 +111,33 @@ dialog p{margin:12px 0}
 @media(min-width:760px){.columns{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:start}.columns>div>:first-child{margin-top:0}.single{max-width:680px;margin:auto}.sky{min-height:230px}nav{max-width:660px}.app{flex-direction:row;align-items:center;justify-content:start;min-height:76px}}
 @media(max-width:365px){main,header{padding-left:10px;padding-right:10px}.stat{padding:11px 8px}.stat b{font-size:20px}.stat .label{gap:4px;font-size:11px}.stats{gap:6px}.row{gap:8px}.panel{padding:12px}.temp{font-size:49px}.tools a{width:38px;height:38px}.tools{gap:4px}h1{font-size:19px}}
 .history-axis{display:flex;justify-content:space-between;gap:4px;margin-top:3px}.history-axis small{font-size:11px;white-space:nowrap}
+
+/* Shared instrument-panel hierarchy: clock / readings / purposeful shortcuts. */
+.home-hero{display:grid;grid-template-columns:1.04fr 1fr;gap:10px}
+.home-hero>a,.home-hero>div{min-width:0}
+.clock-card,.weather-card{height:100%;min-height:145px;border:1px solid var(--line);border-radius:18px;padding:15px 14px;background:#182c44;display:flex;flex-direction:column;justify-content:center;gap:3px;overflow:hidden}
+.weather-card{background:#152c36}
+.clock-card small,.weather-card small{color:#cae0ed;font-size:12px}
+.live-time{font-size:clamp(35px,10.5vw,62px);letter-spacing:-.055em;line-height:1.2;font-variant-numeric:tabular-nums}
+.nameday{color:#b9d1e8;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.weather-value{display:flex;align-items:center;gap:8px;min-width:0}
+.weather-value b{font-size:clamp(28px,8vw,42px);line-height:1.2;letter-spacing:-1px}
+.weather-card strong{font-size:14px;overflow-wrap:anywhere}
+.home-hours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:10px 4px;margin-top:8px;border-radius:15px;border:1px solid var(--line);background:var(--panel)}
+.home-hours>div{display:grid;justify-items:center;gap:4px;font-size:13px}
+.home-hours small{font-size:11px}
+.favorite-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.favorite-grid a{border:1px solid var(--line);background:var(--panel);border-radius:15px;padding:10px 4px;display:grid;justify-items:center;align-content:center;gap:5px;text-align:center;min-height:74px}
+.favorite-grid strong{font-size:12px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.favorite-grid .icon{width:32px;height:32px;border-radius:11px}
+.home-columns{margin-top:14px}
+.home-columns .stats{flex-wrap:wrap}
+.home-columns .stat{min-width:100px}
+nav a{min-height:49px;align-content:center;padding:5px 3px;text-align:center;line-height:1.15}
+nav a.active{background:#22384a;border-radius:13px}
+nav a.active svg{filter:none}
+@media(min-width:760px){.home-hero{grid-template-columns:1fr 1fr}.clock-card,.weather-card{padding:18px 24px;min-height:165px}.favorite-grid a{display:flex;justify-content:center;gap:10px;min-height:64px}.favorite-grid strong{font-size:14px}}
+@media(max-width:365px){.clock-card,.weather-card{padding:12px 9px}.favorite-grid{gap:5px}.favorite-grid strong{font-size:11px}.weather-value{gap:3px}.weather-value svg{width:21px}}
 </style>
 </head>
 <body>
