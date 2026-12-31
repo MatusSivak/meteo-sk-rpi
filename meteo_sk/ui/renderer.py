@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from ..config import DisplayConfig, merge
 from ..constants import (
-    DEFAULT_ORDER, app_pages, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
+    DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
     VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
@@ -208,7 +208,7 @@ def _app_page(order, view):
     return next(i for i, (_, items) in enumerate(app_pages(order)) if target in items)
 
 
-def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order, dim_enabled: bool, save_error: bool) -> None:
+def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], order, dim_enabled: bool, save_error: bool, favorites=()) -> None:
     canvas.paste(
         make_ambient_bg(
             "launcher_bg",
@@ -251,6 +251,9 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         right = 8 + 464 * (i + 1) // page_count
         active = i == page
         color = M_MINT if active else M_TXT_SUB
+        if active:
+            draw_glass_surface(canvas, (left + 3, 43, right - 3, 87), radius=12,
+                               fill=(*M_MINT, 25), border=(*M_MINT, 85), shadow=False)
         draw_text(draw, ((left + right) // 2, 65), name, 14, color, "semibold", "mm")
         draw.rounded_rectangle((left + 5, 85, right - 5, 87), 1,
                                fill=M_MINT if active else (48, 65, 81))
@@ -269,13 +272,15 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         y0 = pad_y + r * (th + gap)
         x1, y1 = x0 + tw, y0 + th
         is_cur = vid == _menu_view(order, cur_view)
-        fill = (*col, 38) if is_cur else (255, 255, 255, 14)
-        bord = (*col, 130) if is_cur else (255, 255, 255, 24)
+        fill = (*col, 38) if is_cur else (255, 255, 255, 22)
+        bord = (*col, 155) if is_cur else (255, 255, 255, 42)
         draw_glass_surface(canvas, (x0, y0, x1, y1), radius=14, fill=fill, border=bord, shadow=False)
         _draw_app_icon(canvas, vid, (x0 + x1) // 2, y0 + 36, col)
         draw = ImageDraw.Draw(canvas)
         draw_text(draw, ((x0 + x1) // 2, y1 - 26), label, size=13, color=M_TXT, weight="semibold" if is_cur else "medium", anchor="mm")
         hits.append(HitZone(x0, y0, x1, y1, "goto", vid))
+        if vid in favorites:
+            draw_text(draw, (x0 + 13, y0 + 14), "★", 13, M_AMBER, "semibold", "mm")
         if vid == VIEW_INBOX:
             draw_badge(canvas, x1 - 15, y0 + 15, state.notices)
 
@@ -288,6 +293,7 @@ class UIController:
         self.config_path = config_path
         self.dim_save_error_until = 0.0
         self.order = cfg.views or DEFAULT_ORDER
+        self.favorites = favorite_views(self.order, cfg.favorites)
         self.cycle = [v for v in self.order if v not in (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_FRAME)] or self.order
         if _menu_view(self.order, state.view_id) not in self.order:
             state.view_id = self.order[0]
@@ -311,11 +317,11 @@ class UIController:
 
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
-                             self.dim_save_error_until > time.monotonic())
+                             self.dim_save_error_until > time.monotonic(), self.favorites)
         elif vid == VIEW_FRAME:
             render_frame(canvas,self.state,hits)
         elif vid == VIEW_HOME:
-            render_home(canvas, self.state, hits)
+            render_home(canvas, self.state, hits, self.favorites, _draw_app_icon, _APP_ACCENTS)
         elif vid == VIEW_INBOX:
             render_inbox(canvas, self.state, hits)
         elif vid in (VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT):

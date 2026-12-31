@@ -36,6 +36,26 @@ class PortalTest(AioHTTPTestCase):
         headers["Cookie"] = admin.COOKIE + "=" + r.cookies[admin.COOKIE].value
         return headers
 
+    async def test_favorites_shared_with_portal(self):
+        headers = await self.login()
+        menu = await (await self.client.get("/api/portal", headers=headers)).json()
+        self.assertEqual(menu["favorites"], list(c.DEFAULT_FAVORITES))
+        settings = await (await self.client.get("/api/settings", headers=headers)).json()
+        values = settings["values"]
+        for invalid in ([True], [c.VIEW_HOME], [c.VIEW_AIR]*2, list(range(5))):
+            r = await self.client.post("/api/settings", headers=headers,
+                                       json={**values,"display.favorites":invalid})
+            self.assertEqual(r.status, 400)
+        values.update({"display.views":[c.VIEW_HOME,c.VIEW_AIR,c.VIEW_CAMERA],
+                       "display.favorites":[c.VIEW_CAMERA,c.VIEW_TAPO,c.VIEW_AIR]})
+        r = await self.client.post("/api/settings", headers=headers, json=values)
+        self.assertEqual(r.status, 200)
+        saved = await r.json()
+        self.assertEqual(saved["values"]["display.favorites"], [c.VIEW_CAMERA,c.VIEW_AIR])
+        # Running menu remains unchanged until the documented restart.
+        menu = await (await self.client.get("/api/portal", headers=headers)).json()
+        self.assertEqual(menu["favorites"], list(c.DEFAULT_FAVORITES))
+
     async def test_access_and_pages(self):
         s = self.s
         redirect = await self.client.get("/portal", allow_redirects=False)

@@ -119,6 +119,7 @@ class DisplayConfig:
     rotation: int = 0               # 0, 90, 180, 270
     start_view: int = 19            # Domov
     views: list[int] | None = None
+    favorites: list[int] | None = None
     menu_version: int = 1
     dynamic_home: bool = True
     start_apps: bool = False
@@ -210,7 +211,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -228,6 +229,7 @@ def _load_menu(display: DisplayConfig) -> None:
         elif VIEW_HOME in order and display.start_view != VIEW_CLOCK:
             order = [v for v in order if v != VIEW_CLOCK]
     display.views = list(dict.fromkeys(order))
+    display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:
         display.start_view = display.views[0]
 
