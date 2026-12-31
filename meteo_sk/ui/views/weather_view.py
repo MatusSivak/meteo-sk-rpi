@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import math
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -12,7 +13,6 @@ from ...constants import (
     VIEW_AIR,
     VIEW_DAILY,
     VIEW_HOURLY,
-    VIEW_RADAR_SK,
     VIEW_WEATHER,
     aqi_info_sk,
     uv_color,
@@ -20,7 +20,7 @@ from ...constants import (
     wind_dir_sk,
     wmo_label_sk,
 )
-from ...state import AppState
+from ...state import AirData, AirHour, AppState
 from ..theme import (
     HitZone,
     M_ACCENT,
@@ -401,6 +401,11 @@ def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]
         place = state.place_name
         auto_cycle = state.auto_cycle
         status_msg = state.status_msg
+        history_hours = state.air_history_hours
+
+    if history_hours:
+        _render_air_history(canvas, aq, place, history_hours, auto_cycle, hits)
+        return
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), f"Kvalita ovzdušia  •  {place}", size=15, color=M_TXT, weight="semibold")
@@ -468,4 +473,95 @@ def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]
         draw_text(draw, (x2 + cw // 2, y2 + 54), f"O₃ {round(aq.o3)}", size=17, color=M_TXT, weight="semibold", anchor="mm")
         draw_text(draw, (x2 + cw // 2, y2 + 80), f"NO₂ {round(aq.no2)}", size=15, color=M_TXT_SUB, weight="medium", anchor="mm")
 
-    draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="Radar", ctx_action=f"goto_{VIEW_RADAR_SK}", ctx_color=M_ACCENT)
+    draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="História", ctx_action="air_history", ctx_color=M_MINT)
+
+
+def _history_series(points: list[AirHour], key: str, start: int, end: int) -> list[tuple[int, float | None]]:
+    """An explicit hourly grid preserves gaps and avoids joining across missing data."""
+    lookup = {p.stamp: getattr(p, key) for p in points}
+    return [(t, lookup.get(t)) for t in range(start, end + 1, 3600)]
+
+
+def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int,
+                        auto_cycle: bool, hits: list[HitZone]) -> None:
+    draw = ImageDraw.Draw(canvas)
+    draw_text(draw, (16, 11), "História ovzdušia", size=18, weight="semibold")
+    draw_text(draw, (16, 35), place, size=11, color=M_TXT_SUB)
+    for x, period, label in ((338, 24, "24 h"), (402, 168, "7 dní")):
+        selected = hours == period
+        draw_glass_surface(canvas, (x, 10, x + 60, 42), radius=10,
+                           fill=(*M_MINT, 54) if selected else (255, 255, 255, 18),
+                           border=(*M_MINT, 110) if selected else (255, 255, 255, 35), shadow=False)
+        draw_text(ImageDraw.Draw(canvas), (x + 30, 26), label,
+                  size=13, color=M_MINT if selected else M_TXT_SUB, weight="semibold", anchor="mm")
+        hits.append(HitZone(x, 6, x + 60, 46, "air_period", period))
+
+    if not aq.history or not aq.history_end:
+        draw_glass_surface(canvas, (14, 52, 466, 261), radius=16)
+        draw = ImageDraw.Draw(canvas)
+        draw_text(draw, (240, 133), "História zatiaľ nie je dostupná", size=17,
+                  color=M_TXT_SUB, weight="semibold", anchor="mm")
+        draw_text(draw, (240, 160), "Podrž obrazovku pre obnovenie.", size=12,
+                  color=M_TXT_MUTED, anchor="mm")
+    else:
+        end = aq.history_end
+        start = end - hours * 3600
+        try:
+            zone = ZoneInfo(aq.timezone)
+        except (ZoneInfoNotFoundError, TypeError, ValueError):
+            zone = datetime.timezone.utc
+
+        def local(t: int) -> datetime.datetime:
+            return datetime.datetime.fromtimestamp(t, tz=zone)
+
+        # One axis per metric keeps index and concentrations in their correct units.
+        for top, key, title, unit, color, minimum, step in (
+            (51, "aqi", "EAQI", "index", M_MINT, 60, 20),
+            (119, "pm25", "PM 2.5", "µg/m³", M_ACCENT, 30, 10),
+            (187, "pm10", "PM 10", "µg/m³", M_AMBER, 50, 10),
+        ):
+            series = _history_series(aq.history, key, start, end)
+            values = [v for _, v in series if v is not None]
+            peak = max(values, default=0.0)
+            ceiling = max(minimum, math.ceil(peak / step) * step)
+            draw_glass_surface(canvas, (14, top, 466, top + 64), radius=11,
+                               fill=(255, 255, 255, 13), shadow=False)
+            draw = ImageDraw.Draw(canvas)
+            draw_text(draw, (25, top + 7), title, size=12, color=color, weight="semibold")
+            draw_text(draw, (25, top + 24), unit, size=10, color=M_TXT_MUTED)
+            summary = f"max {peak:.0f}" if values else "bez dát"
+            draw_text(draw, (25, top + 43), summary, size=11, color=M_TXT_SUB)
+            x0, x1 = 114, 450
+            y0, y1 = top + 9, top + 51
+            for y, val in ((y0, ceiling), (y1, 0)):
+                draw.line((x0, y, x1, y), fill=(70, 87, 100, 255), width=1)
+                draw_text(draw, (x0 - 4, y), str(int(val)), size=9, color=M_TXT_MUTED, anchor="rm")
+            last = None
+            for stamp, v in series:
+                if v is None:
+                    last = None
+                    continue
+                x = x0 + round((stamp - start) / (end - start) * (x1 - x0))
+                y = y1 - round(v / ceiling * (y1 - y0))
+                if last is not None:
+                    draw.line((last, (x, y)), fill=(*color, 255), width=2)
+                else:
+                    draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=(*color, 255))
+                last = (x, y)
+            if not values:
+                draw_text(draw, (282, top + 31), "Údaje nedostupné", size=11,
+                          color=M_TXT_MUTED, anchor="mm")
+
+        draw = ImageDraw.Draw(canvas)
+        for i in range(5):
+            t = start + (end - start) * i // 4
+            label = local(t).strftime("%H:%M" if hours == 24 else "%d.%m.")
+            draw_text(draw, (114 + 84 * i, 256), label, size=10,
+                      color=M_TXT_SUB, anchor="mt")
+        source = "CAMS / Open-Meteo · modelové údaje"
+        if aq.error:
+            source += " · neaktuálne"
+        draw_text(draw, (16, 271), source, size=10, color=M_TXT_MUTED)
+
+    draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="Aktuálne",
+                     ctx_action="air_current", ctx_color=M_MINT)

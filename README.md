@@ -17,7 +17,7 @@ Runs directly on the Linux framebuffer (`/dev/fb1` or `/dev/fb0`) with zero X11/
 | 6 | **Počasie** | Open-Meteo current conditions, large vector weather icon, feels-like, humidity, wind speed & direction, pressure trend, sunrise/sunset |
 | 7 | **12 Hodín** | Full-width 12-hour temperature line chart + mini weather icons + precipitation probability bar chart |
 | 8 | **5 Dní** | Full-width 5-day Slovak forecast table with global min/max temperature range bars |
-| 9 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina) |
+| 9 | **Ovzdušie** | Open-Meteo Air Quality: 250° EAQI arc gauge, PM2.5, PM10, UV index, O₃ / NO₂ & Pollen (Jelša, Breza, Trávy, Palina); tap **História** for hourly EAQI, PM2.5 and PM10 graphs for the last 24 hours or 7 days, supplied by [CAMS / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) (modelled values, not local sensor measurements). |
 | 10 | **Radar SK** | Real SHMÚ CMAX precipitation radar PNGs animated over Slovakia with border, towns & dBZ legend |
 | 11 | **Radar Obec** | Zoomed SHMÚ CMAX radar centered on your municipality with 25 km & 50 km rings + nearby rain alert |
 | 12 | **Družica** | Real SHMÚ EUMETSAT satellite cloud imagery |

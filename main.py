@@ -22,6 +22,7 @@ from meteo_sk.constants import (
     VIEW_RADAR_LOCAL,
     VIEW_RADAR_SK,
     VIEW_SPOTIFY,
+    VIEW_AIR,
     VIEW_WEATHER,
 )
 from meteo_sk.hardware.display import PygameDisplay, create_display
@@ -35,7 +36,7 @@ def _populate_demo_state(state: AppState) -> None:
     """Populate realistic Slovak demo data for --render-demo offline preview."""
     from PIL import Image, ImageDraw
     from meteo_sk.services.waste import rebuild_waste_offline
-    from meteo_sk.state import AirData, AlertData, DaySlot, Flight, ForecastData, HourSlot, RadarFrame, RouteInfo, TapoPlug
+    from meteo_sk.state import AirData, AirHour, AlertData, DaySlot, Flight, ForecastData, HourSlot, RadarFrame, RouteInfo, TapoPlug
 
     now = time.time()
     state.located = True
@@ -75,6 +76,14 @@ def _populate_demo_state(state: AppState) -> None:
         ],
     )
     state.air = AirData(valid=True, updated_at=now, aqi=24, pm25=7.4, pm10=14.2, uv=4.3, o3=62.0, no2=11.0, pollen_max=28, pollen_kind=2)
+    # Synthetic example only; runtime history comes from Open-Meteo.
+    end = int(now // 3600) * 3600
+    state.air.history_end = end
+    state.air.history = [
+        AirHour(end - (168 - i) * 3600, 20 + (i % 23) * 2.1,
+                5 + (i % 17) * 1.4, 8 + (i % 29) * 1.7)
+        for i in range(169)
+    ]
     state.alert = AlertData(valid=True, level=1, event="Silný vietor", until="do 18:00", updated_at=now)
     rebuild_waste_offline(state)
 
@@ -266,6 +275,14 @@ def render_demo_shots(out_dir: Path, cfg) -> None:
         fname = out_dir / f"view_{vid:02d}_{VIEW_NAMES[vid].lower().replace(' ', '_')}.png"
         img.save(fname)
         print(f"Saved {fname}")
+
+    state.view_id = VIEW_AIR
+    for hours in (24, 168):
+        state.air_history_hours = hours
+        fname = out_dir / f"air_history_{hours}h.png"
+        ui.render().save(fname)
+        print(f"Saved {fname}")
+    state.air_history_hours = 0
 
     state.launcher_open = True
     img = ui.render()
