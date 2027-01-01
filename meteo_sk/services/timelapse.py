@@ -25,14 +25,16 @@ MAX_JOBS = 30
 MAX_BYTES = 1024**3
 RESERVE = 128*1024**2
 FRESH = 35
-REQUEST = 18
+REQUEST = 28
+MAX_WIDTH = 3840
+MAX_HEIGHT = 3840
 OFFLINE_END = 3*3600
 
 
 def encode(folder: Path, count: int) -> str:
     """H.264 MP4 when ffmpeg is available; memory-bounded GIF otherwise."""
     # Leave space for temporary output without risking the application SD card.
-    if shutil.disk_usage(folder).free < RESERVE + min(256*1024**2, count*180000):
+    if shutil.disk_usage(folder).free < RESERVE + min(512*1024**2, count*350000):
         raise OSError("Insufficient encoding space")
     mp4 = folder/"clip.tmp.mp4"
     gif = folder/"clip.tmp.gif"
@@ -41,12 +43,13 @@ def encode(folder: Path, count: int) -> str:
             cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                    "-threads", "1", "-framerate", str(FPS), "-start_number", "0",
                    "-i", str(folder/"%06d.jpg"), "-frames:v", str(count),
-                   "-an", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
+                   "-an", "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast",
                    "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
+            if shutil.which("nice"):cmd=["nice","-n","10"]+cmd
             try:
-                subprocess.run(cmd, check=True, timeout=600, stdout=subprocess.DEVNULL,
+                subprocess.run(cmd, check=True, timeout=max(600,min(4*3600,count*6)), stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL)
-                if 0<mp4.stat().st_size<=256*1024**2:
+                if 0<mp4.stat().st_size<=512*1024**2:
                     os.replace(mp4, folder/"clip.mp4")
                     return "mp4"
             except (OSError, subprocess.SubprocessError):
@@ -63,7 +66,7 @@ def encode(folder: Path, count: int) -> str:
                 for block in GifImagePlugin.getdata(frame, duration=round(1000/FPS),
                                                    disposal=2, include_color_table=True):
                     stream.write(block)
-                if stream.tell()>256*1024**2:raise OSError("Clip too large")
+                if stream.tell()>512*1024**2:raise OSError("Clip too large")
             stream.write(b";")
         os.replace(gif, folder/"clip.gif")
         return "gif"
@@ -128,6 +131,16 @@ class Recorder:
                             fmt=j.get("format")
                             if fmt not in ("mp4","gif") or not (folder/("clip."+fmt)).is_file() or (folder/("clip."+fmt)).is_symlink():
                                 j.update(state="error",format=None)
+                        if not (type(j.get("width")) is int and type(j.get("height")) is int and 2<=j["width"]<=MAX_WIDTH and 2<=j["height"]<=MAX_HEIGHT):
+                            j["width"]=j["height"]=None
+                            for imgfile in (folder/"000000.jpg",folder/"poster.jpg"):
+                                try:
+                                    if imgfile.is_symlink():continue
+                                    with Image.open(imgfile) as im:
+                                        w,h=im.size
+                                    if 2<=w<=MAX_WIDTH and 2<=h<=MAX_HEIGHT:
+                                        j.update(width=w,height=h);break
+                                except (OSError,ValueError):pass
                         self.jobs[j["id"]]=j
                     except (OSError,ValueError,TypeError,KeyError):continue
                 self._size()
@@ -166,7 +179,7 @@ class Recorder:
         j=dict(id=ident,name=(ps.filename or "3D výtlačok")[:180],state="recording",
                start=now,last=now,end=None,elapsed=max(0,ps.time_elapsed_s),
                progress=max(0,min(100,ps.progress)),frames=0,outcome="",
-               partial=ps.time_elapsed_s>90 or ps.progress>3,format=None)
+               partial=ps.time_elapsed_s>90 or ps.progress>3,format=None,width=None,height=None)
         self._write(j)
         self.jobs[ident]=j;self.active=ident
         self.due=0.;self.request=0.;self.finishing=None;self.last_frame=0.
@@ -188,17 +201,35 @@ class Recorder:
         if j["frames"]>=MAX_FRAMES:
             self.message="Limit snímok dosiahnutý"
             j["partial"]=True;self._write(j);return False
-        # Snapshots are already oriented and fit to the display by the camera worker.
-        # Keep a consistent even-sized output for H.264 even if a test source changes.
+        # Native optics/stream resolution, not the 480x320 screen crop.
+        # Cap extreme inputs at 4K dimensions; retain aspect ratio and never upscale.
         image=image.convert("RGB")
-        if image.size!=(480,320):image=image.resize((480,320),Image.Resampling.BILINEAR)
-        raw=BytesIO();image.save(raw,"JPEG",quality=82,optimize=False)
+        image.thumbnail((3840,2160) if image.width>=image.height else (2160,3840),Image.Resampling.LANCZOS)
+        w,h=image.size
+        w-=w%2;h-=h%2
+        if w<2 or h<2:return False
+        image=image.crop((0,0,w,h))
+        if not j.get("width") or not j.get("height"):
+            j.update(width=w,height=h)
+        target=(j["width"],j["height"])
+        if w<target[0] or h<target[1]:
+            # Don't dilute an HD print with a low-resolution failover frame.
+            j["partial"]=True;self.message="Zdroj znížil rozlíšenie";self._write(j)
+            return False
+        if image.size!=target:
+            image.thumbnail(target,Image.Resampling.LANCZOS)
+            fitted=Image.new("RGB",target)
+            fitted.paste(image,((target[0]-image.width)//2,(target[1]-image.height)//2))
+            image=fitted
+        raw=BytesIO();image.save(raw,"JPEG",quality=88,optimize=False)
         if self.used+2*len(raw.getvalue())>MAX_BYTES:
             self.message="Úložisko plné";j["partial"]=True;self._write(j);return False
         folder=self._folder(j["id"])
         write_private(folder/f"{j['frames']:06d}.jpg",raw.getvalue())
         # Last frame is poster/thumbnail, kept after the temporary frames are removed.
-        write_private(folder/"poster.jpg",raw.getvalue())
+        poster=image.copy();poster.thumbnail((480,320),Image.Resampling.LANCZOS)
+        preview=BytesIO();poster.save(preview,"JPEG",quality=82)
+        write_private(folder/"poster.jpg",preview.getvalue())
         j["frames"]+=1;j["last"]=now
         self._write(j);self.used+=len(raw.getvalue())
         return True
@@ -307,7 +338,7 @@ class Recorder:
         with self.lock:
             return dict(enabled=self.enabled,status=self.message,used=self.used,limit=MAX_BYTES,
                         active=self.active,available=self.root is not None,jobs=[
-                            {k:j.get(k) for k in ("id","name","state","start","end","frames","outcome","partial","format")}
+                            {k:j.get(k) for k in ("id","name","state","start","end","frames","outcome","partial","format","width","height")}
                             for j in sorted(self.jobs.values(),key=lambda x:x["start"],reverse=True)[:MAX_JOBS]])
 
     def media(self,ident,kind):
@@ -341,8 +372,7 @@ def run(s,rec):
     while not s.stop_event.is_set():
         with s.lock:
             ps=replace(s.printer_status)
-            cam=s.printer_camera
-            frame,frame_ts=cam.frame_img,cam.last_frame_ts
+            frame,frame_ts=s.timelapse_native_frame,s.timelapse_native_ts
         before=rec.snapshot()
         deadline=rec.tick(ps,frame,frame_ts,time.time(),time.monotonic())
         after=rec.snapshot()
@@ -350,6 +380,7 @@ def run(s,rec):
             if not rec.snapshot()["enabled"]:deadline=0.
             if deadline>s.timelapse_capture_until:s.printer_cam_wake.set()
             s.timelapse_capture_until=deadline
+            if not deadline:s.timelapse_native_frame=None
             if before!=after:s.generation+=1
         s.stop_event.wait(1)
 

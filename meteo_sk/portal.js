@@ -446,18 +446,19 @@ async function sokoAction(kind,value){
 }
 
 const tlLabels={recording:'Nahrávanie',pending:'Čaká na spracovanie',encoding:'Spracúvam',done:'Hotovo',error:'Nedokončené'};
+const tlResolution=j=>j.width&&j.height?j.width+' × '+j.height+(Math.max(j.width,j.height)<1920||Math.min(j.width,j.height)<1080?' · Zdroj pod Full HD':''):'';
 const tlMedia=(id,kind,download=false)=>'/api/timelapse/'+id+'/'+kind+(download?'?download=1':'');
 function timelapse(d){
  const p=d.timelapse;
  if(!p)return empty('Načítavam časozber…');
  const active=p.jobs.find(j=>j.id===p.active);
  return h`<div class="panel tl-summary"><div class="between"><div><h2>Automatický časozber</h2><small>Len počas tlače · min. 30 s medzi snímkami</small></div><button data-tl-toggle="${p.enabled?'off':'on'}" class="${p.enabled?'primary':''}" ${!p.available?'disabled':''}>${p.enabled?'Vypnúť':'Zapnúť'}</button></div>
- <p class="tl-status" role="status">${p.status}</p>${active?h`<div class="between"><b>${active.name}</b><small>${active.frames} snímok</small></div>`:''}
+ <p class="tl-status" role="status">${p.status}</p>${active?h`<div class="between"><b>${active.name}</b><small>${active.frames} snímok · ${tlResolution(active)}</small></div>`:''}
  <progress max="${p.limit}" value="${p.used}"></progress><small>${num(p.used/1048576,0)} / ${num(p.limit/1048576,0)} MB · ${p.jobs.length}/30 záznamov</small>
- ${note('Záznamy zostávajú v Pi. Pri plnom úložisku sa nové nahrávanie zastaví; staršie videá nemažem automaticky.')}</div>
+ ${note('Natívne rozlíšenie kamery, bez zväčšovania. Pre Xiaomi C100 sa skúsi 2K režim; nižší zdroj uprav v Nastaveniach → API kľúče (HD URL). Záznamy zostávajú v Pi. Pri plnom úložisku sa nahrávanie zastaví.')}</div>
  ${p.jobs.length?h`<div class="tl-list">${p.jobs.map(j=>h`<div class="panel tl-card">
  <div class="tl-preview">${j.frames?h`<img loading="lazy" src="${tlMedia(j.id,'poster')}" alt="Posledná snímka výtlačku">`:h`<span>▶</span>`}${j.state==='done'?h`<button data-tl-watch="${j.id}" aria-label="Prehrať ${j.name}">▶</button>`:''}</div>
- <div><h3>${j.name}</h3><small>${day(j.start)} ${date(j.start)} · ${j.frames} snímok · ${fmtSec(j.frames/12)}</small>
+ <div><h3>${j.name}</h3><small>${day(j.start)} ${date(j.start)} · ${j.frames} snímok · ${fmtSec(j.frames/12)} · ${tlResolution(j)}</small>
  <p class="tl-status">${tlLabels[j.state]||j.state}${j.outcome?' · '+j.outcome:''}${j.partial?' · Čiastočný záznam':''}</p>
  <div class="actions">${j.state==='done'?h`<button data-tl-watch="${j.id}">Prehrať</button><a class="btn" href="${tlMedia(j.id,'clip',true)}" download>Stiahnuť ${j.format.toUpperCase()}</a>`:j.state==='error'&&j.frames?h`<button data-tl-retry="${j.id}">Skúsiť znova</button>`:''}
  ${['done','error'].includes(j.state)?h`<button data-tl-delete="${j.id}" class="secondary">Zmazať</button>`:''}</div></div></div>`)}</div>`:empty('Po dokončení prvého výtlačku sa tu objaví časozber.')}`;
@@ -466,7 +467,7 @@ function showTimelapse(id){
  const j=data?.timelapse?.jobs.find(x=>x.id===id&&x.state==='done');
  if(!j)return;
  const media=tlMedia(id,'clip');
- $('article').innerHTML=h`<h2>${j.name}</h2><p>${j.frames} snímok · ${j.outcome}${j.partial?' · Čiastočný záznam':''}</p>
+ $('article').innerHTML=h`<h2>${j.name}</h2><p>${j.frames} snímok · ${tlResolution(j)} · ${j.outcome}${j.partial?' · Čiastočný záznam':''}</p>
  ${j.format==='mp4'?h`<video controls playsinline preload="metadata" poster="${tlMedia(id,'poster')}" src="${media}" class="tl-video"></video>`:h`<img src="${media}" alt="Animovaný časozber" class="tl-video">`}
  <div class="actions"><a class="btn primary" href="${tlMedia(id,'clip',true)}" download>Stiahnuť ${j.format.toUpperCase()}</a></div>`.value;
  dialog.showModal();

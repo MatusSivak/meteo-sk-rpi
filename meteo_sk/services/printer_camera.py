@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 from ..config import PrinterCameraConfig
 from ..constants import SCREEN_H, SCREEN_W, VIEW_PRINTER_CAM
 from ..state import AppState
+from .native_snapshot import capture
 
 
 def _tcp_port_open(host: str, port: int, timeout: float = 1.0) -> bool:
@@ -51,6 +52,7 @@ class PrinterCameraWorker:
     def __init__(self, cfg: PrinterCameraConfig, state: AppState):
         self.cfg = cfg
         self.state = state
+        self._native_attempted = 0.
         with self.state.lock:
             self.state.printer_camera_name = cfg.name or "3D Tlačiareň"
 
@@ -59,12 +61,37 @@ class PrinterCameraWorker:
             self.state.printer_camera.status = msg
             self.state.generation += 1
 
+    def _native_pending(self) -> float:
+        with self.state.lock:
+            deadline=self.state.timelapse_capture_until
+            if deadline>time.monotonic() and deadline!=self._native_attempted and not self.state.stop_event.is_set():
+                return deadline
+            return 0.
+
     def _is_active(self) -> bool:
         with self.state.lock:
-            return (
-                (self.state.viewing(VIEW_PRINTER_CAM) or self.state.timelapse_capture_until > time.monotonic())
-                and not self.state.stop_event.is_set()
-            )
+            return (self.state.viewing(VIEW_PRINTER_CAM) or bool(self._native_pending())) and not self.state.stop_event.is_set()
+
+    def _capture_native(self, deadline):
+        self._native_attempted=deadline
+        explicit=str(self.cfg.timelapse_stream_url or "").strip()
+        url=explicit or (self.cfg.stream_url or "").strip()
+        native=capture(url,deadline,self.cfg.rotate,explicit=bool(explicit))
+        if native is None:return
+        now=time.monotonic()
+        # A late frame must not be assigned to the next print or retained after disabling.
+        with self.state.lock:
+            if now>=deadline or self.state.timelapse_capture_until!=deadline or self.state.stop_event.is_set():
+                return
+            self.state.timelapse_native_frame=native
+            self.state.timelapse_native_ts=now
+            # Keep the existing small live view independent. Native capture does
+            # not send the full image through continuous display rendering.
+            cam=self.state.printer_camera
+            cam.frame_img=ImageOps.fit(native,(SCREEN_W,SCREEN_H),method=Image.Resampling.BILINEAR)
+            cam.raw_size=native.size
+            cam.last_frame_ts=now;cam.frame_count+=1;cam.found=True
+            cam.status="LIVE";self.state.generation+=1
 
     def _publish_jpeg(self, jpg_bytes: bytes, *, already_fitted: bool = False) -> bool:
         try:
@@ -182,7 +209,7 @@ class PrinterCameraWorker:
         last_rx = time.monotonic()
 
         try:
-            while self._is_active() and not self.state.force_printer_cam_reconnect.is_set():
+            while self.state.viewing(VIEW_PRINTER_CAM) and not self._native_pending() and not self.state.stop_event.is_set() and not self.state.force_printer_cam_reconnect.is_set():
                 rlist, _, _ = select.select([fd], [], [], 0.25)
                 if not rlist:
                     if proc.poll() is not None:
@@ -246,7 +273,7 @@ class PrinterCameraWorker:
                 ctype = (resp.headers.get("Content-Type") or "").lower()
                 if "multipart" in ctype:
                     buf = bytearray()
-                    while self._is_active() and not self.state.force_printer_cam_reconnect.is_set():
+                    while self.state.viewing(VIEW_PRINTER_CAM) and not self._native_pending() and not self.state.stop_event.is_set() and not self.state.force_printer_cam_reconnect.is_set():
                         chunk = resp.read(8192)
                         if not chunk:
                             break
@@ -280,6 +307,10 @@ class PrinterCameraWorker:
 
     def run_forever(self) -> None:
         while not self.state.stop_event.is_set():
+            deadline=self._native_pending()
+            if deadline:
+                self._capture_native(deadline)
+                continue
             if not self._is_active():
                 self.state.printer_cam_wake.wait(timeout=0.35)
                 self.state.printer_cam_wake.clear()

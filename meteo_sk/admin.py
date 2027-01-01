@@ -54,6 +54,7 @@ FLAGS = (
     "printer_camera.timelapse_enabled",
 )
 KEYS = (
+    "printer_camera.timelapse_stream_url",
     "boardgames.token",
     "traffic.tomtom_key",
     "media.tmdb_key",
@@ -163,6 +164,12 @@ def validate(data):
             continue
         if k in FLAGS and type(v) is bool:
             continue
+        if k=="printer_camera.timelapse_stream_url":
+            from urllib.parse import urlsplit
+            if isinstance(v,str) and len(v)<=4096 and v.isprintable():
+                u=urlsplit(v)
+                if u.scheme.lower() in ("rtsp","rtsps","http","https") and u.hostname:continue
+            raise ValueError
         if k in KEYS and isinstance(v, str) and 0 < len(v.strip()) <= 4096 and v.isprintable():
             continue
         if (
