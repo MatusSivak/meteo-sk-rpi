@@ -38,6 +38,7 @@ from ..hardware.touch import TouchEvent
 from ..services.flights import get_cached_route
 from ..services.waste import rebuild_waste_offline
 from ..state import AppState
+from ..presentation import view_freshness
 from .theme import (
     HitZone,
     M_ACCENT,
@@ -314,6 +315,7 @@ class UIController:
         with self.state.lock:
             launcher = self.state.launcher_open
             vid = self.state.view_id % VIEW_COUNT
+            canvas.info["freshness"] = view_freshness(self.state, vid) if vid != VIEW_HOME else None
 
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
@@ -419,6 +421,8 @@ class UIController:
         if _menu_view(self.order, nv) not in self.order:
             return
         with self.state.lock:
+            self.state.camera_fullscreen = False
+            self.state.home_priority_index = 0
             self.state.view_id = nv
             self.state.launcher_page = _app_page(self.order,nv)
             self.state.info_card = None
@@ -467,6 +471,14 @@ class UIController:
                     frame.controls_until=now+5
                 except (ValueError,*STORAGE_ERRORS):
                     frame.controls_until=0
+            self.state.bump()
+            return True
+        if action == "priority_next":
+            self.state.home_priority_index += 1
+            self.state.bump()
+            return True
+        if action == "camera_fullscreen":
+            self.state.camera_fullscreen = not self.state.camera_fullscreen
             self.state.bump()
             return True
         if action == "prev":
@@ -889,8 +901,11 @@ class UIController:
                 self.state.generation += 1
             return
 
-        if ev.kind == "swipe_up" and self.state.launcher_open:
-            self._execute_action("close_launcher", None, 0, 0)
+        if ev.kind == "swipe_up":
+            if self.state.launcher_open:
+                self._execute_action("close_launcher", None, 0, 0)
+            elif VIEW_HOME in self.order:
+                self.switch_to_view(VIEW_HOME)
             return
 
         if ev.kind in ("swipe_left", "swipe_right"):

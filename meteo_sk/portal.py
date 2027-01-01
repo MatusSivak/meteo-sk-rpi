@@ -15,6 +15,7 @@ from PIL import Image
 
 from . import constants as c
 from .config import load_config
+from .presentation import home_priorities, view_freshness
 from .services import cinema, commute, weather
 from .services.frame import STORAGE_ERRORS
 
@@ -66,6 +67,9 @@ def overview(s, view, enabled, hours=24):
     date = dt.datetime.fromtimestamp(now, commute.LOCAL)
     data = dict(at=now, place=s.place_name)
     home = view == c.VIEW_HOME
+    data["freshness"] = view_freshness(s, view, now)
+    if home:
+        data["priorities"] = home_priorities(s, enabled, now)
 
     def wants(*ids):
         return view in ids or (home and any(v in enabled for v in ids))
@@ -152,7 +156,8 @@ def overview(s, view, enabled, hours=24):
                                       "volume shuffle progress_ms duration_ms"), cover=sp.cover_img is not None)
     if view in (c.VIEW_CAMERA, c.VIEW_PRINTER_CAM):
         cam = s.camera if view == c.VIEW_CAMERA else s.printer_camera
-        data["camera"] = cam.frame_img is not None and (s.demo or time.monotonic() - cam.last_frame_ts < 10)
+        data["camera"] = cam.frame_img is not None
+        data["camera_fps"] = cam.fps
     if view in (c.VIEW_RADAR_LOCAL, c.VIEW_RADAR_SK):
         data["frames"] = [f.stamp for f in s.radar.frames] if view == c.VIEW_RADAR_SK or s.located else []
     if view == c.VIEW_SATELLITE:

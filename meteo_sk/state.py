@@ -308,6 +308,9 @@ class AppState:
         # Navigation & UI state
         self.view_id: int = start_view
         self.launcher_open: bool = False
+        self.camera_fullscreen: bool = False
+        self.home_priority_index = 0
+        self.home_priority_key = ()
         self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
         self.radar_play: bool = start_anim
         self.radar_frame_idx: int = 0

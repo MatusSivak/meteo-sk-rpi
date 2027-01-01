@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from ...constants import VIEW_CAMERA, VIEW_PRINTER_CAM
 from ...state import AppState, CameraState, PrinterStatus
+from ...presentation import camera_freshness
 from ..theme import (
     HitZone,
     M_ACCENT,
@@ -57,203 +58,71 @@ def _fmt_eta_sk(seconds_left: int) -> str:
     return eta_dt.strftime("%H:%M")
 
 
-def _render_live_hud(
-    canvas: Image.Image,
-    frame: Image.Image,
-    hits: list[HitZone],
-    *,
-    badge_label: str | None,
-    badge_color: tuple[int, int, int],
-    fps: float,
-    fc_valid: bool,
-    fc_temp: float,
-) -> None:
-    clock_str = datetime.datetime.now().strftime("%H:%M")
-    canvas.paste(frame.convert("RGBA"), (0, 0))
-
-    if badge_label:
-        bw = max(84, len(badge_label) * 7 + 26)
-        draw_glass_surface(canvas, (12, 10, 12 + bw, 34), radius=12, fill=(10, 14, 22, 152), border=(255, 255, 255, 34), shadow=False)
-        draw_aa_circle(canvas, 24, 22, 3, fill=(*badge_color, 255))
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (33, 22), badge_label, size=11, color=M_TXT, weight="semibold", anchor="lm")
-
-    # Sleek borderless floating dark-glass HUD pill (iOS / HomeKit Camera look)
-    draw_glass_surface(canvas, (118, 276, 362, 310), radius=17, fill=(10, 14, 22, 168), border=(255, 255, 255, 36), shadow=True)
-    draw_aa_circle(canvas, 30, 293, 17, fill=(10, 14, 22, 155), outline=(255, 255, 255, 34))
-    draw_aa_circle(canvas, 450, 293, 17, fill=(10, 14, 22, 155), outline=(255, 255, 255, 34))
-
-    hits.append(HitZone(0, 266, 62, 320, "prev"))
-    hits.append(HitZone(418, 266, 480, 320, "next"))
-    hits.append(HitZone(116, 272, 364, 320, "launcher"))
-
-    pulse = (int(time.time()) % 2) == 0
-    draw_aa_circle(canvas, 136, 293, 4, fill=(*M_CORAL, 255) if pulse else (140, 34, 42, 230), glow=(*M_CORAL, 110) if pulse else None)
-
-    draw = ImageDraw.Draw(canvas)
-    draw_text(draw, (30, 292), "‹", size=20, color=M_TXT, weight="medium", anchor="mm")
-    draw_text(draw, (450, 292), "›", size=20, color=M_TXT, weight="medium", anchor="mm")
-    draw_text(draw, (146, 293), "LIVE", size=10, color=M_CORAL, weight="bold", anchor="lm")
-    draw_text(draw, (222, 293), clock_str, size=18, color=M_TXT, weight="display_semibold", anchor="mm")
-    if fc_valid:
-        draw_text(draw, (286, 293), f"{round(fc_temp):d}°", size=16, color=temp_rgb_smooth(fc_temp), weight="semibold", anchor="mm")
-    if fps >= 0.5:
-        draw_text(draw, (332, 293), f"{fps:.0f} fps", size=10, color=M_TXT_SUB, weight="medium", anchor="mm")
-
-
-def _render_printer_live_hud(
-    canvas: Image.Image,
-    frame: Image.Image,
-    hits: list[HitZone],
-    *,
-    cam_name: str,
-    fps: float,
-    ps: PrinterStatus,
-) -> None:
-    clock_str = datetime.datetime.now().strftime("%H:%M")
-    canvas.paste(frame.convert("RGBA"), (0, 0))
-
-    # --- Top-left status badge ---
-    st = ps.state if ps.online else "offline"
-    state_meta = {
-        "printing":  ("Tlačí", M_ORANGE),
-        "preparing": ("Príprava", M_AMBER),
-        "paused":    ("Pauza", M_AMBER),
-        "complete":  ("Hotovo", M_MINT),
-        "error":     ("Chyba", M_CORAL),
-        "idle":      ("Pripravená", M_MINT),
-        "offline":   (cam_name, M_ORANGE),
-    }
-    st_label, st_col = state_meta.get(st, (cam_name, M_ORANGE))
-    badge_txt = f"{cam_name} • {st_label}" if ps.online else cam_name
-    bw = min(230, max(94, len(badge_txt) * 6 + 34))
-    draw_glass_surface(canvas, (10, 10, 10 + bw, 34), radius=12, fill=(10, 14, 22, 168), border=(255, 255, 255, 34), shadow=False)
-    pulse = (int(time.time()) % 2) == 0
-    dot_col = (*st_col, 255) if (st != "printing" or pulse) else (*st_col, 150)
-    draw_aa_circle(canvas, 22, 22, 3, fill=dot_col, glow=(*st_col, 95) if st == "printing" and pulse else None)
-    draw = ImageDraw.Draw(canvas)
-    draw_text(draw, (31, 22), badge_txt, size=11, color=M_TXT, weight="semibold", anchor="lm")
-
-    # --- Top-right nozzle & bed temperature pill (when printer online) ---
-    if ps.online:
-        nt_s = f"{round(ps.nozzle_temp)}°" + (f"/{round(ps.nozzle_target)}°" if ps.nozzle_target >= 1 else "")
-        bt_s = f"{round(ps.bed_temp)}°" + (f"/{round(ps.bed_target)}°" if ps.bed_target >= 1 else "")
-        temp_txt = f"T {nt_s}  •  B {bt_s}"
-        tw = min(195, max(106, len(temp_txt) * 6 + 22))
-        tx0 = 470 - tw
-        draw_glass_surface(canvas, (tx0, 10, 470, 34), radius=12, fill=(10, 14, 22, 168), border=(255, 255, 255, 34), shadow=False)
-        draw = ImageDraw.Draw(canvas)
-        t_col = M_ORANGE if ps.nozzle_temp >= 60 else M_TXT_SUB
-        b_col = M_AMBER if ps.bed_temp >= 45 else M_TXT_SUB
-        # Split into crisp nozzle + bed segments
-        mid_x = tx0 + tw // 2
-        draw_text(draw, (tx0 + 10, 22), f"T {nt_s}", size=11, color=t_col, weight="semibold", anchor="lm")
-        draw_text(draw, (460, 22), f"B {bt_s}", size=11, color=b_col, weight="semibold", anchor="rm")
-        if abs((tx0 + 10) - mid_x) > 30:
-            draw_text(draw, (mid_x + 2, 22), "•", size=10, color=M_TXT_MUTED, anchor="mm")
-
-    # --- Bottom nav circles (prev / next) ---
-    active_job = ps.online and st in ("printing", "preparing", "paused", "complete", "error")
-    btn_cy = 286 if active_job else 292
-    draw_aa_circle(canvas, 25, btn_cy, 17, fill=(10, 14, 22, 168), outline=(255, 255, 255, 36))
-    draw_aa_circle(canvas, 455, btn_cy, 17, fill=(10, 14, 22, 168), outline=(255, 255, 255, 36))
-    hits.append(HitZone(0, 256, 52, 320, "prev"))
-    hits.append(HitZone(428, 256, 480, 320, "next"))
-
-    if active_job:
-        # Wide frosted-glass Print Telemetry Card (replaces standard clock pill)
-        draw_glass_surface(
-            canvas,
-            (50, 256, 430, 314),
-            radius=16,
-            fill=(10, 14, 22, 192),
-            border=(*st_col, 92),
-            shadow=True,
-        )
-        hits.append(HitZone(50, 254, 430, 320, "launcher"))
-
-        pct = max(0.0, min(100.0, ps.progress))
-        pct_str = f"{round(pct):d}%"
-
-        # Progress bar (x=64..416, y=288..294)
-        bar_x0, bar_y0, bar_x1, bar_y1 = 64, 288, 416, 294
-        draw_translucent_pill(canvas, (bar_x0, bar_y0, bar_x1, bar_y1), fill=(255, 255, 255, 32), radius=3)
-        fill_w = int(round((bar_x1 - bar_x0) * pct / 100.0))
-        if fill_w >= 4:
-            if st == "complete":
-                stops = [(0.0, M_MINT), (1.0, (96, 245, 190))]
-            elif st == "paused":
-                stops = [(0.0, M_AMBER), (1.0, (255, 224, 102))]
-            elif st == "error":
-                stops = [(0.0, M_CORAL), (1.0, (255, 128, 128))]
-            else:
-                stops = [(0.0, M_ORANGE), (0.55, M_AMBER), (1.0, M_MINT)]
-            draw_gradient_bar(canvas, bar_x0, bar_y0, bar_x0 + fill_w, bar_y1, stops, radius=3)
-
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (25, btn_cy - 1), "‹", size=20, color=M_TXT, weight="medium", anchor="mm")
-        draw_text(draw, (455, btn_cy - 1), "›", size=20, color=M_TXT, weight="medium", anchor="mm")
-
-        # Row 1: Big % | Remaining + ETA | Layer (or elapsed)
-        draw_text(draw, (64, 272), pct_str, size=19, color=st_col, weight="display_semibold", anchor="lm")
-
-        if st == "complete":
-            el_txt = f"  •  {_fmt_duration_sk(ps.time_elapsed_s)}" if ps.time_elapsed_s > 0 else ""
-            mid_txt = f"Tlač dokončená!{el_txt}"
-            mid_col = M_MINT
-        elif st == "preparing":
-            mid_txt = "Nahrievanie a kalibrácia..."
-            mid_col = M_AMBER
-        elif st == "paused":
-            mid_txt = f"Pozastavené  •  Zostáva {_fmt_duration_sk(ps.time_left_s)}" if ps.time_left_s > 0 else "Tlač pozastavená"
-            mid_col = M_AMBER
-        elif st == "error":
-            mid_txt = "Chyba tlače!"
-            mid_col = M_CORAL
-        elif ps.time_left_s > 0:
-            mid_txt = f"Zostáva {_fmt_duration_sk(ps.time_left_s)}  •  Hotovo {_fmt_eta_sk(ps.time_left_s)}"
-            mid_col = M_TXT
-        else:
-            mid_txt = f"Tlačí  •  {_fmt_duration_sk(ps.time_elapsed_s)}" if ps.time_elapsed_s > 0 else "Prebieha tlač..."
-            mid_col = M_TXT
-
-        draw_text(draw, (124, 272), mid_txt, size=12, color=mid_col, weight="semibold", anchor="lm")
-
-        if ps.total_layers > 0:
-            right_top = f"V {ps.layer}/{ps.total_layers}"
-            draw_text(draw, (416, 272), right_top, size=11, color=M_TXT_SUB, weight="semibold", anchor="rm")
-        elif ps.time_elapsed_s > 0 and st == "printing":
-            draw_text(draw, (416, 272), _fmt_duration_sk(ps.time_elapsed_s), size=10, color=M_TXT_SUB, weight="medium", anchor="rm")
-
-        # Row 2 (below bar): Filename on left | clock + fps on right
-        fn = _truncate(ps.filename or ps.model or "3D Tlač", 34)
-        draw_text(draw, (64, 304), fn, size=10, color=M_TXT_SUB, weight="medium", anchor="lm")
-        fps_part = f"  •  {fps:.0f} fps" if fps >= 0.5 else ""
-        draw_text(draw, (416, 304), f"{clock_str}{fps_part}", size=10, color=M_TXT_MUTED, weight="medium", anchor="rm")
+def _render_camera_hud(canvas, frame, hits, *, view, title, status, fps, full,
+                       auto_cycle, ps=None, temp=None):
+    """Same navigation and fullscreen behavior for both cameras."""
+    from PIL import ImageOps
+    from ..theme import FONTS
+    canvas.paste(ImageOps.fit(frame.convert("RGBA"), canvas.size), (0, 0))
+    color = M_MINT if status["tone"] == "good" else M_AMBER if status["tone"] == "warning" else M_ACCENT
+    d = ImageDraw.Draw(canvas)
+    if full:
+        # Never pass an old frame off as live, even with controls hidden.
+        if status["tone"] != "good":
+            draw_glass_surface(canvas, (10, 10, 203, 38), radius=10, fill=(10,14,22,222), border=(*color,125), shadow=False)
+            draw_text(d, (20, 24), status["text"], 13, color, "bold", "lm")
+        draw_glass_surface(canvas, (422, 8, 470, 52), radius=12, fill=(10,14,22,175), border=(255,255,255,48), shadow=False)
+        for x,y,dx,dy in ((440,24,-1,-1),(452,24,1,-1),(440,36,-1,1),(452,36,1,1)):
+            d.line([(x+dx*4,y),(x,y),(x,y+dy*4)],fill=M_TXT,width=2)
+        hits.append(HitZone(0, 0, 480, 320, "camera_fullscreen"))
         return
 
-    # Idle (printer online, not currently printing) or Offline fallback pill
-    draw_glass_surface(canvas, (56, 274, 424, 310), radius=17, fill=(10, 14, 22, 178), border=(255, 255, 255, 36), shadow=True)
-    hits.append(HitZone(56, 270, 424, 320, "launcher"))
-
-    if ps.online:
-        draw_aa_circle(canvas, 73, 292, 4, fill=(*M_MINT, 255))
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (25, btn_cy - 1), "‹", size=20, color=M_TXT, weight="medium", anchor="mm")
-        draw_text(draw, (455, btn_cy - 1), "›", size=20, color=M_TXT, weight="medium", anchor="mm")
-        model_s = _truncate(ps.model or "Ender-3 V3 Plus", 18)
-        draw_text(draw, (84, 292), f"{model_s}  •  Pripravená", size=12, color=M_TXT, weight="semibold", anchor="lm")
-        fps_part = f" • {fps:.0f}fps" if fps >= 0.5 else ""
-        draw_text(draw, (410, 292), f"{clock_str}{fps_part}", size=11, color=M_TXT_SUB, weight="medium", anchor="rm")
+    draw_glass_surface(canvas, (10, 8, 320, 54), radius=13, fill=(10,14,22,220), border=(255,255,255,55), shadow=False)
+    draw_aa_circle(canvas, 23, 21, 4, fill=(*color,255))
+    draw_text(d, (35, 21), _truncate(title, 30), 14, M_TXT, "semibold", "lm")
+    info = status["text"] + (f"  ·  {fps:.0f} fps" if fps >= .5 and status["tone"] == "good" else "")
+    draw_text(d, (20, 40), info, 12, color, "semibold", "lm")
+    draw_glass_surface(canvas, (328, 8, 470, 54), radius=13, fill=(10,14,22,220), border=(255,255,255,55), shadow=False)
+    # Corner marks use vector lines, not an unsupported font glyph.
+    for x, y, dx, dy in ((341,24,1,1),(353,24,-1,1),(341,38,1,-1),(353,38,-1,-1)):
+        d.line([(x+dx*4,y),(x,y),(x,y+dy*4)],fill=M_TXT,width=2)
+    draw_text(d, (409, 31), "Celá plocha", 13, M_TXT, "semibold", "mm")
+    hits.append(HitZone(328, 4, 480, 57, "camera_fullscreen"))
+    if ps is not None:
+        # Telemetry has its own area, never overlaps the navigation.
+        st = ps.state if ps.online else "offline"
+        label, col = {
+            "printing": ("Tlačí", M_ORANGE), "paused": ("Pauza", M_AMBER),
+            "preparing": ("Príprava", M_AMBER), "complete": ("Hotovo", M_MINT),
+            "error": ("Chyba tlače", M_CORAL), "idle": ("Pripravená", M_MINT),
+            "offline": ("Tlačiareň offline", M_TXT_SUB),
+        }.get(st, (st, M_TXT_SUB))
+        draw_glass_surface(canvas, (10, 207, 470, 279), radius=13, fill=(10,14,22,222), border=(*col,95), shadow=False)
+        if ps.online:
+            pct = max(0, min(100, ps.progress))
+            draw_text(d, (21, 224), f"{label}  ·  {pct:.0f} %", 17, col, "bold", "lm")
+            temps = f"T {ps.nozzle_temp:.0f}° · B {ps.bed_temp:.0f}°"
+            draw_text(d, (458, 224), temps, 13, M_TXT, "semibold", "rm")
+            draw_translucent_pill(canvas, (21, 241, 459, 248), (255,255,255,36), radius=3)
+            if pct >= 1:
+                draw_gradient_bar(canvas, 21, 241, 21+int(438*pct/100), 248, [(0.,col),(1.,M_MINT)], radius=3)
+            extra = (f"Hotovo {_fmt_eta_sk(ps.time_left_s)}" if ps.time_left_s>0 else
+                     f"Vrstva {ps.layer}/{ps.total_layers}" if ps.total_layers>0 else label)
+            fn = ps.filename or ps.model
+            while fn and FONTS.get(12,"medium").getlength(fn+"…")>280:
+                fn = fn[:-1]
+            draw_text(d, (21, 263), fn+("…" if fn != (ps.filename or ps.model) else ""), 12, M_TXT_SUB, "medium", "lm")
+            draw_text(d, (458, 263), extra, 12, M_TXT, "medium", "rm")
+        else:
+            draw_text(d, (21, 230), label, 17, col, "bold", "lm")
+            draw_text(d, (21, 257), "Kamera môže fungovať nezávisle.", 13, M_TXT_SUB, "medium", "lm")
     else:
-        draw_aa_circle(canvas, 74, 292, 4, fill=(*M_CORAL, 255) if pulse else (140, 34, 42, 230))
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (25, btn_cy - 1), "‹", size=20, color=M_TXT, weight="medium", anchor="mm")
-        draw_text(draw, (455, btn_cy - 1), "›", size=20, color=M_TXT, weight="medium", anchor="mm")
-        draw_text(draw, (84, 292), "LIVE", size=10, color=M_CORAL, weight="bold", anchor="lm")
-        draw_text(draw, (124, 292), "Tlačiareň offline", size=12, color=M_TXT_SUB, weight="medium", anchor="lm")
-        fps_part = f"  •  {fps:.0f} fps" if fps >= 0.5 else ""
-        draw_text(draw, (410, 292), f"{clock_str}{fps_part}", size=12, color=M_TXT, weight="semibold", anchor="rm")
+        draw_glass_surface(canvas, (10, 237, 177, 279), radius=12, fill=(10,14,22,205), border=(255,255,255,45), shadow=False)
+        clock = datetime.datetime.now().strftime("%H:%M")
+        draw_text(d, (22, 258), clock, 21, M_TXT, "display_semibold", "lm")
+        if temp is not None:
+            draw_text(d, (165, 258), f"{round(temp)}°", 19, M_MINT, "semibold", "rm")
+    draw_modern_dock(canvas, view, auto_cycle, hits, "Celá", "camera_fullscreen", M_ACCENT)
 
 
 def render_camera(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
@@ -265,18 +134,13 @@ def render_camera(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> 
         fc_valid = state.forecast.valid
         fc_temp = state.forecast.temp
         auto_cycle = state.auto_cycle
+        full = state.camera_fullscreen
+        freshness = camera_freshness(state, cam)
 
     if frame is not None:
-        _render_live_hud(
-            canvas,
-            frame,
-            hits,
-            badge_label=None,
-            badge_color=M_ACCENT,
-            fps=fps,
-            fc_valid=fc_valid,
-            fc_temp=fc_temp,
-        )
+        _render_camera_hud(canvas, frame, hits, view=VIEW_CAMERA, title="IP Kamera",
+                           status=freshness, fps=fps, full=full, auto_cycle=auto_cycle,
+                           temp=fc_temp if fc_valid else None)
         return
 
     # Clean glass waiting / discovery screen
@@ -312,16 +176,12 @@ def render_printer_camera(canvas: Image.Image, state: AppState, hits: list[HitZo
         fps = cam.fps
         ps = PrinterStatus(**state.printer_status.__dict__)
         auto_cycle = state.auto_cycle
+        full = state.camera_fullscreen
+        freshness = camera_freshness(state, cam)
 
     if frame is not None:
-        _render_printer_live_hud(
-            canvas,
-            frame,
-            hits,
-            cam_name=cam_name,
-            fps=fps,
-            ps=ps,
-        )
+        _render_camera_hud(canvas, frame, hits, view=VIEW_PRINTER_CAM, title=cam_name,
+                           status=freshness, fps=fps, full=full, auto_cycle=auto_cycle, ps=ps)
         return
 
     # Clean glass waiting screen for Xiaomi C100 / 3D Printer camera
