@@ -483,20 +483,16 @@ const lanIconName={device:'Zariadenie',router:'Router',phone:'Mobil',computer:'P
 const lanState={online:'Online',missing:'Neodpovedá',unknown:'Neoverené'};
 const lanName=r=>r.name||r.hostname||r.ip;
 const lanTime=t=>t?day(t)+' '+date(t):'—';
+const lanTone=r=>r.new?'new':r.state;
+const lanIP=r=>r.ip.split('.').reduce((n,x)=>n*256+Number(x),0);
 function lan(d){
  const p=d.lan;if(!p)return empty('Načítavam…');
- const list=p.devices.filter(r=>tab===0||tab===1&&r.state==='online'||tab===2&&r.state!=='online'||tab===3&&r.new);
- const router=p.devices.find(r=>r.ip===p.gateway&&r.state==='online');
- return h`<div class="panel"><div class="between"><div><h2>Domáca sieť</h2><small>${p.network||'Len priamo pripojená súkromná LAN / Wi-Fi'}</small></div>
- <button data-lan-toggle="${p.enabled?'off':'on'}" ${p.available?'':'disabled'}>${p.enabled?'Vypnúť':'Zapnúť'}</button></div>
- <div class="lan-metrics"><div><strong>${p.online}</strong><small>Online</small></div><div><strong>${p.missing}</strong><small>Neodpovedá</small></div><div><strong>${p.new}</strong><small>Nové</small></div></div>
- <p role="status">${p.status}</p><small>Posledné meranie: ${lanTime(p.at)} · Router: ${router?.ms!=null?num(router.ms)+' ms':'—'}</small>
- <div class="actions">${p.enabled?h`<button data-lan-scan ${p.busy?'disabled':''}>Obnoviť (max. raz/min.)</button>`:h`<button data-lan-reset ${p.available&&p.network?'':'disabled'}>Obnoviť sieť</button>`}
- ${p.new?h`<button data-lan-ack>Označiť nové ako známe</button>`:''}</div></div>
- ${p.new&&p.enabled?h`<div class="alert">● ${p.new} nových zariadení na kontrolu</div>`:''}
- ${tabs(['Všetky','Online','Ostatné','Nové'])}
- ${list.length?panel(list.map(r=>h`<button class="row" data-lan-device="${r.id}"><span class="icon">${lanIcon[r.icon]||'◉'}</span><div class="grow"><b>${lanName(r)}</b><small>${r.ip} · ${r.vendor||r.mac||'MAC neznáma'}</small></div><div class="right"><strong class="${r.state==='online'?'lan-green':'lan-muted'}">${lanState[r.state]}</strong><small>${r.new?'NOVÉ · ':''}${r.ms==null?'—':num(r.ms)+' ms'}</small></div></button>`)):empty('Žiadne zariadenia v tomto filtri.')}
- ${note('Meria sa každých 5 minút jedným pingom na lokálne adresy. Spiace zariadenie nemusí odpovedať; po 3 meraniach je označené „Neodpovedá“. Neoverené: '+p.unknown+'. Výrobca a názov iba ak sú lokálne dostupné. Údaje zostávajú v Pi; história 30 dní.')}`;
+ const list=[...p.devices].sort((a,b)=>lanIP(a)-lanIP(b)||a.id.localeCompare(b.id));
+ return h`${p.status.startsWith('Chyba')||p.status.startsWith('Limit')?h`<div class="alert" role="status">${p.status}</div>`:''}
+ ${list.length?h`<div class="lan-grid">${list.map(r=>h`<button class="lan-tile lan-${lanTone(r)}" data-lan-device="${r.id}" title="${lanName(r)} · ${r.new?'Nové · ':''}${lanState[r.state]}" aria-label="${lanName(r)} · ${r.new?'Nové · ':''}${lanState[r.state]}">${lanName(r)}</button>`)}</div>`:empty(p.enabled?p.status:'Radar je vypnutý.')}
+ <div class="actions lan-controls"><button data-lan-toggle="${p.enabled?'off':'on'}" ${p.available?'':'disabled'}>${p.enabled?'Vypnúť':'Zapnúť'}</button>
+ ${p.enabled?h`<button data-lan-scan ${p.busy?'disabled':''}>${p.busy?'Meriam…':'Obnoviť'}</button>`:h`<button data-lan-reset ${p.available&&p.network?'':'disabled'}>Obnoviť sieť</button>`}
+ ${p.new?h`<button data-lan-ack>Označiť známe</button>`:''}</div>`;
 }
 function showLan(id){
  const r=data?.lan?.devices.find(x=>x.id===id);if(!r)return;

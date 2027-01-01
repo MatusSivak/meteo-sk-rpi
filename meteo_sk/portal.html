@@ -233,7 +233,7 @@ nav a.active svg{filter:none}
 .chess-promote{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.chess-promote button{font-size:28px}
 .chess-control .actions{margin-top:8px}
 @media(min-width:650px){.chess-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
-.lan-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.lan-metrics>div{border:1px solid #33565f;border-radius:12px;padding:12px;background:#102d36;min-width:0}.lan-metrics strong{display:block;font-size:26px;color:#75e7c4}.lan-metrics small{font-size:11px}.lan-green{color:#75e7c4}.lan-muted{color:#f3c27b}#lan-edit{display:grid;gap:12px;margin:18px 0}#lan-edit label{display:grid;gap:5px}#lan-edit input,#lan-edit select{min-height:44px;background:#102536;color:#f0f7ff;border:1px solid #446275;border-radius:8px;padding:8px;font:inherit;width:100%}</style>
+.lan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:5px;width:100%}.lan-grid .lan-tile{min-height:44px;min-width:0;padding:5px 7px;font-size:13px;font-weight:650;overflow-wrap:anywhere;line-height:1.2;border:1px solid currentColor;border-radius:8px;white-space:normal}.lan-online{color:#70e8a4;background:#123d2e}.lan-unknown{color:#ff9b54;background:#442b1c}.lan-missing{color:#ff6674;background:#44232e}.lan-new{color:#6ebdff;background:#18384f}.lan-controls{margin-top:12px}#lan-edit{display:grid;gap:12px;margin:18px 0}#lan-edit label{display:grid;gap:5px}#lan-edit input,#lan-edit select{min-height:44px;background:#102536;color:#f0f7ff;border:1px solid #446275;border-radius:8px;padding:8px;font:inherit;width:100%}</style>
 </head>
 <body>
 <div id="offline" role="status" hidden>Spojenie s Pi je prerušené. Obnovujem…</div>
