@@ -248,6 +248,7 @@ class PrinterStatus:
     time_left_s: int = 0
     layer: int = 0
     total_layers: int = 0
+    layer_updated_at: float = 0.0  # independent freshness, zero means unsupported
     nozzle_temp: float = 0.0
     nozzle_target: float = 0.0
     bed_temp: float = 0.0

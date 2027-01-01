@@ -12,14 +12,21 @@ import threading
 import time
 import uuid
 from io import BytesIO
+from dataclasses import dataclass
+from tempfile import TemporaryDirectory
 
 from PIL import Image, GifImagePlugin
 
 from ..config import write_private
 
 ID = re.compile(r"[0-9a-f]{32}")
-FPS = 12
+LEGACY_FPS = 12
+FPS = 24
+FINAL_HOLD = 2
 INTERVAL = 30
+LAYER_FRESH = 300
+LAYER_RETRY = 5
+LAYER_GAP = 2
 MAX_FRAMES = 2400
 MAX_JOBS = 30
 MAX_BYTES = 1024**3
@@ -31,40 +38,78 @@ MAX_HEIGHT = 3840
 OFFLINE_END = 3*3600
 
 
+@dataclass(frozen=True)
+class ClipPlan:
+    indices: tuple[int,...]
+    motion_frames: int
+    @property
+    def output_frames(self):return self.motion_frames+FPS*FINAL_HOLD
+    @property
+    def duration(self):return self.output_frames/FPS
+    @property
+    def rate(self):return f"{len(self.indices)*FPS}/{self.motion_frames}"
+
+def clip_plan(count):
+    """15–30 seconds for ordinary prints. Short prints remain short rather
+    than inventing intermediate images. For long prints sample evenly while
+    preserving the first and final captured image.
+    """
+    if type(count) is not int or count<1 or count>MAX_FRAMES:raise ValueError("Invalid frame count")
+    motion=min(28.,max(1.,min(13.,count/5),count/18))
+    motion_frames=round(motion*FPS)
+    keep=min(count,motion_frames)
+    indices=tuple(round(i*(count-1)/(keep-1)) for i in range(keep)) if keep>1 else (count-1,)
+    return ClipPlan(indices,motion_frames)
+
 def encode(folder: Path, count: int) -> str:
-    """H.264 MP4 when ffmpeg is available; memory-bounded GIF otherwise."""
+    """H.264 MP4 with adaptive cadence, last image held for two seconds."""
+    plan=clip_plan(count)
     # Leave space for temporary output without risking the application SD card.
-    if shutil.disk_usage(folder).free < RESERVE + min(512*1024**2, count*350000):
+    if shutil.disk_usage(folder).free < RESERVE + min(512*1024**2, len(plan.indices)*350000):
         raise OSError("Insufficient encoding space")
     mp4 = folder/"clip.tmp.mp4"
     gif = folder/"clip.tmp.gif"
     try:
         if shutil.which("ffmpeg"):
-            cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                   "-threads", "1", "-framerate", str(FPS), "-start_number", "0",
-                   "-i", str(folder/"%06d.jpg"), "-frames:v", str(count),
-                   "-an", "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast",
-                   "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
-            if shutil.which("nice"):cmd=["nice","-n","10"]+cmd
+            # Hard links avoid copying/decompressing unused high-resolution frames.
+            # The temp directory is owned by this app and disappears after encoding.
             try:
-                subprocess.run(cmd, check=True, timeout=max(600,min(4*3600,count*6)), stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL)
+                with TemporaryDirectory(prefix="selected-",dir=folder) as temp:
+                    for n,index in enumerate(plan.indices):
+                        source=folder/f"{index:06d}.jpg"
+                        dest=Path(temp)/f"{n:06d}.jpg"
+                        if source.is_symlink() or not source.is_file():raise OSError("Invalid source image")
+                        try:os.link(source,dest)
+                        except OSError:os.symlink(source.resolve(),dest)
+                    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                           "-threads", "1", "-framerate", plan.rate, "-start_number", "0",
+                           "-i", str(Path(temp)/"%06d.jpg"), "-vf",f"fps={FPS},tpad=stop_mode=clone:stop_duration={FINAL_HOLD}",
+                           "-frames:v",str(plan.output_frames),"-an", "-c:v", "libx264",
+                           "-threads", "1", "-preset", "ultrafast", "-crf", "26",
+                           "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
+                    if shutil.which("nice"):cmd=["nice","-n","10"]+cmd
+                    subprocess.run(cmd, check=True, timeout=max(600,min(4*3600,plan.output_frames*6)), stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
                 if 0<mp4.stat().st_size<=512*1024**2:
                     os.replace(mp4, folder/"clip.mp4")
                     return "mp4"
             except (OSError, subprocess.SubprocessError):
                 pass
-        # A GIF is also a downloadable time-lapse when HTTP-camera setups lack ffmpeg.
-        # Write one palette/frame at a time; don't accumulate all images in RAM.
+        mp4.unlink(missing_ok=True)
+        # Memory-bounded animated GIF fallback. The last selected image is
+        # held for the exact same ending interval, with centisecond rounding.
+        motion_cs=round(plan.motion_frames/FPS*100)
         with gif.open("wb") as stream:
-            for n in range(count):
-                with Image.open(folder/f"{n:06d}.jpg") as im:
-                    frame = im.convert("RGB").quantize(colors=128)
+            for n,index in enumerate(plan.indices):
+                source=folder/f"{index:06d}.jpg"
+                if source.is_symlink():raise OSError("Invalid source image")
+                with Image.open(source) as im:frame=im.convert("RGB").quantize(colors=128)
                 if n==0:
                     header,_ = GifImagePlugin.getheader(frame,info={"loop":0})
                     for block in header:stream.write(block)
-                for block in GifImagePlugin.getdata(frame, duration=round(1000/FPS),
-                                                   disposal=2, include_color_table=True):
+                delay=(round((n+1)*motion_cs/len(plan.indices))-round(n*motion_cs/len(plan.indices)))*10
+                if n==len(plan.indices)-1:delay+=FINAL_HOLD*1000
+                for block in GifImagePlugin.getdata(frame,duration=delay,disposal=2,include_color_table=True):
                     stream.write(block)
                 if stream.tell()>512*1024**2:raise OSError("Clip too large")
             stream.write(b";")
@@ -87,6 +132,7 @@ class Recorder:
         self.request=0.
         self.request_start=0.
         self.due=0.
+        self.layer_due=0.
         self.finishing=None
         self.last_frame=0.
         self.ready=threading.Event()
@@ -113,6 +159,10 @@ class Recorder:
                 for folder in self.root.iterdir():
                     if not folder.is_dir() or folder.is_symlink() or not ID.fullmatch(folder.name):continue
                     try:
+                        # A terminated encoder can leave hardlinks to JPEGs.
+                        # Remove only its private temporary selection directories.
+                        for temporary in folder.glob("selected-*"):
+                            if temporary.is_dir() and not temporary.is_symlink():shutil.rmtree(temporary)
                         meta=folder/"meta.json"
                         if meta.is_symlink() or meta.stat().st_size>65536:continue
                         j=json.loads(meta.read_text())
@@ -141,6 +191,19 @@ class Recorder:
                                     if 2<=w<=MAX_WIDTH and 2<=h<=MAX_HEIGHT:
                                         j.update(width=w,height=h);break
                                 except (OSError,ValueError):pass
+                        for key in ("layer_frames","time_frames","final_frames"):
+                            value=j.get(key,0)
+                            j[key]=value if type(value) is int and 0<=value<=j["frames"] else 0
+                        if "capture_mode" not in j:
+                            j["time_frames"]=j["frames"]
+                            j["capture_mode"]="time"
+                        if type(j.get("last_layer")) is not int or j["last_layer"]<0:
+                            j["last_layer"]=None
+                        if type(j.get("total_layers")) is not int or j["total_layers"]<0:
+                            j["total_layers"]=0
+                        duration=j.get("duration_s")
+                        if type(duration) not in (int,float) or not math.isfinite(duration) or duration<=0:
+                            j["duration_s"]=j["frames"]/LEGACY_FPS if j["state"]=="done" else None
                         self.jobs[j["id"]]=j
                     except (OSError,ValueError,TypeError,KeyError):continue
                 self._size()
@@ -179,10 +242,12 @@ class Recorder:
         j=dict(id=ident,name=(ps.filename or "3D výtlačok")[:180],state="recording",
                start=now,last=now,end=None,elapsed=max(0,ps.time_elapsed_s),
                progress=max(0,min(100,ps.progress)),frames=0,outcome="",
-               partial=ps.time_elapsed_s>90 or ps.progress>3,format=None,width=None,height=None)
+               partial=ps.time_elapsed_s>90 or ps.progress>3,format=None,width=None,height=None,
+               last_layer=None,total_layers=0,layer_frames=0,time_frames=0,final_frames=0,
+               capture_mode="time",duration_s=None,clip_frames=None)
         self._write(j)
         self.jobs[ident]=j;self.active=ident
-        self.due=0.;self.request=0.;self.finishing=None;self.last_frame=0.
+        self.due=0.;self.layer_due=0.;self.request=0.;self.finishing=None;self.last_frame=0.
         return j
 
     def _finish(self,outcome,now):
@@ -194,7 +259,7 @@ class Recorder:
         self.message="Spracúvam video" if j["frames"] else "Žiadne snímky"
         self.ready.set()
 
-    def _frame(self,j,image,now):
+    def _frame(self,j,image,now,mode="time",layer=None):
         if not self._space():
             self.message="Úložisko plné"
             j["partial"]=True;self._write(j);return False
@@ -231,6 +296,11 @@ class Recorder:
         preview=BytesIO();poster.save(preview,"JPEG",quality=82)
         write_private(folder/"poster.jpg",preview.getvalue())
         j["frames"]+=1;j["last"]=now
+        if mode=="layer":
+            j["last_layer"]=layer
+            j["layer_frames"]+=1
+        elif mode=="final":j["final_frames"]+=1
+        else:j["time_frames"]+=1
         self._write(j);self.used+=len(raw.getvalue())
         return True
 
@@ -284,26 +354,56 @@ class Recorder:
                 self.request=0.;self.due=0.
         else:
             self.request=0.;return 0.
+        # A layer timestamp is distinct from general printer heartbeat freshness.
+        # Creality may report only changed layers; allow long layers before fallback.
+        layer_valid=(active and type(ps.layer) is int and ps.layer>=0 and
+                     (ps.layer>0 or ps.total_layers>0) and
+                     ps.layer_updated_at>0 and 0<=now-ps.layer_updated_at<=LAYER_FRESH and
+                     ps.layer_updated_at>=j["start"]-LAYER_FRESH)
+        if layer_valid and ps.total_layers>0 and ps.layer>ps.total_layers:layer_valid=False
+        if ps.total_layers>0:j["total_layers"]=max(j["total_layers"],ps.total_layers)
+        mode="final" if self.finishing is not None else "layer" if layer_valid else "time"
+        j["capture_mode"]=mode
         if self.request and mono>=self.request:
-            self.request=0.;self.due=mono+INTERVAL
+            self.request=0.;self.due=mono+INTERVAL;self.layer_due=mono+LAYER_RETRY
             self.message="Čakám na kameru"
-        if mono>=self.due and not self.request and j["frames"]<MAX_FRAMES:
-            self.request_start=mono if not j["frames"] else mono-3 # Reuse recent frames only within an existing print.
+        # One capture per observed layer (or a bounded stride for exceptionally
+        # long prints). A busy camera can skip layers; never create fake frames.
+        stride=max(1,math.ceil(j["total_layers"]/max(1,MAX_FRAMES-1)))
+        previous=j.get("last_layer")
+        new_layer=(previous is None or ps.layer>=previous+stride or
+                   (ps.layer==j["total_layers"] and ps.layer>previous))
+        due=(self.finishing is not None or
+             (mode=="layer" and new_layer and mono>=self.layer_due) or
+             (mode=="time" and mono>=self.due))
+        limit=MAX_FRAMES if self.finishing is not None else MAX_FRAMES-1
+        if due and not self.request and j["frames"]<limit:
+            self.request_start=mono
             self.request=mono+REQUEST
         if self.request and frame is not None and frame_ts>self.last_frame and frame_ts>=self.request_start and 0<=mono-frame_ts<=4:
-            if self._frame(j,frame,now):
+            # The camera may have crossed a layer boundary while opening; use
+            # the latest reported layer at capture time, never label lost layers.
+            stored=False
+            if mode!="layer" or new_layer:
+                stored=self._frame(j,frame,now,mode,ps.layer if mode=="layer" else None)
+            if stored:
                 self.last_frame=frame_ts
-                self.message="Nahrávam časozber"
+                self.message="Nahrávam podľa vrstiev" if mode=="layer" else "Nahrávam časozber"
             self.request=0.
+            self.layer_due=mono+(LAYER_GAP if stored else LAYER_RETRY)
             self.due=mono+max(INTERVAL,math.ceil(max(0,ps.time_elapsed_s+ps.time_left_s)/1800))
             if self.finishing is not None:
+                if not stored:j["partial"]=True
                 self._finish("Dokončené",now);return 0.
         if self.finishing is not None and mono>=self.finishing:
             j["partial"]=True
             self._finish("Dokončené",now);return 0.
-        if j["frames"]>=MAX_FRAMES:
-            j["partial"]=True;self.message="Limit snímok dosiahnutý";self.request=0.
-        elif self.request:self.message="Čakám na snímku" if not j["frames"] else "Nahrávam časozber"
+        if j["frames"]>=limit:
+            if self.finishing is None:
+                j["partial"]=True;self.message="Limit snímok · čakám na koniec"
+            self.request=0.
+        elif self.request:self.message="Čakám na snímku" if not j["frames"] else ("Nahrávam podľa vrstiev" if mode=="layer" else "Nahrávam časozber")
+        elif mode=="layer":self.message="Čakám na ďalšiu vrstvu"
         return self.request
 
     def process_one(self):
@@ -328,7 +428,8 @@ class Recorder:
                 j.update(state="error",format=None)
                 self._write(j)
                 return True
-            j.update(state="done",format=fmt)
+            plan=clip_plan(count)
+            j.update(state="done",format=fmt,duration_s=plan.duration,clip_frames=len(plan.indices))
             self._write(j)
             for i in range(count):(folder/f"{i:06d}.jpg").unlink(missing_ok=True)
             self._size()
@@ -338,7 +439,7 @@ class Recorder:
         with self.lock:
             return dict(enabled=self.enabled,status=self.message,used=self.used,limit=MAX_BYTES,
                         active=self.active,available=self.root is not None,jobs=[
-                            {k:j.get(k) for k in ("id","name","state","start","end","frames","outcome","partial","format","width","height")}
+                            {k:j.get(k) for k in ("id","name","state","start","end","frames","outcome","partial","format","width","height","capture_mode","last_layer","total_layers","layer_frames","time_frames","final_frames","duration_s","clip_frames")}
                             for j in sorted(self.jobs.values(),key=lambda x:x["start"],reverse=True)[:MAX_JOBS]])
 
     def media(self,ident,kind):

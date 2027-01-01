@@ -183,8 +183,14 @@ marked partial. The app preserves recordings across restarts and updates.
 Play or download them in the authenticated portal; delete individual
 clips or disable recording there. Storage is limited to 30 records and
 approximately 1 GiB with a free-space reserve; no old clips are silently
-deleted. Recording samples at least 30 seconds apart, adapting for long
-prints, with a 2,400-frame limit. No cloud uploads or additional accounts.
+deleted. Recording captures a fresh image when the printer reports a new layer,
+with a 30-second fallback if layer telemetry is unavailable or stale.
+Very fast layers can be skipped while the camera connects; exceptionally
+long prints use a bounded stride to reserve a final image within the
+2,400-frame limit. New clips play at 24 fps and are typically 15–30 seconds
+(short prints can be shorter), uniformly selecting original frames if
+needed; the final available image is held for an additional 2 seconds.
+No motion interpolation or printer movement commands are used. No cloud uploads or additional accounts.
 
 Time-lapse frames now use the native camera source instead of the
 480×320 display image. For a known Xiaomi C100 behind local go2rtc, a
