@@ -25,6 +25,7 @@ from ...constants import (
     wmo_label_sk,
 )
 from ...services.local_info import Card
+from ...presentation import home_priorities, view_freshness
 from ...services.commute import BA, LOCAL, LOCAL_ROAD, R7, ROUTES, snapshot, departure, route_card
 from ..theme import (
     HitZone,
@@ -106,6 +107,12 @@ def render_home(canvas, s, hits, favorites=(), icon=None, accents=()):
         configured = s.calendar.configured
         place = s.place_name
         cycling = s.auto_cycle
+        priorities = home_priorities(s, canvas.info["navigation_order"], ts)
+        key = tuple((p["target"], p["title"]) for p in priorities)
+        if key != s.home_priority_key:
+            s.home_priority_key, s.home_priority_index = key, 0
+        index = s.home_priority_index % max(1, len(priorities))
+        weather_age = view_freshness(s, VIEW_WEATHER, ts)
 
     def link(box, target):
         if target in canvas.info["navigation_order"]:
@@ -120,7 +127,8 @@ def render_home(canvas, s, hits, favorites=(), icon=None, accents=()):
     draw_text(d, (20, 61), now.strftime("%H:%M"), 56, M_TXT, "display_semibold", "lm")
     hits.append(HitZone(10, 8, 205, 94, "goto", VIEW_CLOCK))
     panel(canvas, (211, 8, 405, 94), M_TEAL if fc.valid else M_ACCENT)
-    line(d, 220, 22, place, 173, 13, M_TXT_SUB)
+    line(d, 220, 22, place, 111, 12, M_TXT_SUB)
+    line(d, 397, 22, weather_age["text"], 85, 10, M_AMBER if weather_age["tone"] == "warning" else M_TXT_SUB, "medium", "rm")
     if fc.valid:
         draw_weather_icon(canvas, 245, 60, fc.wmo, fc.is_day, size=48)
     line(d, 271, 48, f"{fc.temp:.1f}°".replace(".", ",") if fc.valid else "—", 126, 30, M_TXT, "bold")
@@ -216,26 +224,43 @@ def render_home(canvas, s, hits, favorites=(), icon=None, accents=()):
         if movie
         else (episode.title + "  •  " + episode.tag if episode else "Filmy a moje seriály")
     )
-    for i, (label, text, color, target) in enumerate(
-        (
-            (when, title, M_PURPLE, VIEW_CALENDAR),
-            ("Na večer", tip, M_MINT, VIEW_TONIGHT)
-            if evening
-            else (
-                newest.title if newest else "Oznamy",
-                newest.body.split(" • ")[0].strip() if newest else "Žiadne nové oznamy",
-                M_AMBER if newest else M_MINT,
-                VIEW_INBOX,
-            ),
-        )
-    ):
-        x = 12 + i * 233
-        box = (x, 173, x + 223, 225)
-        panel(canvas, box, color, target == VIEW_INBOX and bool(newest))
-        line(d, x + 12, 187, label, 185, 12, color)
-        line(d, x + 12, 209, text, 185, 14, M_TXT)
-        draw_text(d, (x + 213, 209), "›", 17, M_TXT_SUB, "medium", "mm")
-        link(box, target)
+    if priorities:
+        item = priorities[index]
+        color = {"danger": M_CORAL, "warning": M_AMBER, "good": M_MINT, "info": M_ACCENT}[item["tone"]]
+        box = (12, 173, 468, 225)
+        panel(canvas, box, color, True)
+        d.rounded_rectangle((20, 183, 24, 215), 2, fill=color)
+        line(d, 32, 187, item["title"], 367, 15, color, "bold")
+        line(d, 32, 209, item["detail"], 365, 16, M_TXT)
+        link(box, item["target"])
+        if len(priorities) > 1:
+            draw_glass_surface(canvas, (409, 177, 464, 221), radius=9, fill=(*color,32), border=(*color,90), shadow=False)
+            draw_text(d, (436, 190), f"{index+1}/{len(priorities)}", 12, color, "bold", "mm")
+            draw_text(d, (436, 209), "›", 18, color, "bold", "mm")
+            hits.append(HitZone(405, 173, 468, 225, "priority_next"))
+        else:
+            draw_text(d, (452, 199), "›", 18, color, "bold", "mm")
+    else:
+        for i, (label, text, color, target) in enumerate(
+            (
+                (when, title, M_PURPLE, VIEW_CALENDAR),
+                ("Na večer", tip, M_MINT, VIEW_TONIGHT)
+                if evening
+                else (
+                    newest.title if newest else "Oznamy",
+                    newest.body.split(" • ")[0].strip() if newest else "Žiadne nové oznamy",
+                    M_AMBER if newest else M_MINT,
+                    VIEW_INBOX,
+                ),
+            )
+        ):
+            x = 12 + i * 233
+            box = (x, 173, x + 223, 225)
+            panel(canvas, box, color, target == VIEW_INBOX and bool(newest))
+            line(d, x + 12, 187, label, 185, 12, color)
+            line(d, x + 12, 209, text, 185, 14, M_TXT)
+            draw_text(d, (x + 213, 209), "›", 17, M_TXT_SUB, "medium", "mm")
+            link(box, target)
     # Pinned destinations share the same selection as the web portal.
     if favorites:
         gap = 6

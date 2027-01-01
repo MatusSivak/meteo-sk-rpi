@@ -718,7 +718,13 @@ def draw_modern_dock(
     size = 13
     while size > 10 and FONTS.get(size, "semibold").getlength(title) > available:
         size -= 1
-    draw_text(od, (center_x, 11 if auto_cycle else cy), title, size, M_TXT, "semibold", "mm")
+    freshness = canvas.info.get("freshness")
+    detail = freshness["text"] if freshness else ("↑ Domov" if show_home else "↓ Menu")
+    tone = freshness["tone"] if freshness else "muted"
     if auto_cycle:
-        draw_text(od, (center_x, 26), "Auto", 10, M_MINT, "semibold", "mm")
+        detail = "Auto · " + detail
+    while FONTS.get(10, "medium").getlength(detail) > available and " · " in detail:
+        detail = detail.split(" · ", 1)[1]
+    draw_text(od, (center_x, 10), title, size, M_TXT, "semibold", "mm")
+    draw_text(od, (center_x, 25), detail, 10, M_AMBER if tone == "warning" else M_MINT if tone == "good" else M_TXT_SUB, "medium", "mm")
     canvas.alpha_composite(ov, (0, y0))

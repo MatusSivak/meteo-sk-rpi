@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
 const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
@@ -167,6 +167,14 @@ function favorites(){
  <div class="head"><h2>Obľúbené</h2><a href="#25">Všetky ›</a></div>
  <div class="favorite-grid">${picks.map(i=>h`<a href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div></section>`:'';
 }
+function statusChip(f){
+ return f?h`<span class="freshness ${f.tone}" role="status"><i></i>${f.text}</span>`:'';
+}
+function priorityCards(d){
+ const items=d.priorities||[];
+ return items.length?h`<section class="priorities" aria-label="Práve dôležité">${items.map(x=>link(x.target,h`<div class="priority ${x.tone}">${tile(x.target)}
+ <div class="grow"><strong>${x.title}</strong><small>${x.detail}</small></div><b>›</b></div>`))}</section>`:'';
+}
 function home(d){
  const speed=d.samples?.at(-1),trip=d.routes?.[0];
  const quick=[];
@@ -178,7 +186,7 @@ function home(d){
  if(d.waste?.length)agenda.push(link(7,waste(d.waste.slice(0,1))));
  if(d.tonight?.[0]?.length)agenda.push(link(23,row('Na večer',d.tonight[0][0].title,d.tonight[0][0].tag,23)));
  const alarm=d.notices?.filter(x=>x.unread).length||0;
- return h`${homeHero(d)}${warning(d)}${favorites()}
+ return h`${homeHero(d)}${priorityCards(d)}${!d.priorities?.length?warning(d):''}${favorites()}
  <div class="columns home-columns"><div>
  ${quick.length?h`${head('Aktuálne')}${stats(quick)}`:''}
  ${d.plan?h`${head('Najbližší odchod',21)}${link(21,panel(row(d.plan.city,'Príchod o '+d.plan.arrival,h`<b class="mint val">${d.plan.leave}</b>`,21)))}`:''}
@@ -319,7 +327,7 @@ function radar(d){
 function camera(d){
  const p=d.printer;
  const state={idle:'Pripravená',printing:'Tlačí',complete:'Hotovo',paused:'Pozastavená',preparing:'Príprava',error:'Chyba'};
- return h`${d.camera?media(view,menu.names[view],d.at):empty('Čakám na aktuálnu snímku z kamery…')}
+ return h`${d.camera?h`<div class="camera-stage ${cameraFull?'camera-full':''}">${media(view,menu.names[view],d.at)}<div class="camera-controls">${statusChip(d.freshness)}<button data-action="camera-full" aria-pressed="${cameraFull}">${cameraFull?'× Zavrieť':'⛶ Celá plocha'}</button></div></div>`:empty('Čakám na aktuálnu snímku z kamery…')}
  ${p?h`${head(p.model)}${p.online?panel(h`${row(state[p.state]||p.state,p.filename,num(p.progress)+' %',1)}
  <progress value="${p.progress}" max="100"></progress>
  ${row('Zostáva','',num(Math.ceil(p.time_left_s/60))+' min')}
@@ -394,7 +402,7 @@ function shell(){
  const home=view===19, title=view===25?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
  $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(27,24)}</a>`:
- h`<a href="#${view===25?ids[0]:25}" class="round" aria-label="Späť">${icon(28)}</a>`}
+ h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
  <a href="/" aria-label="Správa displeja">${icon(26)}</a></div>`.value;
@@ -407,7 +415,7 @@ function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
  const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(29,17)} Zobraziť na Pi</button></div>`:'';
- content.innerHTML=h`${render(data)}${cast}`.value;
+ content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===25)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
 async function refresh(){
@@ -421,9 +429,10 @@ async function refresh(){
   const fresh=await api('portal/'+view+params,null,job.signal);
   if(job!==request)return;
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
-    JSON.stringify(fresh.printer)===JSON.stringify(data.printer);
+    JSON.stringify(fresh.printer)===JSON.stringify(data.printer)&&JSON.stringify(fresh.freshness)===JSON.stringify(data.freshness);
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;$('#offline').hidden=true;
+  if((view===0||view===1)&&!fresh.camera)cameraFull=false;
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
@@ -431,6 +440,10 @@ async function refresh(){
  }catch(err){
   if(job!==request)return;
   $('#offline').hidden=false;
+  if((view===0||view===1)&&data?.camera){
+   data.freshness={text:'Prerušené spojenie',tone:'warning'};
+   paint();
+  }
   if(!data)content.innerHTML=empty('Údaje sa nepodarilo načítať.').value;
   if(!(err instanceof TypeError)&&err.name!=='AbortError')console.warn(err.message);
  }finally{
@@ -445,7 +458,7 @@ function navigate(){
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:25;
+ view=has(target)?target:25;cameraFull=false;
  data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===25){data={};$('#offline').hidden=true;paint();return}
@@ -481,6 +494,21 @@ async function detail(index){
  }catch(e){article.textContent='Detail titulu teraz nie je dostupný.'}
 }
 $('#close').onclick=()=>dialog.close();
+content.addEventListener('touchstart',e=>{
+ const t=e.touches[0];
+ touchStart=e.touches.length===1&&!e.target.closest('button,a,input,[data-chart],.camera-full,.radar-stage')?{x:t.clientX,y:t.clientY}:null;
+},{passive:true});
+content.addEventListener('touchend',e=>{
+ if(!touchStart||!e.changedTouches.length)return;
+ const t=e.changedTouches[0], dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;
+ touchStart=null;
+ if(cameraFull||dialog.open||Math.abs(dx)<75||Math.abs(dx)<Math.abs(dy)*1.6)return;
+ const index=ids.indexOf(view);
+ if(index>=0)location.hash=String(ids[(index+(dx<0?1:-1)+ids.length)%ids.length]);
+},{passive:true});
+content.addEventListener('touchcancel',()=>{touchStart=null},{passive:true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cameraFull){cameraFull=false;paint()}});
+
 content.onchange=e=>{
  if(e.target.id==='volume')send({action:'volume',level:+e.target.value});
  else if(e.target.id==='radar-range'&&data?.frames.length){
@@ -512,6 +540,7 @@ content.onclick=e=>{
   return;
  }else if(a.action==='play'&&(view===12||view===13)){playing=!playing;radarStamp=playing?null:data.frames[radarIndex]}
  else if(a.action==='lightning')lightning=!lightning;
+ else if(a.action==='camera-full'){cameraFull=!cameraFull}
  else if(a.action)return send({action:a.action});
  paint();
 };
