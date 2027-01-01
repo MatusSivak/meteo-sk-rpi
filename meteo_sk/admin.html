@@ -32,6 +32,8 @@ nav .selected{color:var(--a);border-color:var(--a)}
 .card{border-radius:18px;background:#101c2c;border:1px solid var(--line);padding:16px;margin:14px 0}
 #login{margin-top:12vh}
 #login input,.key input{width:100%;margin:7px 0 14px}
+#login .login-user{display:none}
+#loginError{color:#ff9b94;margin:8px 0}
 #overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
 #summary{font-size:13px;color:var(--a)}
 #portalLink{display:flex;align-items:center;justify-content:space-between;font-weight:600;
@@ -123,10 +125,14 @@ select{max-width:62%}
 <main>
 <header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
 <button id="logout" hidden>Odhlásiť</button></header>
-<form id="login" class="card" hidden>
+<form id="login" class="card" method="post" action="/login" autocomplete="on" hidden>
 <h1>Správa displeja</h1><p>Prihlás sa heslom nastaveným na Raspberry Pi.</p>
-<label for="password">Heslo</label><input id="password" type="password" autocomplete="current-password" required maxlength="256">
-<button class="primary">Prihlásiť sa</button>
+<input id="username" name="username" type="text" value="meteo" autocomplete="username" class="login-user" tabindex="-1" aria-hidden="true">
+<label for="password">Heslo</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256" minlength="12">
+<input type="hidden" name="return_to" id="loginReturn" value="/">
+<small>Heslo si môžeš uložiť v správcovi hesiel prehliadača.</small>
+<p id="loginError" hidden role="alert"><!-- LOGIN_ERROR --></p>
+<button type="submit" class="primary">Prihlásiť sa</button>
 </form>
 <div id="panel" hidden>
 <nav><button class="selected">Prehľad</button><button>Menu</button><button>Nastavenia</button><button>Večer</button><button>Fotky</button></nav>
@@ -741,13 +747,19 @@ async function openPanel(){
  document.querySelectorAll('nav button')[tab].click();
  if(location.hash==='#ovladanie')$('control').click();
 }
-$('login').onsubmit=async e=>{
- e.preventDefault();
- try{await api('login',{password:$('password').value});await openPanel()}catch(err){handle(err)}
- finally{$('password').value=''}
-};
+// Let the browser submit the actual login form and see the resulting
+// navigation. The password manager, not JavaScript, stores credentials.
+function loginDestination(){
+ if(location.pathname==="/login")return; // retain the safe server-rendered destination on failed POST
+ const portal=new URLSearchParams(location.search).get('portal')==='1';
+ const hash=location.hash;
+ $('loginReturn').value=portal?'/portal'+(/^#[0-9]{1,2}$/.test(hash)?hash:''):
+ '/'+(/^#(?:menu|nastavenia|vecer|fotky|ovladanie)$/.test(hash)?hash:'');
+}
+loginDestination();
+$('login').addEventListener('submit',loginDestination);
 $('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(err){handle(err)}};
-openPanel().catch(e=>{signedIn(false);if(e.message!=='Prihlás sa znova.')handle(e)});
+if(location.pathname!=='/login')openPanel().catch(e=>{signedIn(false);if(e.message!=='Prihlás sa znova.')handle(e)});
 setInterval(refresh,5000);
 </script>
 </html>
