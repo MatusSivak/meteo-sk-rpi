@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscreen');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
@@ -567,6 +567,20 @@ function comics(d){
  <div class="actions">${href(url,h`<span class="btn">Originál ↗</span>`)}<button data-action="refresh">Obnoviť</button></div>
  <small>${label}</small></div>`;
 }
+function mediaCharts(d){
+ const w=d.weekly,group=mediaWeek?(w?.charts?.[tab]||[]):(d.chart?.[tab]||[]);
+ return h`${tabs(['Filmy','Seriály'])}
+ <div class="tab media-period"><button data-media-period="48h" class="${mediaWeek?'':'on'}" aria-pressed="${!mediaWeek}">TOP 48 h</button><button data-media-period="week" class="${mediaWeek?'on':''}" aria-pressed="${mediaWeek}">TOP 10 · týždeň</button></div>
+ ${note(mediaWeek?'TMDB · Trending za posledných 7 dní (nie rebríček IMDb)':'Rebríček titulov pridaných za 48 hodín')}
+ ${group.length?panel(group.map((x,i)=>{
+ const previous=mediaWeek?undefined:d.previous?.[tab]?.indexOf(x.title.toLowerCase());
+ const diff=previous===undefined?'':previous<0?'Nové':previous===i?'–':previous>i?'↑ '+(previous-i):'↓ '+(i-previous);
+ return h`<button class="row" data-film="${i}" ${mediaWeek?h`data-tmdb="${x.tmdb_id}"`:''}><span class="icon weekly-rank">${i+1}</span><div class="grow"><b>${x.title}</b><small>${x.detail}</small></div><small>${mediaWeek?(x.rating?x.rating+' / 10':'—'):diff}　›</small></button>`;
+ })):empty(mediaWeek?(w?.status?.[tab]||'Načítavam TMDB…'):'Údaje zatiaľ nie sú dostupné.')}
+ ${mediaWeek?h`<div class="actions"><button data-action="weekly_refresh">Obnoviť</button>${href(w?.imdb_charts?.[tab],h`<span class="btn">IMDb rebríček ↗</span>`)}${!w?.configured?external('/#nastavenia','Nastaviť TMDB kľúč'):''}</div>
+ ${note(w?.demo?'Ukážkové dáta, nie aktuálny rebríček':w?.at?.[tab]?'Aktualizované '+day(w.at[tab])+' '+date(w.at[tab]):'Zatiaľ bez dát')}
+ <div class="tmdb-credit">${href('https://www.themoviedb.org/about/',h`<img src="/api/portal/15/tmdb-logo" alt="TMDB">`)}<div>${note('This product uses the TMDB API but is not endorsed or certified by TMDB.')}${external('https://www.themoviedb.org/','The Movie Database')}</div></div>`:''}`;
+}
 function render(d){
  switch(view){
  case 19:return home(d);
@@ -580,12 +594,7 @@ function render(d){
  case 7:return h`${d.waste.length?panel(waste(d.waste)):empty('Žiadne plánované odvozy.')}${note('Cyklus komunálneho odpadu · '+d.cycle+' dní')}`;
  case 12:case 13:return radar(d);
  case 14:return d.satellite?h`${media(14,'Oblačnosť zo satelitu',d.satellite)}${note('SHMÚ / EUMETSAT · '+day(d.satellite)+' '+date(d.satellite))}`:empty();
- case 15:return h`${tabs(['Filmy','Seriály'])}${note('Rebríček titulov pridaných za 48 hodín')}
- ${d.chart[tab].length?panel(d.chart[tab].map((x,i)=>{
- const previous=d.previous?.[tab]?.indexOf(x.title.toLowerCase());
- const diff=previous===undefined?'':previous<0?'Nové':previous===i?'–':previous>i?'↑ '+(previous-i):'↓ '+(i-previous);
- return h`<button class="row" data-film="${i}"><span class="icon">${i+1}</span><div class="grow"><b>${x.title}</b><small>${x.detail}</small></div><small>${diff}　›</small></button>`;
- })):empty()}`;
+ case 15:return mediaCharts(d);
  case 16:return internet(d);
  case 17:{
  const o=d.orbit;
@@ -637,8 +646,9 @@ function shell(){
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
+ const effectiveFreshness=view===15&&mediaWeek?data.weekly?.freshness?.[tab]:data.freshness;
  const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
- content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
+ content.innerHTML=h`${view!==0&&view!==1&&effectiveFreshness?h`<div class="source-status">${statusChip(effectiveFreshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===30){
   const [,item]=currentComic(data);
   if(item?.image&&!item.ready&&!item.failed)fetch('/api/comics/'+item.id,{cache:'no-store'}).catch(()=>{});
@@ -690,7 +700,7 @@ function navigate(){
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;
+ view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
  data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===APPS){data={};$('#offline').hidden=true;paint();return}
@@ -712,21 +722,23 @@ async function send(payload){
  }catch(e){message(e.message)}
  refresh();
 }
-async function detail(index){
- const article=$('article');
+async function detail(index,tmdbId){
+ const serial=++detailSerial,article=$('article');
  article.textContent='Načítavam detail…';dialog.showModal();
  try{
-  const x=await api('portal/15/detail?series='+tab+'&index='+index);
+  const x=await api('portal/15/detail?series='+tab+'&index='+index+(mediaWeek?'&period=week&id='+encodeURIComponent(tmdbId):''));
+  if(serial!==detailSerial||view!==15||!dialog.open)return;
   article.innerHTML=h`<h2>${x.title}</h2><p>${[x.year,x.runtime,x.rating&&x.rating+' / 10'].filter(Boolean).join(' · ')}</p>
   ${x.cover?h`<img class="cover" src="data:image/jpeg;base64,${x.cover}" alt="">`:''}
   <strong>${x.genres?.join(' · ')}</strong><p>${x.desc}</p>
   ${x.providers?.length?h`<p>Predplatné na Slovensku · ${x.providers.join(', ')}</p>`:''}
   ${/^[\w-]{11}$/.test(x.trailer)?external('https://youtu.be/'+x.trailer,'Pozrieť upútavku'):''}
+  ${x.imdb_url?href(x.imdb_url,h`<span class="btn">${x.imdb_url.includes('/find/')?'Vyhľadať na IMDb':'Otvoriť na IMDb'} ↗</span>`):''}
   ${note(x.source==='TMDB'?'TMDB · JustWatch':x.source)}`.value;
- }catch(e){article.textContent='Detail titulu teraz nie je dostupný.'}
+ }catch(e){if(serial===detailSerial&&dialog.open&&view===15)article.textContent='Detail titulu teraz nie je dostupný.'}
 }
 $('#close').onclick=()=>dialog.close();
-dialog.addEventListener('close',()=>{if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
+dialog.addEventListener('close',()=>{detailSerial++;if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
 content.addEventListener('touchstart',e=>{
  const t=e.touches[0];
  touchStart=e.touches.length===1&&!e.target.closest('button,a,input,[data-chart],.camera-full,.radar-stage')?{x:t.clientX,y:t.clientY}:null;
@@ -775,6 +787,7 @@ content.onclick=e=>{
  if(!el)return;
  const a=el.dataset;
  if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;comicId=null;if(view===16)return refresh()}
+ else if(a.mediaPeriod!=null){mediaWeek=a.mediaPeriod==='week';paint();return}
  else if(a.comicFull!=null){openComicFull();return}
  else if(a.comicId!=null){if(a.comicId)comicId=a.comicId;paint();return}
  else if(a.lanToggle!=null){
@@ -796,7 +809,7 @@ content.onclick=e=>{
  else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
  else if(a.photo!=null)photo=+a.photo;
  else if(a.index!=null){radarIndex=+a.index;radarStamp=data.frames[radarIndex];playing=false}
- else if(a.film!=null)return detail(+a.film);
+ else if(a.film!=null)return detail(+a.film,a.tmdb);
  else if(a.plug){
   const p=data.plugs.find(p=>p.id===a.plug);
   if(p&&confirm((p.on?'Vypnúť ':'Zapnúť ')+p.name+'?'))return send({action:'switch',id:p.id,on:!p.on});

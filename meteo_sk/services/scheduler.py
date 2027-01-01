@@ -7,12 +7,13 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, DEFAULT_ORDER
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, DEFAULT_ORDER
 from .boardgames import run as run_bgg
 from .chess_puzzle import run as run_chess
 from .timelapse import run as run_timelapse, run_encoder
 from .lan import run as run_lan
 from .comics import run as run_comics
+from .weekly import run as run_weekly
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
@@ -99,9 +100,12 @@ class ServiceScheduler:
             path = Path(self.cfg.cache_path).with_name(".internet.sqlite3")
             workers.append(("connectivity", lambda: run_connectivity(self.state, path)))
             workers.append(("internet", lambda: run_internet(self.cfg.internet, self.state, path)))
+        if VIEW_MEDIA in (self.cfg.display.views or DEFAULT_ORDER):
+            workers.append(("weekly-top10", lambda: run_weekly(self.cfg.media,self.state)))
+            workers.append(("details", lambda: run_details(self.cfg.media,self.state)))
         if self.cfg.media.enabled is True:
             workers.append(("media", lambda: run_media(self.cfg.media, self.state, Path(self.cfg.cache_path))))
-            workers.append(("details", lambda: run_details(self.cfg.media, self.state)))
+
         else:
             self.state.media_status = "Prehľad je vypnutý"
         for name, target in workers:
@@ -118,6 +122,7 @@ class ServiceScheduler:
         self.state.comics.wake.set()
         self.state.measure_now.set()
         self.state.force_media.set()
+        self.state.weekly_wake.set()
         self.state.force_fuel.set()
         self.state.lightning_wake.set()
         self.state.tonight_wake.set()

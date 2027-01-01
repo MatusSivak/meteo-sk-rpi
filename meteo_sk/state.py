@@ -281,6 +281,9 @@ class CalendarData:
 class MediaTitle:
     title: str
     detail: str = ""
+    tmdb_id: int = 0
+    rating: str = ""
+    original_title: str = ""
 
 
 @dataclass(frozen=True)
@@ -426,6 +429,14 @@ class AppState:
         self.calendar = CalendarData()
         self.media: tuple[list[MediaTitle], list[MediaTitle]] = ([], [])
         self.media_tab = 0
+        self.media_weekly = False
+        self.media_weekly_qr = False
+        self.weekly_titles = [[], []]
+        self.weekly_at = [0., 0.]
+        self.weekly_status = ["Načítavam…", "Načítavam…"]
+        self.weekly_configured = False
+        self.weekly_last_request = -3600.
+        self.weekly_wake = threading.Event()
         self.media_page = 0
         self.media_updated = 0.0
         self.media_status = "Načítavam…"

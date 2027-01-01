@@ -88,6 +88,34 @@ class PortalTest(AioHTTPTestCase):
         self.assertFalse(s.measure_now.is_set())
         self.assertFalse(s.traffic_wake.is_set())
 
+    async def test_weekly_media_portal(self):
+        from meteo_sk.state import MediaTitle
+        from meteo_sk.services import cinema
+        self.s.weekly_titles=[[MediaTitle("Exact film","2026",421,"7.8")],
+                              [MediaTitle("Exact series","2025",421,"8.1")]]
+        self.s.weekly_status=["",""];self.s.weekly_at=[time.time(),time.time()]
+        h=await self.login()
+        response=await self.client.get("/api/portal/15",headers=h)
+        d=await response.json()
+        self.assertEqual(d["weekly"]["charts"][1][0]["title"],"Exact series")
+        self.assertEqual((await self.client.get("/api/portal/15/tmdb-logo")).status,401)
+        logo=await self.client.get("/api/portal/15/tmdb-logo",headers=h)
+        self.assertEqual(logo.status,200);self.assertEqual(logo.content_type,"image/png")
+        self.assertEqual(Image.open(io.BytesIO(await logo.read())).size,(144,104))
+        base="/api/portal/15/detail?period=week&series=1&index=0"
+        self.assertEqual((await self.client.get(base+"&id=9",headers=h)).status,404)
+        self.assertEqual((await self.client.get(base,headers=h)).status,400)
+        self.assertEqual((await self.client.get(base+"&id=421")).status,401)
+        with patch.object(cinema,"lookup",return_value={"title":"Exact series","imdb_url":"https://www.imdb.com/title/tt12345678/"}) as lookup:
+            # Even if the visible list is refreshed/reordered, use its exact ID.
+            response=await self.client.get(base+"&id=421",headers=h)
+            self.assertEqual(response.status,200)
+            self.assertEqual((await response.json())["imdb_url"],"https://www.imdb.com/title/tt12345678/")
+            self.assertEqual(lookup.call_args.args[0].title,"Exact series")
+            self.assertTrue(lookup.call_args.args[1])
+        self.assertEqual((await self.client.post("/api/portal/15",headers=h,json={"action":"weekly_refresh"})).status,200)
+        self.assertTrue(self.s.weekly_wake.is_set())
+
     async def test_comics_portal(self):
         from meteo_sk.services.comics import Comic,image_data
         now=time.time()

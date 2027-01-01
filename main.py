@@ -311,6 +311,20 @@ def _populate_demo_state(state: AppState) -> None:
          MediaTitle("Slow Horses", "S04E01"), MediaTitle("Silo", "S02E08"),
          MediaTitle("Fallout", "S01E03"), MediaTitle("Dark", "S03E01")],
     )
+    # Synthetic weekly chart; no IMDb/TMDB data is bundled as a real ranking.
+    state.weekly_titles=[
+        [MediaTitle(name,"2026",900000+i,score) for i,(name,score) in enumerate((
+            ("The Silent Harbour","8.4"),("Orbit of Glass","7.9"),("Last Train Home","7.6"),
+            ("Under Northern Lights","8.1"),("The Paper Moon","7.3"),("Lost in the Valley","7.0"),
+            ("The Winter Atlas","7.6"),("After Midnight","8.0"),("A Place Beyond","7.4"),("Echoes of Summer","7.2")))],
+        [MediaTitle(name,"2026",910000+i,score) for i,(name,score) in enumerate((
+            ("City of Shadows","8.6"),("Northern Watch","8.2"),("The Glass Room","7.8"),
+            ("Signals","8.0"),("Harbour Street","7.7"),("The Morning Line","7.9"),
+            ("Small Worlds","8.1"),("The Long Road","7.4"),("Missing Hours","7.6"),("Blue Horizon","7.3")))]
+    ]
+    state.weekly_at=[now,now]
+    state.weekly_status=["Ukážka","Ukážka"]
+    state.weekly_configured=True
     state.calendar = CalendarData(
         configured=True,
         valid=True,

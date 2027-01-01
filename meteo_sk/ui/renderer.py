@@ -472,6 +472,7 @@ class UIController:
             self.state.launcher_page = _app_page(self.order,nv)
             self.state.info_card = None
             self.state.detail_request = None
+            self.state.media_weekly_qr = False
             self.state.detail_data = None
             if nv == VIEW_FRAME:
                 self.state.auto_cycle = False
@@ -756,7 +757,7 @@ class UIController:
             self.state.launcher_page = page % len(app_pages(self.order))
             self.state.bump()
             return True
-        if action in ("detail","detail_back","trailer","net_tab","fuel_range","next_sat","orbit_refresh"):
+        if action in ("detail","detail_back","trailer","imdb_detail","net_tab","fuel_range","next_sat","orbit_refresh"):
             with self.state.lock:
                 if action == "net_tab":
                     self.state.net_page = payload
@@ -770,7 +771,9 @@ class UIController:
                         self.state.orbit_data = None
                     self.state.orbit_wake.set()
                 elif action == "trailer":
-                    self.state.detail_page ^= 1
+                    self.state.detail_page = 0 if self.state.detail_page==1 else 1
+                elif action == "imdb_detail":
+                    self.state.detail_page = 0 if self.state.detail_page==2 else 2
                 else:
                     self.state.detail_request = payload if action == "detail" else None
                     self.state.detail_data = None
@@ -790,13 +793,20 @@ class UIController:
                 self.state.generation += 1
             return True
         if action == "media_refresh":
-            self.state.force_media.set()
+            if self.state.media_weekly:
+                from ..services.weekly import request
+                request(self.state)
+            else:self.state.force_media.set()
             return True
-        if action in ("media_tab", "media_page"):
+        if action in ("media_tab", "media_page","media_period","weekly_chart_qr"):
             with self.state.lock:
                 if action == "media_tab":
                     self.state.media_tab = payload
                     self.state.media_page = 0
+                elif action=="media_period":
+                    self.state.media_weekly=bool(payload);self.state.media_page=0;self.state.media_weekly_qr=False
+                elif action=="weekly_chart_qr":
+                    self.state.media_weekly_qr=not self.state.media_weekly_qr
                 else:
                     self.state.media_page = 1 - self.state.media_page
                 self.state.generation += 1
