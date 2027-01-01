@@ -135,7 +135,7 @@ class UiTests(unittest.TestCase):
         self.assertEqual(state.view_id, VIEW_CALENDAR)
 
     def test_custom_groups(self):
-        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 8])
+        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 4, 5])
         small = [VIEW_CALENDAR, VIEW_HOME, VIEW_WEATHER]
         self.assertEqual(app_pages(small), [("Moje aplikácie", small)])
         partial = [VIEW_CALENDAR, VIEW_HOME] + DEFAULT_ORDER[8:16]
@@ -203,21 +203,22 @@ class UiTests(unittest.TestCase):
         ui.render()
         page = {h.payload for h in ui.hits if h.action == "goto"}
         self.assertEqual(len(page), 8)
-        for _ in range(2):
+        for _ in range(len(app_pages(DEFAULT_ORDER))-1):
             ui.handle_event(TouchEvent("swipe_left", 180, 90))
             ui.render()
             page.update(h.payload for h in ui.hits if h.action=="goto")
         self.assertEqual(page, set(range(VIEW_COUNT)) - {VIEW_CLOCK})
-        for _ in range(2):
+        for _ in range(len(app_pages(DEFAULT_ORDER))-1):
             ui.handle_event(TouchEvent("swipe_right", 180, 90))
         self.assertEqual(state.launcher_page,0)
         ui.render()
         ui.handle_event(TouchEvent("tap", 134, 18))
         self.assertTrue(state.auto_cycle)
         ui.handle_event(TouchEvent("tap", 405, 65))
-        self.assertEqual(state.launcher_page, 2)
+        self.assertEqual(state.launcher_page, 3)
         ui.render()
-        ui.handle_event(TouchEvent("tap", 410, 270))
+        hit = next(h for h in ui.hits if h.action=="goto" and h.payload==VIEW_MEDIA)
+        ui.handle_event(TouchEvent("tap", (hit.x0+hit.x1)//2, (hit.y0+hit.y1)//2))
         self.assertEqual(state.view_id, VIEW_MEDIA)
         state.media = ([], [MediaTitle("Title")] * 8)
         ui.render()

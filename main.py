@@ -46,6 +46,30 @@ def _populate_demo_state(state: AppState) -> None:
     state.place_name = "Hamuliakovo"
     state.district_name = "Senec"
     state.status_msg = "OK"
+    # Synthetic BGG UI fixture; never shipped as a live ranking.
+    from meteo_sk.services.boardgames import Game
+    samples = [
+        (900000001,"Mists of the Harbor",2026,8.4,3.2,"1–4","70–100 min",12,"Investigate a fog-shrouded port, gather clues and collaborate before the tide rises."),
+        (900000002,"Forest of Lanterns",2026,7.9,2.1,"2–5","35–50 min",10,"Build pathways through a luminous woodland and collect lanterns for the winter festival."),
+        (900000003,"The Brass Observatory",2025,8.1,3.8,"1–4","90–120 min",14,"Build a network of observatories and decode the messages hidden in the night sky."),
+        (900000004,"Midnight Express",2026,7.6,1.9,"2–6","25–40 min",8,"Bluff and deduce as a mysterious passenger boards the last train."),
+        (900000005,"Citadel of Glass",2025,7.8,2.7,"2–4","60 min",10,"Construct a city from transparent tiles while competing for scarce materials."),
+        (900000006,"Ember & Tide",2026,8.0,2.4,"1–5","45–90 min",10,"Cooperate to restore an island through shifting seasons."),
+    ]
+    state.bgg_lists=[[r[0] for r in samples],[samples[i][0] for i in (1,3,4,0,5,2)]]
+    state.bgg_at=state.bgg_imported_at=now
+    state.bgg_configured=True
+    state.bgg_status="OK"
+    for idx,(ident,title,year,rating,weight,players,duration,age,desc) in enumerate(samples):
+        state.bgg_games[ident]=Game(ident,title,year,rating=rating,weight=weight,players=players,duration=duration,age=age,
+            description=desc,categories=("Adventure","Strategy"),mechanisms=("Hand Management","Set Collection"),detailed=True)
+        im=Image.new("RGB",(112,142),[(25,70,91),(22,83,56),(92,62,33),(62,36,82),(36,59,92),(96,44,33)][idx])
+        p=ImageDraw.Draw(im);p.rounded_rectangle((7,7,105,135),radius=6,outline=(240,210,153),width=2)
+        p.ellipse((25,32,87,94),outline=(220,214,178),width=3)
+        p.polygon([(56,25),(80,90),(32,90)],outline=(240,210,153),width=3)
+        p.text((56,118),"DEMO",fill="white",anchor="mm")
+        state.bgg_covers[ident]=im
+
 
     state.forecast = ForecastData(
         valid=True,

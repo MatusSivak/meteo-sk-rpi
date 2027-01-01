@@ -16,7 +16,7 @@ from PIL import Image
 from . import constants as c
 from .config import load_config
 from .presentation import home_priorities, view_freshness
-from .services import cinema, commute, weather
+from .services import cinema, commute, weather, boardgames
 from .services.frame import STORAGE_ERRORS
 
 
@@ -131,6 +131,9 @@ def overview(s, view, enabled, hours=24):
         data["notes"] = list(s.tonight_notes)
     if view == c.VIEW_RELEASES:
         data["releases"] = [[asdict(x) for x in group] for group in s.releases]
+    if view == c.VIEW_BGG:
+        data["boardgames"] = [[boardgames.public_game(s.bgg_games[i],s.bgg_covers) for i in ids if i in s.bgg_games] for ids in s.bgg_lists]
+        data["bgg"] = dict(configured=s.bgg_configured,status=s.bgg_status,hot_at=s.bgg_at,best_at=s.bgg_imported_at,demo=s.demo)
     if view == c.VIEW_MEDIA:
         data["chart"] = [[asdict(x) for x in group] for group in s.media]
         data["previous"] = s.previous_chart
@@ -183,6 +186,8 @@ def picture(s, view, index, lightning):
             image = s.camera.frame_img
         elif view == c.VIEW_PRINTER_CAM:
             image = s.printer_camera.frame_img
+        elif view == c.VIEW_BGG:
+            image = s.bgg_covers.get(index) if index in s.bgg_lists[0]+s.bgg_lists[1] else None
         elif view == c.VIEW_SATELLITE:
             image = s.radar.satellite_img
         elif view == c.VIEW_SPOTIFY:
@@ -212,7 +217,11 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_INBOX and action == "read":
+    if view == c.VIEW_BGG and action == "details":
+        ident=data.get("id")
+        if type(ident) is not int or not boardgames.request(s,ident):
+            raise web.HTTPNotFound()
+    elif view == c.VIEW_INBOX and action == "read":
         for notice in s.notices:
             notice.unread = False
     elif view == c.VIEW_INTERNET and action == "measure" and s.internet_enabled:

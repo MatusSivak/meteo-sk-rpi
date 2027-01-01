@@ -87,6 +87,22 @@ class PortalTest(AioHTTPTestCase):
         self.assertFalse(s.measure_now.is_set())
         self.assertFalse(s.traffic_wake.is_set())
 
+    async def test_boardgames_portal(self):
+        h=await self.login()
+        response=await self.client.get("/api/portal/25",headers=h)
+        d=await response.json()
+        self.assertEqual(len(d["boardgames"]),2)
+        first=d["boardgames"][0][0]
+        self.assertTrue(d["bgg"]["demo"])
+        self.assertNotIn("thumb",first)
+        r=await self.client.get(f"/api/portal/25/image?index={first['id']}",headers=h)
+        self.assertEqual(r.status,200)
+        Image.open(io.BytesIO(await r.read())).verify()
+        self.assertEqual((await self.client.post("/api/portal/25",headers=h,json={"action":"details","id":first["id"]})).status,200)
+        self.assertEqual((await self.client.post("/api/portal/25",headers=h,json={"action":"details","id":10})).status,404)
+        self.assertEqual(self.s.view_id,c.VIEW_HOME)
+        self.assertIsNone(self.s.bgg_selected)
+
     async def test_custom_menu(self):
         headers = await self.login()
         r = await self.client.get("/api/portal", headers=headers)

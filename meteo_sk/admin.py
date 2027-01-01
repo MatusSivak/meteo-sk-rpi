@@ -39,7 +39,7 @@ LIMITS = {
     "internet.upload_mib": (0, 16),
     "display.start_view": (0, len(VIEW_NAMES) - 1),
 }
-PREFERENCES = ("media.shows", "media.genre", "traffic.destination", "traffic.arrival")
+PREFERENCES = ("boardgames.bestsellers", "media.shows", "media.genre", "traffic.destination", "traffic.arrival")
 FLAGS = (
     "display.dynamic_home",
     "display.start_apps",
@@ -51,6 +51,7 @@ FLAGS = (
     "internet.enabled",
 )
 KEYS = (
+    "boardgames.token",
     "traffic.tomtom_key",
     "media.tmdb_key",
     "spotify.client_id",
@@ -143,6 +144,10 @@ def settings(path):
 
 def validate(data):
     for k, v in data.items():
+        if k == "boardgames.bestsellers":
+            from .services.boardgames import imports
+            imports(v)
+            continue
         if k == "traffic.destination" and v in ("Bratislava", "Šamorín", "Rovinka"):
             continue
         if k == "traffic.arrival" and valid_time(v):
@@ -307,6 +312,9 @@ def application(path, state, display=None):
         with state.lock:
             data["display.favorites"] = favorite_views(
                 data["display.views"], data.get("display.favorites", load_config(path).display.favorites))
+            if ("boardgames.bestsellers" in data and
+                    data["boardgames.bestsellers"] != load_config(path).boardgames.bestsellers):
+                data["boardgames.imported_at"] = time.time() if data["boardgames.bestsellers"].strip() else 0
             merge(path, {**data, "display.menu_version": MENU_VERSION})
             if display is not None:
                 for field in ("auto_night_dim", "day_brightness", "night_brightness"):

@@ -174,6 +174,24 @@ nav a.active svg{filter:none}
 .camera-full .photo{max-height:100dvh;height:100dvh;object-fit:contain}
 .camera-full .camera-controls{position:absolute;top:env(safe-area-inset-top);left:0;right:0;background:#0a111cbb}
 @media (min-width:740px){.priorities{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
+
+.game-list{display:grid;gap:7px;margin:12px 0}
+.game-row{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:9px 10px;background:var(--panel);min-height:77px;border:1px solid var(--line);border-radius:14px}
+.game-rank{color:var(--gold);font-size:17px;font-weight:800;min-width:28px}
+.game-cover{width:53px;height:53px;object-fit:contain;flex:none;border-radius:8px;background:#1a293d}
+.game-placeholder{display:grid;place-items:center}
+.game-row strong{display:block;line-height:1.25;font-size:15px;overflow-wrap:anywhere}
+.game-row small{margin-top:5px}.game-row .grow{min-width:0}
+.game-rating{color:var(--gold);font-size:17px;flex:none}
+.game-detail>button{margin:0 0 12px}.game-hero{display:flex;gap:16px;align-items:center;padding:12px 0 18px}
+.game-detail-art{width:min(36%,150px);aspect-ratio:1;object-fit:contain;flex:none;border-radius:14px;background:#162337}
+.game-hero h2{font-size:23px;margin:5px 0;overflow-wrap:anywhere}
+.game-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.game-metrics>div{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px}
+.game-metrics b{display:block;font-size:22px;color:var(--a)}
+.game-description{margin:12px 0;line-height:1.6;overflow-wrap:anywhere}
+.game-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 15px}
+.game-tags span{padding:5px 9px;border:1px solid var(--line);border-radius:12px;font-size:12px;color:#d4e5f7}
 </style>
 </head>
 <body>

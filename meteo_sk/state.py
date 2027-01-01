@@ -309,6 +309,18 @@ class AppState:
         self.view_id: int = start_view
         self.launcher_open: bool = False
         self.camera_fullscreen: bool = False
+        self.bgg_lists = [[], []]
+        self.bgg_games = {}
+        self.bgg_covers = {}
+        self.bgg_configured = False
+        self.bgg_status = "Nastav BGG token"
+        self.bgg_at = 0.
+        self.bgg_imported_at = 0.
+        self.bgg_tab = self.bgg_page = 0
+        self.bgg_selected = None
+        self.bgg_detail_page = 0
+        self.bgg_pending = set()
+        self.bgg_wake = threading.Event()
         self.home_priority_index = 0
         self.home_priority_key = ()
         self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
