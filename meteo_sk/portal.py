@@ -14,7 +14,7 @@ from aiohttp import web
 from PIL import Image
 
 from . import constants as c
-from .config import load_config
+from .config import load_config, merge
 from .presentation import home_priorities, view_freshness
 from .services import cinema, commute, weather, boardgames
 from .services.frame import STORAGE_ERRORS
@@ -131,6 +131,9 @@ def overview(s, view, enabled, hours=24):
         data["notes"] = list(s.tonight_notes)
     if view == c.VIEW_RELEASES:
         data["releases"] = [[asdict(x) for x in group] for group in s.releases]
+    if view in (c.VIEW_TIMELAPSE,c.VIEW_PRINTER_CAM):
+        tl=s.timelapse.snapshot()
+        data["timelapse"] = tl if view==c.VIEW_TIMELAPSE else {k:tl[k] for k in ("enabled","status","active")}
     if view == c.VIEW_SOKOBAN:
         data["sokoban"] = s.sokoban.snapshot()
     if view == c.VIEW_CHESS:
@@ -221,7 +224,13 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_SOKOBAN and action == "sokoban":
+    if view == c.VIEW_TIMELAPSE and action in ("delete_clip","retry_clip"):
+        try:
+            if action=="delete_clip":s.timelapse.delete(data.get("id"))
+            else:s.timelapse.retry(data.get("id"))
+        except (ValueError,OSError):
+            raise web.HTTPBadRequest()
+    elif view == c.VIEW_SOKOBAN and action == "sokoban":
         snapshot=s.sokoban.snapshot()
         kind=data.get("kind");value=data.get("value")
         if data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
@@ -324,8 +333,33 @@ def register(routes, state, display, path, body):
         view = view_id(req)
         data = await body(req)
         with state.lock:
-            command(state, view, data)
+            if view==c.VIEW_TIMELAPSE and data.get("action")=="recording":
+                enabled=data.get("enabled")
+                if type(enabled) is not bool or not state.timelapse.snapshot()["available"]:
+                    raise web.HTTPBadRequest()
+                try:
+                    merge(path,{"printer_camera.timelapse_enabled":enabled})
+                    state.timelapse.toggle(enabled)
+                except OSError:
+                    raise web.HTTPServiceUnavailable()
+                if not enabled:state.timelapse_capture_until=0.
+                state.generation+=1
+            else:
+                command(state, view, data)
         return web.json_response({})
+
+    @routes.get("/api/timelapse/{ident}/{kind}")
+    async def timelapse_media(req):
+        if c.VIEW_TIMELAPSE not in allowed:
+            raise web.HTTPNotFound()
+        try:
+            media=state.timelapse.media(req.match_info["ident"],req.match_info["kind"])
+        except (ValueError,OSError):
+            raise web.HTTPNotFound()
+        headers={}
+        if req.query.get("download")=="1" and req.match_info["kind"]=="clip":
+            headers["Content-Disposition"]=f'attachment; filename="timelapse-{req.match_info["ident"][:8]}{media.suffix}"'
+        return web.FileResponse(media,headers=headers)
 
     @routes.get("/api/portal/{view}/image")
     async def image(req):

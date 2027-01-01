@@ -178,10 +178,18 @@ def render_printer_camera(canvas: Image.Image, state: AppState, hits: list[HitZo
         auto_cycle = state.auto_cycle
         full = state.camera_fullscreen
         freshness = camera_freshness(state, cam)
+        timeline=state.timelapse.snapshot()
+        recording=next((j for j in timeline["jobs"] if j["id"]==timeline["active"]),None)
 
     if frame is not None:
         _render_camera_hud(canvas, frame, hits, view=VIEW_PRINTER_CAM, title=cam_name,
                            status=freshness, fps=fps, full=full, auto_cycle=auto_cycle, ps=ps)
+        if recording:
+            y=282 if full else 64
+            draw_glass_surface(canvas,(12,y,155,y+28),radius=9,fill=(10,14,22,225),border=(*M_ORANGE,110),shadow=False)
+            d=ImageDraw.Draw(canvas)
+            draw_aa_circle(canvas,24,y+14,4,fill=(*M_ORANGE,255))
+            draw_text(d,(34,y+14),f"REC · {recording['frames']} snímok",12,M_TXT,"semibold","lm")
         return
 
     # Clean glass waiting screen for Xiaomi C100 / 3D Printer camera

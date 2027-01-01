@@ -10,6 +10,7 @@ from ..config import AppConfig, LocalCache
 from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, DEFAULT_ORDER
 from .boardgames import run as run_bgg
 from .chess_puzzle import run as run_chess
+from .timelapse import run as run_timelapse, run_encoder
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
@@ -72,6 +73,9 @@ class ServiceScheduler:
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
+        self.state.timelapse.attach(Path(self.cfg.cache_path).with_name(".timelapse"), self.cfg.printer_camera.timelapse_enabled)
+        workers.extend([("timelapse-capture", lambda: run_timelapse(self.state,self.state.timelapse)),
+                        ("timelapse-encode", lambda: run_encoder(self.state,self.state.timelapse))])
         if VIEW_SOKOBAN in (self.cfg.display.views or DEFAULT_ORDER):
             with self.state.lock:
                 self.state.sokoban.attach(Path(self.cfg.cache_path).with_name(".sokoban-daily.json"))
@@ -102,6 +106,7 @@ class ServiceScheduler:
         self.state.stop_event.set()
         self.state.bgg_wake.set()
         self.state.chess_wake.set()
+        self.state.timelapse.ready.set()
         self.state.measure_now.set()
         self.state.force_media.set()
         self.state.force_fuel.set()

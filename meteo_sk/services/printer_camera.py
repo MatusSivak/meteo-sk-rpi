@@ -45,7 +45,7 @@ class PrinterCameraWorker:
     """Streams live video from Xiaomi C100 (via go2rtc RTSP) or any HTTP MJPEG/JPEG source.
 
     Only connects while VIEW_PRINTER_CAM is visible; terminates immediately on view switch
-    so go2rtc closes the Xiaomi CS2 session and uses 0% CPU in the background.
+    so go2rtc closes the Xiaomi CS2 session unless a time-lapse has explicitly requested a fresh frame.
     """
 
     def __init__(self, cfg: PrinterCameraConfig, state: AppState):
@@ -62,7 +62,7 @@ class PrinterCameraWorker:
     def _is_active(self) -> bool:
         with self.state.lock:
             return (
-                self.state.viewing(VIEW_PRINTER_CAM)
+                (self.state.viewing(VIEW_PRINTER_CAM) or self.state.timelapse_capture_until > time.monotonic())
                 and not self.state.stop_event.is_set()
             )
 

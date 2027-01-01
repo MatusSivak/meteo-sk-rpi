@@ -443,6 +443,9 @@ class AppState:
         self.printer_camera = CameraState(status="Pripájam Xiaomi C100...")
         self.printer_camera_name: str = "3D Tlačiareň"
         self.printer_status = PrinterStatus()
+        from .services.timelapse import Recorder
+        self.timelapse = Recorder()
+        self.timelapse_capture_until = 0.
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)
