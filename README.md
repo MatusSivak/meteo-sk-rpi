@@ -217,10 +217,14 @@ not root, packet capture, port scans or an external service. The gateway's
 MAC pins the first network; on a different network, scanning stops until
 the old inventory is explicitly reset while disabled.
 
-The first successful scan is the baseline. Newly discovered devices get a
-badge and a Home card until acknowledged. Tap a device on the Pi or portal
-to inspect it; the portal lets you name it, choose an icon and view the
-last 60 status changes within 30 days. Three completed unsuccessful
+The first successful scan is the baseline. The entire retained inventory
+(up to 512 devices) stays visible as one adaptive grid on the Pi without
+pagination, and a compact grid in the portal. Names (or IP addresses) use
+four colors: green online, orange unverified, red not responding, blue new.
+New devices also receive a Home card until acknowledged. Known devices
+are retained indefinitely until the inventory is explicitly reset; the
+last 60 status changes within 30 days remain available in the detail.
+Tap a device to inspect it; the portal still supports custom names and icons. Three completed unsuccessful
 checks mark a device "Neodpovedá", not proof of disconnection. Stale data
 are marked unverified; sleeping devices may not answer. Hostnames from
 local hosts records and manufacturer names from an installed IEEE OUI

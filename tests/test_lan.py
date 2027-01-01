@@ -111,6 +111,38 @@ class LanTests(unittest.TestCase):
             other.toggle(False);other.reset_network()
             self.assertEqual(other.snapshot()["devices"],[])
 
+    def test_retain_old_devices_and_all_on_one_screen(self):
+        from meteo_sk.ui.views.lan_view import grid_boxes,device_color,STATUS_COLORS,render_grid
+        with tempfile.TemporaryDirectory() as root:
+            s=AppState(start_view=c.VIEW_LAN)
+            s.lan.attach(Path(root)/"lan.json",True)
+            now=time.time()
+            devices=[device(f"192.168.10.{i}",f"00:11:22:33:44:{i:02x}") for i in range(1,61)]
+            # More than 30 days old, including an unnamed device, remains known.
+            s.lan.apply("home","192.168.10.0/24","192.168.10.1",devices,now-31*86400)
+            for i in range(3):
+                s.lan.apply("home","192.168.10.0/24","192.168.10.1",devices[:30],now+i)
+            snapshot=s.lan.snapshot()
+            self.assertEqual(len(snapshot["devices"]),60)
+            self.assertEqual(snapshot["missing"],30)
+            ui=UIController(DisplayConfig(),s)
+            ui.render()
+            hits=[h for h in ui.hits if h.action=="lan_detail"]
+            self.assertEqual(len(hits),60)
+            self.assertEqual(set(h.payload for h in hits),{r["id"] for r in snapshot["devices"]})
+            self.assertFalse(any(h.action=="lan_page" for h in ui.hits))
+            for n in (1,3,18,24,40,60,100,254,512):
+                boxes=grid_boxes(n)
+                self.assertEqual(len(boxes),n)
+                self.assertEqual(len(set(boxes)),n)
+                self.assertTrue(all(0<=a<b<480 and 0<=c<d<284 for a,c,b,d in boxes))
+            # New overrides availability, and the three ordinary statuses Color-map separately.
+            for state in ("online","unknown","missing"):
+                self.assertEqual(device_color({"new":False,"state":state}),STATUS_COLORS[state])
+                self.assertEqual(device_color({"new":True,"state":state}),STATUS_COLORS["new"])
+            other=lan.Inventory();other.attach(Path(root)/"lan.json",True)
+            self.assertEqual(len(other.snapshot()["devices"]),60)
+
     def test_menu_portal_and_touch(self):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"config.json"
@@ -126,7 +158,8 @@ class LanTests(unittest.TestCase):
             self.assertEqual(portal.overview(s,c.VIEW_LAN,c.DEFAULT_ORDER)["lan"]["new"],1)
             ui=UIController(DisplayConfig(),s)
             self.assertEqual(ui.render().size,(480,320))
-            ui.handle_event(TouchEvent("tap",100,125))
+            hit=next(h for h in ui.hits if h.action=="lan_detail")
+            ui.handle_event(TouchEvent("tap",(hit.x0+hit.x1)//2,(hit.y0+hit.y1)//2))
             self.assertIsNotNone(s.lan_selected)
             ui.render()
             ui.handle_event(TouchEvent("tap",40,60))

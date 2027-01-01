@@ -286,6 +286,7 @@ class Inventory:
             baseline = not self.pin
             self.pin,self.network,self.gateway = key,network,gateway
             seen = set()
+            full = False
             # MAC identity persists across DHCP address changes. Unknown MACs are
             # tied to IP only and never inherit a known device's label.
             for dev in devices:
@@ -303,6 +304,7 @@ class Inventory:
                 row = self.rows.get(ident)
                 if row is None:
                     if len(self.rows)>=MAX_DEVICES:
+                        full = True
                         continue
                     row = dict(**{k:v for k,v in dev.items() if k!="confirmed"},name="",first=now,last=now if confirmed else 0,
                                state="online" if confirmed else "unknown",misses=0,
@@ -319,9 +321,6 @@ class Inventory:
             for ident,row in list(self.rows.items()):
                 if ident in seen:
                     continue
-                if row["last"] < now-RETENTION and not row["name"]:
-                    del self.rows[ident]
-                    continue
                 row["misses"] += 1
                 row["ms"] = None
                 if row["misses"] >= 3 and row["state"] != "missing":
@@ -330,7 +329,7 @@ class Inventory:
                 elif row["misses"] < 3:
                     row["state"] = "unknown"
             self.at = now
-            self.status = "Meranie dokončené"
+            self.status = f"Limit {MAX_DEVICES} uložených zariadení; ďalšie neuložené" if full else "Meranie dokončené"
             self._save()
 
     def edit(self, ident, name, icon):
@@ -350,12 +349,12 @@ class Inventory:
         with self.lock:
             return dict(enabled=self.enabled,at=self.at,new=sum(r["new"] for r in self.rows.values()))
 
-    def snapshot(self):
+    def snapshot(self, *, include_events=True):
         with self.lock:
             stale = not self.enabled or not self.at or time.time()-self.at>INTERVAL*2+90 or self.status.startswith("Chyba")
             rows = []
             for ident,r in self.rows.items():
-                row = dict(r,id=ident,events=[e for e in r["events"] if e[0]>=time.time()-RETENTION][-MAX_EVENTS:])
+                row = dict(r,id=ident,events=[e for e in r["events"] if e[0]>=time.time()-RETENTION][-MAX_EVENTS:] if include_events else [])
                 if stale:
                     row.update(state="unknown",ms=None)
                 rows.append(row)

@@ -513,8 +513,7 @@ class UIController:
         if action.startswith("lan_"):
             s=self.state
             with s.lock:
-                if action=="lan_page":s.lan_page=max(0,s.lan_page+payload)
-                elif action=="lan_detail":s.lan_selected=payload
+                if action=="lan_detail":s.lan_selected=payload
                 elif action=="lan_back":s.lan_selected=None
                 elif action=="lan_scan":s.lan.request()
                 s.generation+=1;s.auto_cycle=False
