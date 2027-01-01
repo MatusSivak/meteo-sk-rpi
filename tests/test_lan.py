@@ -146,7 +146,7 @@ class LanTests(unittest.TestCase):
     def test_menu_portal_and_touch(self):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"config.json"
-            merge(path,{"display.views":[v for v in c.DEFAULT_ORDER if v!=c.VIEW_LAN],"display.menu_version":9})
+            merge(path,{"display.views":[v for v in c.DEFAULT_ORDER if v not in (c.VIEW_LAN,c.VIEW_COMICS)],"display.menu_version":9})
             self.assertIn(c.VIEW_LAN,load_config(path).display.views)
             merge(path,{"display.views":[c.VIEW_HOME],"display.menu_version":9})
             self.assertNotIn(c.VIEW_LAN,load_config(path).display.views)

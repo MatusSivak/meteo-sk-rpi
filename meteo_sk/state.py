@@ -449,6 +449,12 @@ class AppState:
         from .services.lan import Inventory
         self.lan = Inventory()
         self.lan_selected = None
+        from .services.comics import Reader
+        self.comics = Reader()
+        self.comic_source = 0
+        self.comic_id = None
+        self.comic_zoom = -1
+        self.comic_qr = False
         self.timelapse_capture_until = 0.
         self.timelapse_native_frame = None
         self.timelapse_native_ts = 0.

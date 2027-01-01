@@ -1,0 +1,86 @@
+import io
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from email.utils import formatdate
+
+from PIL import Image
+from meteo_sk.services import comics as c
+from meteo_sk import constants,portal
+from meteo_sk.config import load_config,merge,DisplayConfig
+from meteo_sk.state import AppState
+from meteo_sk.ui.renderer import UIController
+from meteo_sk.hardware.touch import TouchEvent
+
+def feed(index, title=None, image=None, url=None, category="Comics", count=2):
+    src=c.SOURCES[index]
+    title=title or (src.prefix+" Test" if src.prefix else "Test")
+    image=image or "https://"+src.images[0]+"/test.png"
+    url=url or src.page.rstrip("/")+"/test"
+    return ("<rss version='2.0'><channel>"+''.join(f"<item><title>{title} {i}</title><link>{url}/{i}</link><pubDate>{formatdate(time.time()-i*86400,usegmt=True)}</pubDate><category>{category}</category><description><![CDATA[<img src='{image}' title='Alt test'>]]></description></item>" for i in range(count))+"</channel></rss>").encode()
+
+def picture():
+    out=io.BytesIO();Image.new("RGB",(300,700),"white").save(out,"PNG")
+    return out.getvalue()
+
+class ComicsTest(unittest.TestCase):
+    def test_all_publishers(self):
+        for i in range(len(c.SOURCES)):
+            items=c.parse(i,feed(i))
+            self.assertEqual(len(items),2)
+            self.assertGreater(items[0].at,items[1].at)
+            self.assertEqual(items[0].alt,"Alt test")
+            self.assertEqual(len(items[0].id),20)
+        enc=feed(2).replace(b"<description>",b'<enclosure type="image/png" url="https://static.explosm.net/real.png"/><description>')
+        self.assertTrue(c.parse(2,enc)[0].image.endswith("real.png"))
+        with self.assertRaises(ValueError):c.parse(2,feed(2,category="Videos"))
+    def test_safety_and_source_filters(self):
+        with self.assertRaises(ValueError):c.parse(0,feed(0,title="Other author"))
+        with self.assertRaises(ValueError):c.parse(1,feed(1,url="https://evil.example/"))
+        with self.assertRaises(ValueError):c.parse(0,b"<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]>"+feed(0))
+        for url in ("http://img.dennikn.sk/a","https://127.0.0.1/a","https://img.dennikn.sk.evil.example/a","https://u@img.dennikn.sk/a","https://img.dennikn.sk:81/a"):
+            self.assertFalse(c.safe_url(url,c.SOURCES[0].images))
+            self.assertEqual(c.parse(0,feed(0,image=url))[0].image,"")
+        with self.assertRaises(ValueError):c.RestrictedRedirect(("xkcd.com",)).redirect_request(None,None,302,"",{},"https://127.0.0.1/")
+        for raw in (b"<svg/>",b"garbage"):
+            with self.assertRaises((ValueError,OSError)):c.image_data(raw)
+    def test_history_and_download(self):
+        r=c.Reader();rows=c.parse(2,feed(2));r.update(2,rows)
+        a=rows[0]
+        self.assertTrue(r.snapshot()[2]["entries"][0]["image"])
+        with patch.object(c,"download",return_value=picture()) as dl:
+            self.assertTrue(r.fetch_next());self.assertIsNotNone(r.get(a.id));self.assertEqual(dl.call_count,1)
+        self.assertEqual(r.get(a.id)[1],"image/png")
+        self.assertIsNone(r.get("unknown"))
+        self.assertTrue(r.snapshot()[2]["entries"][0]["ready"])
+        r.update(2,c.parse(2,feed(2,count=40)))
+        self.assertEqual(len(r.lists[2]),c.HISTORY)
+        self.assertNotIn("image_url",str(r.snapshot()))
+        b=r.lists[2][1];r.request(b.id)
+        with patch.object(c,"download",side_effect=OSError):
+            r.fetch_next()
+        self.assertTrue(next(x for x in r.snapshot()[2]["entries"] if x["id"]==b.id)["failed"])
+        self.assertFalse(r.queue)
+        r.request(b.id);self.assertFalse(r.queue)
+    def test_native_touch_and_menu(self):
+        s=AppState(start_view=constants.VIEW_COMICS)
+        for i in range(5):
+            rows=c.parse(i,feed(i));s.comics.update(i,rows);s.comics.images[rows[0].id]=c.image_data(picture())
+        ui=UIController(DisplayConfig(start_view=constants.VIEW_COMICS),s);s.launcher_open=False
+        for i in range(5):
+            ui.render();hit=next(h for h in ui.hits if h.action=="comic_source" and h.payload==i)
+            ui.handle_event(TouchEvent("tap",(hit.x0+hit.x1)//2,20))
+            self.assertEqual(s.comic_source,i)
+        ui.render();ui.handle_event(TouchEvent("tap",240,150));self.assertEqual(s.comic_zoom,0)
+        ui.render();ui.handle_event(TouchEvent("tap",240,150));self.assertEqual(s.comic_zoom,1)
+        ui.render();ui.handle_event(TouchEvent("tap",305,265));self.assertEqual(s.comic_zoom,-1)
+        ui.render();ui.handle_event(TouchEvent("tap",410,265));self.assertTrue(s.comic_qr)
+        ui.render();ui.handle_event(TouchEvent("tap",410,265));self.assertFalse(s.comic_qr)
+        ui.render();ui.handle_event(TouchEvent("tap",40,265));self.assertEqual(s.comic_id,s.comics.lists[4][1].id)
+        self.assertEqual(len(portal.overview(s,constants.VIEW_COMICS,constants.DEFAULT_ORDER)["comics"]),5)
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/"config.json";merge(p,{"display.views":[v for v in constants.DEFAULT_ORDER if v!=30],"display.menu_version":10})
+            self.assertEqual(load_config(p).display.views,constants.DEFAULT_ORDER)
+            merge(p,{"display.views":[19,8],"display.menu_version":10});self.assertEqual(load_config(p).display.views,[19,8])
