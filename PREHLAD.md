@@ -184,3 +184,9 @@ sudo journalctl -u meteo-sk.service -n 50
 ### Obľúbené aplikácie
 
 V mobilnej správe v záložke **Menu** ťukni na hviezdičku najviac pri štyroch zapnutých aplikáciách (ďalším ťuknutím ju zrušíš). Po uložení a reštarte sa rovnaké skratky zobrazia na Domove displeja aj vo webovom portáli. Predvolené skratky sú Radar okolia, Ovzdušie, Kamera a Tapo.
+
+### Radar a grafy
+
+Na radare ťukni na konkrétny čas v hornej lište: animácia sa pozastaví na skutočnej snímke. Prehrávanie obnovíš tlačidlom Prehrať. Na portáli je dostupný aj posuvník snímok.
+
+V grafoch teploty, zrážok, histórie ovzdušia, internetu a cien palív ťukni na bod. Svetlý ukazovateľ a popis zobrazia presný čas a dostupnú hodnotu (pri ovzduší sú všetky tri metriky synchronizované). Pri chýbajúcom meraní sa hodnota nevymýšľa. V prehľade 5 dní ťukni na konkrétny deň pre presnejšie hodnoty.

@@ -20,6 +20,7 @@ from ...constants import (
 from ...services.lightning import nearest
 from ...services.shmu import shmu_src_x, shmu_src_y
 from ...state import AppState
+from ..charting import empty_chart, readable
 from ..theme import (
     HitZone,
     M_ACCENT,
@@ -70,6 +71,8 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
         rd = state.radar
         frames = list(rd.frames)
         f_idx = min(state.radar_frame_idx, len(frames) - 1) if frames else 0
+        if frames and not state.radar_play and state.radar_selected_stamp is not None:
+            f_idx = min(range(len(frames)), key=lambda i: abs(frames[i].stamp-state.radar_selected_stamp))
         playing = state.radar_play
         lightning = state.show_lightning
         rain_near = rd.rain_near
@@ -103,7 +106,7 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
 
         cx_src = shmu_src_x(home_lon if local else 19.65)
         cy_src = shmu_src_y(home_lat if local else 48.72)
-        zoom = 1.72 if local else 0.90
+        zoom = 1.82 if local else 0.94
 
         # Render 2x AA Slovakia land polygon & border
         s = 2
@@ -193,10 +196,18 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             if 8 <= ix < MAP_W - 8 and 36 <= iy < MAP_H - 28:
                 draw_aa_circle(canvas, ix, iy, 6, fill=(*M_CORAL, 255), outline=(255, 255, 255, 250), outline_w=2, glow=(*M_CORAL, 120))
 
-        # Floating Glass Header Pill (top-left)
-        draw_glass_surface(canvas, (10, 10, 232, 40), radius=14, fill=(10, 14, 24, 178), border=(255, 255, 255, 32), shadow=True)
-        # Floating Glass Timeline Pill (top-right)
-        draw_glass_surface(canvas, (308, 10, 470, 40), radius=14, fill=(10, 14, 24, 178), border=(255, 255, 255, 32), shadow=True)
+        portal_map = canvas.info.get("portal_map", False)
+        # Slim title; the timeline uses the remaining width, with actual frame times.
+        if not portal_map:
+            draw_glass_surface(canvas, (7, 5, 194, 44), radius=10, fill=(10, 14, 24, 220),
+                               border=(255, 255, 255, 45), shadow=False)
+            label = "Radar okolia" if local else "Radar SK"
+            d = ImageDraw.Draw(canvas)
+            draw_text(d, (15, 17), label, 13, M_TXT, "semibold", "lm")
+            detail = "Neaktuálne" if stale else title
+            if rain_near and local and not stale:
+                detail = "Zrážky v okolí"
+            readable(d, detail, 15, 34, 171, 11, M_AMBER if stale or (rain_near and local) else M_TXT_SUB)
 
         # Floating Glass dBZ Spectrum Pill (bottom-left)
         draw_glass_surface(canvas, (10, MAP_H - 34, 218, MAP_H - 8), radius=12, fill=(10, 14, 24, 178), border=(255, 255, 255, 28), shadow=False)
@@ -207,39 +218,36 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
         )
 
         draw_glass_surface(canvas,(225,MAP_H-34,470,MAP_H-8),radius=12,fill=(10,14,24,217),border=(*color,125),shadow=False)
-        if rain_near and local:
-            draw_glass_surface(
-                canvas,
-                (237, 10, 302, 40),
-                radius=11,
-                fill=(10, 14, 24, 195),
-                border=(*M_AMBER, 90),
-                shadow=False,
-            )
-            draw_text(ImageDraw.Draw(canvas), (270, 25), "Zrážky", 11, M_AMBER, "semibold", "mm")
-
-        ink = M_MINT if (playing and len(frames) > 1) else M_AMBER
-        n_f = max(1, len(frames))
-        px0 = 374
-        pw = max(6, (82 - (n_f - 1) * 3) // n_f)
-        for i in range(n_f):
-            x = px0 + i * (pw + 3)
-            draw_translucent_pill(canvas, (x, 22, x + pw, 28), fill=(*ink, 245) if i == (step - 1) else (255, 255, 255, 48), radius=3)
-
         draw = ImageDraw.Draw(canvas)
-        lbl_mode = "Radar okolia" if local else "Radar SK"
-        draw_text(draw, (22, 25), f"{lbl_mode}  •  {title}", size=12, color=M_TXT, weight="semibold", anchor="lm")
-        draw_text(draw, (320, 25), hhmm, size=13, color=M_AMBER if stale else M_TXT, weight="semibold", anchor="lm")
         draw_text(draw, (160, MAP_H - 21), "10–60 dBZ", size=9, color=M_TXT_SUB, weight="medium", anchor="lm")
         draw_text(draw, (345, MAP_H - 21), text, 12, color, "semibold", "mm")
-        draw_text(draw, (453, MAP_H - 21), "✓" if lightning else "+", 14, color, "bold", "mm")
+        if not portal_map:
+            draw_text(draw, (453, MAP_H - 21), "✓" if lightning else "+", 14, color, "bold", "mm")
         hits.append(HitZone(0, 0, SCREEN_W, MAP_H, "radar_toggle_play"))
-        hits.append(HitZone(222,MAP_H-38,479,MAP_H-1,"lightning"))
+        hits.append(HitZone(222,MAP_H-43,479,MAP_H-1,"lightning"))
+
+        if portal_map:
+            return
+        # Oldest -> newest. Every real frame is a tap target; tapping pauses animation.
+        count = len(frames)
+        left, right = 200, 476
+        for column, idx in enumerate(range(count - 1, -1, -1)):
+            x0 = left + column * (right-left)//count
+            x1 = left + (column+1)*(right-left)//count
+            selected = idx == f_idx
+            color = M_MINT if playing else M_AMBER
+            draw_glass_surface(canvas, (x0, 5, x1-2, 44), radius=8,
+                               fill=(*color, 65) if selected else (10, 14, 24, 205),
+                               border=(*color, 175) if selected else (255,255,255,40), shadow=False)
+            d = ImageDraw.Draw(canvas)
+            label = datetime.datetime.fromtimestamp(frames[idx].stamp).strftime("%H:%M")
+            draw_text(d, ((x0+x1)//2, 21), label, 11, M_TXT, "semibold", "mm")
+            if selected:
+                d.rounded_rectangle((x0+6, 33, x1-8, 36), radius=1, fill=color)
+            hits.append(HitZone(x0, 0, x1-1, 47, "radar_frame", frames[idx].stamp))
     else:
-        draw_glass_surface(canvas, (36, 56, 444, 246), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 126), "SHMÚ Radar CMAX", size=18, color=M_MINT, weight="semibold", anchor="mm")
-        draw_text(draw, (240, 158), err or status_msg, size=13, color=M_AMBER if err else M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Radar SHMÚ nie je dostupný" if err else "Načítavam radar SHMÚ…",
+                    err or ("Čakám na polohu" if local and not located else status_msg), bool(err))
 
     draw_modern_dock(canvas, view_id, auto_cycle, hits, ctx_label="Pauza" if playing else "Prehrať", ctx_action="radar_toggle_play", ctx_color=M_MINT if playing else M_AMBER)
 
@@ -270,9 +278,7 @@ def render_satellite(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
             draw_text(draw, (431, 28), "Staré", size=12, color=M_AMBER, weight="semibold", anchor="mm")
     else:
         canvas.paste(make_ambient_bg("sat_bg", base=(10, 16, 28), glows=((240, 130, 210, (36, 94, 168), 68),)), (0, 0))
-        draw_glass_surface(canvas, (36, 56, 444, 246), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 126), "Družica EUMETSAT", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
-        draw_text(draw, (240, 158), err or status_msg, size=13, color=M_AMBER if err else M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Družica nie je dostupná" if err else "Načítavam družicu EUMETSAT…",
+                    err or status_msg, bool(err))
 
     draw_modern_dock(canvas, VIEW_SATELLITE, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)

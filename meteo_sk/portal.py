@@ -186,6 +186,7 @@ def picture(s, view, index, lightning):
             # Reuse the map projections with private playback and layer settings.
             snap = copy.copy(s)
             snap.radar_frame_idx = index
+            snap.radar_selected_stamp = None
             snap.show_lightning = lightning
             image = Image.new("RGBA", (c.SCREEN_W, c.SCREEN_H))
         else:
@@ -194,6 +195,7 @@ def picture(s, view, index, lightning):
         raise web.HTTPNotFound()
     if view in (c.VIEW_RADAR_LOCAL, c.VIEW_RADAR_SK):
         from .ui.views.radar_view import render_radar
+        image.info["portal_map"] = True
         render_radar(image, snap, [], local=view == c.VIEW_RADAR_LOCAL)
         image = image.crop((0, 0, 480, 284))
     if view == c.VIEW_ORBIT:
