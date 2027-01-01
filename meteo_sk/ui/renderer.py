@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
-    VIEW_HOME, VIEW_BGG, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
+    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -64,6 +64,7 @@ from .theme import (
 )
 from .views.calendar_view import render_calendar
 from .views.boardgames_view import render_boardgames
+from .views.chess_view import render_chess
 from ..services.boardgames import request as request_bgg
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
@@ -104,7 +105,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT,
 ]
 
 
@@ -194,6 +195,11 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
         for offset in (-6, 0, 6):
             d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
+    elif vid == VIEW_CHESS:
+        d.line((cx,cy-9,cx,cy+4),fill=col,width=3)
+        d.line((cx-5,cy-6,cx+5,cy-6),fill=col,width=3)
+        d.rounded_rectangle((cx-6,cy+2,cx+6,cy+7),radius=2,fill=col)
+        d.line((cx-8,cy+9,cx+8,cy+9),fill=col,width=2)
     elif vid == VIEW_BGG:
         d.rounded_rectangle((cx-8,cy-8,cx+8,cy+8),radius=4,outline=col,width=2)
         for dx,dy in ((-4,-4),(0,0),(4,4)):
@@ -326,6 +332,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic(), self.favorites)
+        elif vid == VIEW_CHESS:
+            render_chess(canvas,self.state,hits)
         elif vid == VIEW_BGG:
             render_boardgames(canvas,self.state,hits)
         elif vid == VIEW_FRAME:
@@ -481,6 +489,13 @@ class UIController:
                 except (ValueError,*STORAGE_ERRORS):
                     frame.controls_until=0
             self.state.bump()
+            return True
+        if action=="chess_reset":
+            action="chess";payload=("reset",None)
+        if action=="chess":
+            s=self.state
+            with s.lock:
+                s.chess.command(*payload);s.generation+=1;s.chess_wake.set();s.auto_cycle=False
             return True
         if action in ("bgg_tab","bgg_page","bgg_open","bgg_back","bgg_detail_page","bgg_qr"):
             s=self.state

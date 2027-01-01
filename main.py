@@ -46,6 +46,9 @@ def _populate_demo_state(state: AppState) -> None:
     state.place_name = "Hamuliakovo"
     state.district_name = "Senec"
     state.status_msg = "OK"
+    from meteo_sk.services.chess_puzzle import puzzle
+    state.chess.load(puzzle({"puzzle":{"id":"DEMO","rating":900,"solution":["d8h4"],
+        "themes":["mateIn1"],"fen":"rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2","lastMove":"g2g4"}},now))
     # Synthetic BGG UI fixture; never shipped as a live ranking.
     from meteo_sk.services.boardgames import Game
     samples = [

@@ -309,6 +309,9 @@ class AppState:
         self.view_id: int = start_view
         self.launcher_open: bool = False
         self.camera_fullscreen: bool = False
+        from .services.chess_puzzle import Session
+        self.chess = Session()
+        self.chess_wake = threading.Event()
         self.bgg_lists = [[], []]
         self.bgg_games = {}
         self.bgg_covers = {}

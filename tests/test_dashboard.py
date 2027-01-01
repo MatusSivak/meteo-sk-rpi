@@ -135,7 +135,7 @@ class UiTests(unittest.TestCase):
         self.assertEqual(state.view_id, VIEW_CALENDAR)
 
     def test_custom_groups(self):
-        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 4, 5])
+        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 4, 6])
         small = [VIEW_CALENDAR, VIEW_HOME, VIEW_WEATHER]
         self.assertEqual(app_pages(small), [("Moje aplikácie", small)])
         partial = [VIEW_CALENDAR, VIEW_HOME] + DEFAULT_ORDER[8:16]
