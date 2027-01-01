@@ -12,6 +12,7 @@ from meteo_sk import constants,portal
 from meteo_sk.config import load_config,merge,DisplayConfig
 from meteo_sk.state import AppState
 from meteo_sk.ui.renderer import UIController
+from meteo_sk.ui.views.comics_view import fullscreen_comic
 from meteo_sk.hardware.touch import TouchEvent
 
 def feed(index, title=None, image=None, url=None, category="Comics", count=2):
@@ -64,6 +65,18 @@ class ComicsTest(unittest.TestCase):
         self.assertTrue(next(x for x in r.snapshot()[2]["entries"] if x["id"]==b.id)["failed"])
         self.assertFalse(r.queue)
         r.request(b.id);self.assertFalse(r.queue)
+    def test_fullscreen_geometry(self):
+        image=Image.new("RGB",(300,700),"red")
+        image.paste("blue",(0,400,300,700))
+        top,count=fullscreen_comic(image,0)
+        bottom,last=fullscreen_comic(image,count-1)
+        self.assertEqual(top.size,(480,320))
+        self.assertEqual(count,last)
+        self.assertEqual(top.getpixel((0,0)),(255,0,0))
+        self.assertEqual(bottom.getpixel((479,319)),(0,0,255))
+        wide,n=fullscreen_comic(Image.new("RGB",(1200,300),"white"),0)
+        self.assertEqual(wide.size,(480,120));self.assertEqual(n,1)
+
     def test_native_touch_and_menu(self):
         s=AppState(start_view=constants.VIEW_COMICS)
         for i in range(5):
@@ -74,8 +87,20 @@ class ComicsTest(unittest.TestCase):
             ui.handle_event(TouchEvent("tap",(hit.x0+hit.x1)//2,20))
             self.assertEqual(s.comic_source,i)
         ui.render();ui.handle_event(TouchEvent("tap",240,150));self.assertEqual(s.comic_zoom,0)
-        ui.render();ui.handle_event(TouchEvent("tap",240,150));self.assertEqual(s.comic_zoom,1)
-        ui.render();ui.handle_event(TouchEvent("tap",305,265));self.assertEqual(s.comic_zoom,-1)
+        full=ui.render();self.assertEqual(full.size,(480,320))
+        self.assertEqual(full.getpixel((0,0)),(255,255,255))
+        self.assertEqual(full.getpixel((479,319)),(255,255,255))
+        self.assertEqual(len(ui.hits),1);self.assertEqual(ui.hits[0].action,"comic_zoom")
+        ui.handle_event(TouchEvent("swipe_up",240,150));self.assertEqual(s.comic_zoom,1)
+        ui.render();self.assertEqual(len(ui.hits),1)
+        ui.handle_event(TouchEvent("swipe_down",240,150));self.assertEqual(s.comic_zoom,0)
+        ui.render();ui.handle_event(TouchEvent("tap",240,150));self.assertEqual(s.comic_zoom,-1)
+        ui.render();self.assertTrue(any(h.action=="comic_source" for h in ui.hits))
+        ui.handle_event(TouchEvent("tap",240,150));ui.render()
+        ui.handle_event(TouchEvent("swipe_left",240,150));self.assertEqual(s.comic_zoom,-1)
+        self.assertEqual(s.comic_id,s.comics.lists[4][1].id)
+        ui.render();ui.handle_event(TouchEvent("tap",130,265))
+        self.assertEqual(s.comic_id,s.comics.lists[4][0].id)
         ui.render();ui.handle_event(TouchEvent("tap",410,265));self.assertTrue(s.comic_qr)
         ui.render();ui.handle_event(TouchEvent("tap",410,265));self.assertFalse(s.comic_qr)
         ui.render();ui.handle_event(TouchEvent("tap",40,265));self.assertEqual(s.comic_id,s.comics.lists[4][1].id)

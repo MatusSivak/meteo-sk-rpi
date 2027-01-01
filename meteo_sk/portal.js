@@ -1,8 +1,8 @@
 'use strict';
 const $=q=>document.querySelector(q);
-const content=$('#content'), dialog=$('#detail');
+const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscreen');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0;
 const APPS=99;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
@@ -512,6 +512,45 @@ function currentComic(d){
  let index=src.entries.findIndex(x=>x.id===comicId);if(index<0)index=0;
  return [src,src.entries[index],index];
 }
+function openComicFull(){
+ const [,item]=currentComic(data);
+ if(view!==30||!item?.ready||comicReading)return;
+ comicId=item.id;comicReading=true;comicWasFull=false;comicTouch=null;comicIgnoreClick=0;
+ const img=comicStage.querySelector('img');img.src='/api/comics/'+item.id;img.alt=item.title;
+ comicStage.hidden=false;comicStage.scrollTop=0;document.body.classList.add('comic-reading');
+ comicStage.focus({preventScroll:true});
+ if(comicStage.requestFullscreen){
+  try{Promise.resolve(comicStage.requestFullscreen()).then(()=>{
+    if(!comicReading&&document.fullscreenElement===comicStage)document.exitFullscreen?.().catch(()=>{});
+  }).catch(()=>{})}catch{}
+ }
+}
+function closeComicFull(direction=0,repaint=true){
+ if(!comicReading)return;
+ if(direction){
+  const [src,,index]=currentComic(data),next=src?.entries[index+direction];
+  if(next)comicId=next.id;
+ }
+ comicReading=false;comicWasFull=false;comicTouch=null;comicStage.hidden=true;
+ comicStage.querySelector('img').removeAttribute('src');document.body.classList.remove('comic-reading');
+ if(document.fullscreenElement===comicStage)document.exitFullscreen?.().catch(()=>{});
+ if(repaint&&view===30){paint();content.querySelector('[data-comic-full]')?.focus({preventScroll:true})}
+}
+comicStage.addEventListener('touchstart',e=>{
+ const t=e.touches[0];comicTouch=e.touches.length===1?{x:t.clientX,y:t.clientY}:null;
+},{passive:true});
+comicStage.addEventListener('touchend',e=>{
+ if(!comicTouch||!e.changedTouches.length){comicIgnoreClick=Date.now()+500;return}
+ const t=e.changedTouches[0],dx=t.clientX-comicTouch.x,dy=t.clientY-comicTouch.y;comicTouch=null;
+ if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){e.preventDefault();comicIgnoreClick=Date.now()+500;closeComicFull(dx<0?1:-1)}
+ else if(Math.abs(dx)>12||Math.abs(dy)>12)comicIgnoreClick=Date.now()+500;
+},{passive:false});
+comicStage.addEventListener('touchcancel',()=>{comicTouch=null;comicIgnoreClick=Date.now()+500},{passive:true});
+comicStage.addEventListener('click',()=>{if(Date.now()>comicIgnoreClick)closeComicFull()});
+document.addEventListener('fullscreenchange',()=>{
+ if(document.fullscreenElement===comicStage)comicWasFull=true;
+ else if(comicReading&&comicWasFull)closeComicFull();
+});
 function comics(d){
  const [src,item,index]=currentComic(d);
  if(!src)return empty('Načítavam komiksy…');
@@ -520,7 +559,7 @@ function comics(d){
  return h`${tabs(d.comics.map(x=>x.short))}
  <div class="panel comic-reader"><div class="between"><div><h2>${src.name}</h2><small>${src.author}</small></div><small>${item?date(item.at,{day:"numeric",month:"numeric",year:"numeric"}):''}</small></div>
  ${item?h`<h3>${item.title}</h3>
- ${item.ready?h`<a class="comic-picture" href="/api/comics/${item.id}" target="_blank" rel="noopener"><img src="/api/comics/${item.id}" alt="${item.title}"><span>Zväčšiť dostupný obrázok ↗</span></a>`:
+ ${item.ready?h`<button class="comic-picture" data-comic-full="${item.id}" aria-label="Zväčšiť komiks"><img src="/api/comics/${item.id}" alt="${item.title}"><span>Zväčšiť na celú obrazovku</span></button>`:
  empty(item.failed||!item.image?'Obrázok nedostupný. Otvor originál.':'Načítavam obrázok…')}
  ${tab<2?note("Náhľad z RSS · celý obrázok u vydavateľa"): ''}
  ${item.alt?note(item.alt):''}
@@ -628,7 +667,7 @@ async function refresh(){
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
-  if(!$('#volume:active')&&!$('input[type=range]:active')&&!dialog.open)paint();
+  if(!comicReading&&!$('#volume:active')&&!$('input[type=range]:active')&&!dialog.open)paint();
  }catch(err){
   if(job!==request)return;
   $('#offline').hidden=false;
@@ -647,6 +686,7 @@ async function refresh(){
  }
 }
 function navigate(){
+ closeComicFull(0,false);
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
@@ -701,6 +741,11 @@ content.addEventListener('touchend',e=>{
 },{passive:true});
 content.addEventListener('touchcancel',()=>{touchStart=null},{passive:true});
 document.addEventListener('keydown',e=>{
+ if(comicReading){
+  if(e.key==='Escape'||e.key==='Enter'||e.key===' '){e.preventDefault();closeComicFull()}
+  else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();closeComicFull(e.key==='ArrowLeft'?1:-1)}
+  return;
+ }
  if(e.key==='Escape'&&cameraFull){cameraFull=false;paint()}
  if(view===27&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
   const directions={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
@@ -730,6 +775,7 @@ content.onclick=e=>{
  if(!el)return;
  const a=el.dataset;
  if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;comicId=null;if(view===16)return refresh()}
+ else if(a.comicFull!=null){openComicFull();return}
  else if(a.comicId!=null){if(a.comicId)comicId=a.comicId;paint();return}
  else if(a.lanToggle!=null){
   if(a.lanToggle==='on'&&!confirm('Zapnúť lokálny radar len vo vlastnej domácej sieti? Odošle jeden ping na každú adresu približne každých 5 minút. Údaje zostanú v Pi.'))return;
