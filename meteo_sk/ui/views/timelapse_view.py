@@ -35,7 +35,8 @@ def render_timelapse(canvas,s,hits):
             d.polygon([(37,y+12),(53,y+22),(37,y+32)],fill=M_TXT_SUB)
         txt(88,y+13,j["name"],260,13)
         stamp=dt.datetime.fromtimestamp(j["start"]).strftime("%d.%m. %H:%M")
-        txt(88,y+33,f"{stamp} • {j['frames']} snímok",253,11,M_TXT_SUB,"medium")
+        resolution=f"{j['width']}×{j['height']}" if j.get("width") and j.get("height") else "—"
+        txt(88,y+33,f"{stamp} • {j['frames']} sn. • {resolution}",285,11,M_TXT_SUB,"medium")
         txt(465,y+23,LABEL.get(j["state"],""),120,11,M_MINT if j["state"]=="done" else M_AMBER,anchor="rm")
     txt(240,265,"Prehrávanie a stiahnutie v mobilnom portáli",460,12,M_TXT_SUB,"medium","mm")
     draw_modern_dock(canvas,VIEW_TIMELAPSE,auto,hits)

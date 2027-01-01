@@ -117,13 +117,55 @@ class TimeLapseTest(unittest.TestCase):
         self.assertGreater(self.r.request,0)
         self.r.tick(self.ps,self.image,self.mono-20,self.wall,self.mono)
         self.assertEqual(self.r.jobs[self.r.active]["frames"],0)
-        self.tick(20,frame=False)
+        self.tick(tl.REQUEST+2,frame=False)
         self.assertEqual(self.r.request,0)
         self.tick(31,frame=True)
         self.assertEqual(self.r.jobs[self.r.active]["frames"],1)
         self.tick(1,"complete",False)
-        self.tick(20,"idle",False)
+        self.tick(tl.REQUEST+2,"idle",False)
         self.assertIsNone(self.r.active)
+
+    def test_native_fullhd_and_c100_2k(self):
+        for size in ((1920,1080),(2304,1296)):
+            self.r=tl.Recorder();self.r.attach(Path(self.temp.name)/str(size[0]),True)
+            self.ps.state="printing";self.ps.time_elapsed_s=0;self.ps.progress=0
+            self.image=Image.new("RGB",size,"#394a57")
+            ImageDraw.Draw(self.image).rectangle((size[0]-200,60,size[0]-30,100),fill="orange")
+            self.tick(40,frame=True)
+            j=self.r.snapshot()["jobs"][0]
+            self.assertEqual((j["width"],j["height"]),size)
+            # Later low-quality stream must not be upscaled into a native HD clip.
+            original=self.image;self.image=Image.new("RGB",(848,480),"red")
+            self.tick(40,frame=True)
+            self.assertEqual(self.r.jobs[j["id"]]["frames"],1)
+            self.assertTrue(self.r.jobs[j["id"]]["partial"])
+            self.image=original
+            self.tick(40,frame=True)
+            self.tick(1,"complete",True)
+            self.assertTrue(self.r.process_one())
+            clip=self.r.media(j["id"],"clip")
+            if shutil.which("ffprobe") and clip.suffix==".mp4":
+                result=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height","-of","json",str(clip)],text=True))
+                self.assertEqual((result["streams"][0]["width"],result["streams"][0]["height"]),size)
+            else:
+                with Image.open(clip) as im:self.assertEqual(im.size,size)
+            # Upgrade older records without width/height fields; old recording stays readable.
+            # New recordings store true resolution; poster is intentionally smaller.
+            rec=tl.Recorder();rec.attach(self.r.root,True)
+            self.assertEqual((rec.jobs[j["id"]]["width"],rec.jobs[j["id"]]["height"]),size)
+
+    def test_legacy_record_without_resolution_is_preserved(self):
+        self.tick(frame=True)
+        ident=self.r.active
+        meta=self.root/ident/"meta.json"
+        old=json.loads(meta.read_text());old.pop("width");old.pop("height")
+        meta.write_text(json.dumps(old))
+        rec=tl.Recorder();rec.attach(self.root,True)
+        self.assertEqual((rec.jobs[ident]["width"],rec.jobs[ident]["height"]),(480,320))
+        self.r=rec;self.image=Image.new("RGB",(1920,1080),"#123456")
+        self.tick(40,frame=True)
+        with Image.open(self.root/ident/"000001.jpg") as im:
+            self.assertEqual(im.size,(480,320))
 
     def test_menu_and_native(self):
         p=Path(self.temp.name)/"config.json"

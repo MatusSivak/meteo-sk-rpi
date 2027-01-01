@@ -38,6 +38,7 @@ class CameraConfig:
 class PrinterCameraConfig:
     name: str = "3D Tlačiareň"
     stream_url: str = "rtsp://127.0.0.1:8554/printer"  # go2rtc Xiaomi C100 RTSP or HTTP MJPEG/JPEG URL
+    timelapse_stream_url: str = ""  # optional separate native-resolution RTSP/JPEG source
     timelapse_enabled: bool = False  # opt-in: records only during confirmed prints
     fps: int = 6
     rotate: int = 0          # 0, 90, 180, 270

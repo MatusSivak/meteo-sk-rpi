@@ -446,6 +446,8 @@ class AppState:
         from .services.timelapse import Recorder
         self.timelapse = Recorder()
         self.timelapse_capture_until = 0.
+        self.timelapse_native_frame = None
+        self.timelapse_native_ts = 0.
 
         # Interactive hit targets populated by flight renderer for tap-to-lock
         self.flight_screen_pts: list[tuple[int, int, int]] = []  # (idx, sx, sy)

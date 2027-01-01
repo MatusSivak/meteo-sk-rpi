@@ -185,3 +185,15 @@ clips or disable recording there. Storage is limited to 30 records and
 approximately 1 GiB with a free-space reserve; no old clips are silently
 deleted. Recording samples at least 30 seconds apart, adapting for long
 prints, with a 2,400-frame limit. No cloud uploads or additional accounts.
+
+Time-lapse frames now use the native camera source instead of the
+480×320 display image. For a known Xiaomi C100 behind local go2rtc, a
+temporary high-quality snapshot requests `subtype=3` (2304×1296 on the
+supported model, see [go2rtc camera compatibility](https://github.com/AlexxIT/go2rtc/blob/master/internal/xiaomi/DEVICES.md)).
+No persistent go2rtc configuration is changed. Set the optional
+`printer_camera.timelapse_stream_url` in mobile settings/API keys to a
+dedicated main-stream RTSP or HTTP JPEG/MJPEG URL if necessary. The
+recording gallery reports real dimensions, and warns if the source is
+below Full HD instead of upscaling. A recording keeps its first frame's
+dimensions; a later lower-resolution frame is skipped. Existing clips
+retain their original resolution. Live camera display remains 480×320.

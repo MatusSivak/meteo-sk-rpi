@@ -17,6 +17,7 @@
   },
   "printer_camera": {
     "timelapse_enabled": false,
+    "timelapse_stream_url": "",
     "name": "3D Tlačiareň",
     "stream_url": "rtsp://127.0.0.1:8554/printer",
     "fps": 6,
