@@ -211,6 +211,57 @@ class AdminTest(AioHTTPTestCase):
         self.assertEqual((await request).status, 409)
         self.assertFalse(self.s.tapo.plugs[0].pending_cmd)
 
+    async def test_browser_password_manager_form(self):
+        origin={"Origin":f"https://127.0.0.1:{self.server.port}"}
+        login={"username":"meteo","password":"example-test-password","return_to":"/portal#26"}
+        # Normal browser form is visible before JS and has stable autofill attributes.
+        page=await self.client.get("/")
+        html=await page.text()
+        self.assertIn('method="post" action="/login" autocomplete="on">',html)
+        self.assertIn('name="username"',html)
+        self.assertIn('autocomplete="username"',html)
+        self.assertIn('name="password" type="password" autocomplete="current-password"',html)
+        self.assertNotIn("$('login').onsubmit",html)
+        self.assertEqual((await self.client.post("/login",data=login)).status,403)
+        self.assertEqual((await self.client.post("/login",headers={"Origin":"https://evil.example"},data=login)).status,403)
+        self.assertEqual((await self.client.post("/login",headers=origin,json=login)).status,403)
+        for target in ("https://evil.example","//evil.example","/api/settings","/portal#abc","/portal?redirect=https://evil.example"):
+            self.assertEqual((await self.client.post("/login",headers=origin,data={**login,"return_to":target})).status,400)
+        wrong=await self.client.post("/login",headers=origin,data={**login,"password":"incorrect123"},allow_redirects=False)
+        self.assertEqual(wrong.status,401)
+        message=await wrong.text()
+        self.assertIn("Nesprávne heslo.",message)
+        self.assertIn('id="loginReturn" value="/portal#26"',message)
+        self.assertNotIn("incorrect123",message)
+        self.assertNotIn(admin.COOKIE,wrong.cookies)
+        self.assertEqual(wrong.headers["Cache-Control"],"no-store")
+        result=await self.client.post("/login",headers=origin,data=login,allow_redirects=False)
+        self.assertEqual(result.status,303)
+        self.assertEqual(result.headers["Location"],"/portal#26")
+        cookie=result.cookies[admin.COOKIE]
+        self.assertTrue(cookie["secure"] and cookie["httponly"])
+        self.assertEqual(cookie["samesite"],"Strict")
+        self.assertEqual(cookie["max-age"],"3600")
+        authenticated={"Cookie":admin.COOKIE+"="+cookie.value}
+        self.assertEqual((await self.client.get("/api/settings",headers=authenticated)).status,200)
+        page=await self.client.get("/",headers=authenticated)
+        self.assertIn('autocomplete="on" hidden>',await page.text())
+        # Other mutations still require the JSON content type and X-Meteo header.
+        self.assertEqual((await self.client.post("/api/settings",headers={**origin,**authenticated},data={})).status,403)
+
+    async def test_browser_and_json_share_login_attempt_limit(self):
+        origin={"Origin":f"https://127.0.0.1:{self.server.port}"}
+        with patch("meteo_sk.admin.digest",return_value=b"wrong-digest"):
+            for i in range(3):
+                response=await self.client.post("/login",headers=origin,data={"password":"bad-password-1","return_to":"/"})
+                self.assertEqual(response.status,401)
+                response=await self.client.post("/api/login",headers={**origin,"X-Meteo":"1"},json={"password":"bad-password-1"})
+                self.assertEqual(response.status,401)
+            response=await self.client.post("/login",headers=origin,data={"password":"bad-password-1","return_to":"/"})
+            self.assertEqual(response.status,429)
+            self.assertIn("Priveľa pokusov.",await response.text())
+            self.assertEqual((await self.client.post("/api/login",headers={**origin,"X-Meteo":"1"},json={"password":"bad-password-1"})).status,429)
+
     async def test_access_control(self):
         self.assertFalse(admin.local("8.8.8.8"))
         self.assertTrue(admin.local("192.168.10.13"))

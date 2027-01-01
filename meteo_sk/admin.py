@@ -12,6 +12,8 @@ from pathlib import Path
 import secrets
 import socket
 import ssl
+import re
+import html
 import threading
 import time
 
@@ -223,15 +225,17 @@ def application(path, state, display=None):
         if not local(req.remote):
             raise web.HTTPForbidden()
         if req.method == "POST":
-            if (
-                req.headers.get("X-Meteo") != "1"
-                or req.content_type
-                != ("image/jpeg" if req.path == "/api/photos/upload" else "application/json")
-                or req.headers.get("Origin") != "https://" + req.host
-            ):
+            # Native login is the only form-encoded endpoint. All other
+            # mutations retain the JSON/custom-header CSRF protection.
+            same_origin = req.headers.get("Origin") == "https://" + req.host
+            if req.path == "/login":
+                if not same_origin or req.content_type != "application/x-www-form-urlencoded":
+                    raise web.HTTPForbidden()
+            elif (not same_origin or req.headers.get("X-Meteo") != "1"
+                  or req.content_type != ("image/jpeg" if req.path == "/api/photos/upload" else "application/json")):
                 raise web.HTTPForbidden()
         if (
-            req.path not in ("/", "/api/login")
+            req.path not in ("/", "/api/login", "/login")
             and sessions.get(req.cookies.get(COOKIE), 0) <= time.monotonic()
         ):
             if req.path == "/portal":
@@ -261,17 +265,23 @@ def application(path, state, display=None):
             pass
         raise web.HTTPBadRequest()
 
+    def admin_page(req, error="", target="/", status=200):
+        document = Path(__file__).with_name("admin.html").read_text(encoding="utf-8")
+        authenticated = sessions.get(req.cookies.get(COOKIE), 0) > time.monotonic()
+        if not authenticated or error:
+            document = document.replace('autocomplete="on" hidden>', 'autocomplete="on">', 1)
+        if error:
+            document = document.replace('id="loginError" hidden', 'id="loginError"', 1)
+            document = document.replace('<!-- LOGIN_ERROR -->', html.escape(error), 1)
+            document = document.replace('id="loginReturn" value="/"',
+                                        f'id="loginReturn" value="{html.escape(target, quote=True)}"', 1)
+        return web.Response(text=document, status=status, content_type="text/html", charset="utf-8")
+
     @routes.get("/")
     async def index(req):
-        return web.Response(
-            body=Path(__file__).with_name("admin.html").read_bytes(),
-            content_type="text/html",
-            charset="utf-8",
-        )
+        return admin_page(req)
 
-    @routes.post("/api/login")
-    async def login(req):
-        password = (await body(req)).get("password")
+    async def authenticate(password):
         now = time.monotonic()
         attempts[:] = [t for t in attempts if t > now - 60]
         if len(attempts) >= 6:
@@ -287,9 +297,36 @@ def application(path, state, display=None):
             if expiry <= now:
                 del sessions[old]
         sessions[token] = now + 3600
-        res = web.json_response({})
+        return token
+
+    def session_cookie(res, token):
         res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="Strict", max_age=3600, path="/")
         return res
+
+    @routes.post("/api/login")
+    async def login(req):
+        token = await authenticate((await body(req)).get("password"))
+        return session_cookie(web.json_response({}), token)
+
+    @routes.post("/login")
+    async def browser_login(req):
+        """Normal form navigation lets the browser's own password manager
+        recognize a successful login. No password is stored client-side by us."""
+        form = await req.post()
+        target = form.get("return_to", "/")
+        if not isinstance(target, str) or not re.fullmatch(r"/(?:#(?:menu|nastavenia|vecer|fotky|ovladanie))?|/portal(?:#[0-9]{1,2})?", target):
+            raise web.HTTPBadRequest()
+        # Browser login and the legacy JSON API share the exact same
+        # credential verification and attempt limit.
+        try:
+            # This remains a single-account, password-only service. Username
+            # is metadata for password managers, not an additional credential.
+            token = await authenticate(form.get("password"))
+        except web.HTTPUnauthorized:
+            return admin_page(req, "Nesprávne heslo.", target, 401)
+        except web.HTTPTooManyRequests:
+            return admin_page(req, "Priveľa pokusov. Počkaj minútu.", target, 429)
+        return session_cookie(web.Response(status=303, headers={"Location":target}), token)
 
     @routes.post("/api/logout")
     async def logout(req):
