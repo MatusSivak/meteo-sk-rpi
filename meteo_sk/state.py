@@ -446,6 +446,10 @@ class AppState:
         self.printer_status = PrinterStatus()
         from .services.timelapse import Recorder
         self.timelapse = Recorder()
+        from .services.lan import Inventory
+        self.lan = Inventory()
+        self.lan_page = 0
+        self.lan_selected = None
         self.timelapse_capture_until = 0.
         self.timelapse_native_frame = None
         self.timelapse_native_ts = 0.

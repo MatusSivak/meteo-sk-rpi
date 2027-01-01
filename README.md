@@ -14,7 +14,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 
 Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `main`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
 
-## Features (29 views + Quick Launcher)
+## Features (30 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -43,7 +43,8 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 22 | **V kinách** | Upcoming CINEMAX premieres and current films with detail QR codes |
 | 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
 | 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
-| — | **Rýchle Menu** | 24 default apps in three tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
+| 29 | **Sieťový radar** | Opt-in private LAN inventory, ICMP response time, device labels, new-device notices and local change history |
+| — | **Rýchle Menu** | 29 default apps in four tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
 
 Plus:
 - **Obľúbené skratky:** až štyri spoločné skratky na Domove a vo webovom portáli. V mobilnej správe **Menu** označ hviezdičky pri aplikáciách, ulož a reštartuj. Skryté aplikácie nie sú dostupné ako skratky.
@@ -203,3 +204,26 @@ recording gallery reports real dimensions, and warns if the source is
 below Full HD instead of upscaling. A recording keeps its first frame's
 dimensions; a later lower-resolution frame is skipped. Existing clips
 retain their original resolution. Live camera display remains 480×320.
+
+
+## Local network radar
+
+Open **Domácnosť → Sieťový radar** in the authenticated mobile portal and
+choose **Zapnúť** only on your own home network. The radar is off by default.
+Every five minutes it uses a single numeric ICMP ping per address on the
+directly attached RFC1918 IPv4 subnet (/24–/30) and reads the kernel's
+neighbour table. It needs the standard Linux `ip` and `ping` commands,
+not root, packet capture, port scans or an external service. The gateway's
+MAC pins the first network; on a different network, scanning stops until
+the old inventory is explicitly reset while disabled.
+
+The first successful scan is the baseline. Newly discovered devices get a
+badge and a Home card until acknowledged. Tap a device on the Pi or portal
+to inspect it; the portal lets you name it, choose an icon and view the
+last 60 status changes within 30 days. Three completed unsuccessful
+checks mark a device "Neodpovedá", not proof of disconnection. Stale data
+are marked unverified; sleeping devices may not answer. Hostnames from
+local hosts records and manufacturer names from an installed IEEE OUI
+database are optional; randomized MACs have no inferred vendor. The
+private `.lan-radar.json` file stays on the Pi across updates. No MAC, IP,
+name or history is sent to any external service.

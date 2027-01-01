@@ -88,6 +88,26 @@ class PortalTest(AioHTTPTestCase):
         self.assertFalse(s.measure_now.is_set())
         self.assertFalse(s.traffic_wake.is_set())
 
+    async def test_lan_portal(self):
+        self.s.lan.attach(self.config_path.parent/"lan.json", False)
+        base="/api/portal/29"
+        self.assertEqual((await self.client.get(base)).status,401)
+        h=await self.login()
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"enable","enabled":True})).status,200)
+        self.assertTrue(load_config(self.config_path).lan.enabled)
+        self.s.lan.apply("test","192.168.10.0/24","192.168.10.1",[dict(ip="192.168.10.1",mac="00:11:22:33:44:55",hostname="",vendor="",icon="router",ms=1)])
+        d=(await (await self.client.get(base,headers=h)).json())["lan"]
+        self.assertEqual(d["online"],1)
+        ident=d["devices"][0]["id"]
+        payload={"action":"edit","id":ident,"name":"Router doma","icon":"router"}
+        self.assertEqual((await self.client.post(base,headers=h,json=payload)).status,200)
+        self.assertEqual((await self.client.post(base,headers=h,json={**payload,"icon":"invalid"})).status,400)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"reset_network"})).status,400)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"enable","enabled":False})).status,200)
+        self.assertFalse(load_config(self.config_path).lan.enabled)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"reset_network"})).status,200)
+        self.assertEqual(self.s.lan.snapshot()["devices"],[])
+
     async def test_boardgames_portal(self):
         h=await self.login()
         response=await self.client.get("/api/portal/25",headers=h)
