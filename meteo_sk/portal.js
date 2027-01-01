@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false;
 const APPS=99;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
@@ -45,14 +45,15 @@ const paths=[
  'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M16 8h1',
  'M4 4h16v16H4zM8 8h1m3 4h1m3 4h1',
  'M12 2v10M8 5h8M9 10h6l3 9H6zM4 22h16',
+ 'M3 3h18v18H3zM4 4l16 16M20 4L4 20',
  'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
  'M3 4h18v13H3zM12 17v4M8 21h8'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?27:i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?28:i]}"/></svg>`;
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -415,6 +416,33 @@ async function chessAction(kind,value){
  finally{chessBusy=false;content.removeAttribute('aria-busy');if(view===26){await refresh();if(focus!=null)content.querySelector('[data-chess="square"][data-value="'+focus+'"]')?.focus({preventScroll:true})}}
 }
 
+function sokoban(d){
+ const p=d.sokoban;
+ if(!p)return empty('Načítavam Sokoban…');
+ const cells=Array.from({length:49},(_,i)=>{
+  const wall=p.walls.includes(i),goal=p.goals.includes(i),box=p.boxes.includes(i),player=p.player===i;
+  const label=wall?'Stena':player?'Skladník':box?(goal?'Debna na cieli':'Debna'):goal?'Cieľ':'Podlaha';
+  return h`<button class="soko-cell ${wall?'wall':''} ${goal?'goal':''}" data-soko="cell" data-value="${i}" aria-label="${label}, riadok ${Math.floor(i/7)+1}, stĺpec ${i%7+1}" ${wall||p.done?'disabled':''}>
+  ${goal?h`<span class="soko-goal"></span>`:''}${box?h`<span class="soko-crate ${goal?'placed':''}">${goal?'✓':''}</span>`:''}${player?h`<span class="soko-player">●</span>`:''}</button>`;
+ });
+ const btn=(label,kind,value='',disabled=false)=>h`<button data-soko="${kind}" data-value="${value}" ${disabled?'disabled':''}>${label}</button>`;
+ return h`<div class="soko-layout"><div><div class="soko-board" aria-label="Skladisko">${cells}</div><div class="between"><small>Offline · ${short(p.id)}</small><span class="rating">${p.difficulty}</span></div></div>
+ <div class="panel soko-panel"><div class="between"><h2>Úloha dňa</h2><span class="rating">${p.placed}/${p.total}</span></div>
+ <div class="soko-score"><b>${p.moves}</b> ťahov</div><small>Minimum: ${p.optimal} · Rekord: ${p.best??'—'}</small>
+ <progress value="${p.placed}" max="${p.total}"></progress><p class="chess-message" role="status">${p.message}</p>
+ <div class="soko-controls">${btn('Späť','undo','',!p.undo)}${btn('↑','move','u',p.done)}${btn('Znova','reset')}${btn('←','move','l',p.done)}${btn('↓','move','d',p.done)}${btn('→','move','r',p.done)}</div>
+ <p class="soko-record">Séria: <b>${p.streak}</b> dní · Vyriešené: <b>${p.solved}</b></p>
+ ${note(p.storage_error?'Úložisko nedostupné: záznam sa nemusí uložiť.':'Ťukni na voľné pole, presuň debnu šípkami. Hra sa synchronizuje s displejom Pi.')}</div></div>`;
+}
+async function sokoAction(kind,value){
+ if(sokoBusy||view!==27||!data?.sokoban)return;
+ const p=data.sokoban,focus=document.activeElement?.dataset;
+ sokoBusy=true;
+ try{await api('portal/27',{action:'sokoban',kind,value:kind==='cell'?+value:value,id:p.id,revision:p.revision})}
+ catch(e){message(e.message)}
+ finally{sokoBusy=false;if(view===27){await refresh();if(focus?.soko)content.querySelector('[data-soko="'+focus.soko+'"][data-value="'+focus.value+'"]')?.focus({preventScroll:true})}}
+}
+
 function render(d){
  switch(view){
  case 19:return home(d);
@@ -450,6 +478,7 @@ function render(d){
  case 24:return photos(d);
  case 25:return games(d);
  case 26:return chess(d);
+ case 27:return sokoban(d);
  default:return apps();
  }
 }
@@ -468,11 +497,11 @@ async function api(url,body,signal){
 function shell(){
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
- $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(29,24)}</a>`:
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(30,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" aria-label="Správa displeja">${icon(28)}</a></div>`.value;
+ <a href="/" aria-label="Správa displeja">${icon(29)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -481,7 +510,7 @@ function shell(){
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
- const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(31,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(32,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===APPS)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
@@ -495,13 +524,14 @@ async function refresh(){
   const params=view===16?'?hours='+[1,6,24,168,720][tab]:'';
   const fresh=await api('portal/'+view+params,null,job.signal);
   if(job!==request)return;
+  const unchangedSoko=view===27&&data?.sokoban&&JSON.stringify(fresh.sokoban)===JSON.stringify(data.sokoban);
   const unchangedChess=view===26&&data?.chess&&JSON.stringify(fresh.chess)===JSON.stringify(data.chess);
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
     JSON.stringify(fresh.printer)===JSON.stringify(data.printer)&&JSON.stringify(fresh.freshness)===JSON.stringify(data.freshness);
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;$('#offline').hidden=true;
   if((view===0||view===1)&&!fresh.camera)cameraFull=false;
-  if(unchangedChess&&!chessBusy)return;
+  if((unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
@@ -518,7 +548,7 @@ async function refresh(){
  }finally{
   clearTimeout(timeout);
   if(job===request){
-   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000})[view]||15000;
+   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000})[view]||15000;
    timer=setTimeout(refresh,$('#offline').hidden?delay:4500);
   }
  }
@@ -527,7 +557,7 @@ function navigate(){
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;
+ view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;
  data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===APPS){data={};$('#offline').hidden=true;paint();return}
@@ -576,7 +606,14 @@ content.addEventListener('touchend',e=>{
  if(index>=0)location.hash=String(ids[(index+(dx<0?1:-1)+ids.length)%ids.length]);
 },{passive:true});
 content.addEventListener('touchcancel',()=>{touchStart=null},{passive:true});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cameraFull){cameraFull=false;paint()}});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&cameraFull){cameraFull=false;paint()}
+ if(view===27&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  const directions={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
+  if(directions[e.key]){e.preventDefault();sokoAction('move',directions[e.key])}
+  else if(e.key==='Backspace'){e.preventDefault();sokoAction('undo','')}
+ }
+});
 
 content.onchange=e=>{
  if(e.target.id==='volume')send({action:'volume',level:+e.target.value});
@@ -599,6 +636,7 @@ content.onclick=e=>{
  if(!el)return;
  const a=el.dataset;
  if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;if(view===16)return refresh()}
+ else if(a.soko!=null){return sokoAction(a.soko,a.value)}
  else if(a.chess!=null){return chessAction(a.chess,a.value)}
  else if(a.game!=null){bggFocus=+a.game;paint();api('portal/25',{action:'details',id:bggFocus}).then(refresh).catch(e=>message(e.message));return}
  else if(a.action==='bgg-back'){bggFocus=null;paint();return}

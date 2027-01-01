@@ -311,6 +311,8 @@ class AppState:
         self.camera_fullscreen: bool = False
         from .services.chess_puzzle import Session
         self.chess = Session()
+        from .services.sokoban import Session as SokobanSession
+        self.sokoban = SokobanSession()
         self.chess_wake = threading.Event()
         self.bgg_lists = [[], []]
         self.bgg_games = {}

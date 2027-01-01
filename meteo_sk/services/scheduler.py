@@ -7,7 +7,7 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, DEFAULT_ORDER
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, DEFAULT_ORDER
 from .boardgames import run as run_bgg
 from .chess_puzzle import run as run_chess
 from ..state import AppState
@@ -72,6 +72,9 @@ class ServiceScheduler:
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
+        if VIEW_SOKOBAN in (self.cfg.display.views or DEFAULT_ORDER):
+            with self.state.lock:
+                self.state.sokoban.attach(Path(self.cfg.cache_path).with_name(".sokoban-daily.json"))
         if VIEW_CHESS in (self.cfg.display.views or DEFAULT_ORDER):
             workers.append(("daily-chess", lambda: run_chess(self.state, Path(self.cfg.cache_path).with_name(".chess-daily.json"))))
         if VIEW_BGG in (self.cfg.display.views or DEFAULT_ORDER):

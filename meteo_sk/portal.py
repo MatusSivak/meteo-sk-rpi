@@ -131,6 +131,8 @@ def overview(s, view, enabled, hours=24):
         data["notes"] = list(s.tonight_notes)
     if view == c.VIEW_RELEASES:
         data["releases"] = [[asdict(x) for x in group] for group in s.releases]
+    if view == c.VIEW_SOKOBAN:
+        data["sokoban"] = s.sokoban.snapshot()
     if view == c.VIEW_CHESS:
         data["chess"] = dict(s.chess.snapshot(),demo=s.demo)
     if view == c.VIEW_BGG:
@@ -219,7 +221,19 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_CHESS and action == "chess":
+    if view == c.VIEW_SOKOBAN and action == "sokoban":
+        snapshot=s.sokoban.snapshot()
+        kind=data.get("kind");value=data.get("value")
+        if data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
+            raise web.HTTPConflict()
+        if kind not in ("cell","move","undo","reset"):
+            raise web.HTTPBadRequest()
+        if kind=="cell" and (type(value) is not int or not 0<=value<49):
+            raise web.HTTPBadRequest()
+        if kind=="move" and (type(value) is not str or value not in ("u","d","l","r")):
+            raise web.HTTPBadRequest()
+        s.sokoban.command(kind,value)
+    elif view == c.VIEW_CHESS and action == "chess":
         snapshot=s.chess.snapshot()
         kind=data.get("kind");value=data.get("value")
         if not snapshot.get("available") or data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
