@@ -231,3 +231,7 @@ local hosts records and manufacturer names from an installed IEEE OUI
 database are optional; randomized MACs have no inferred vendor. The
 private `.lan-radar.json` file stays on the Pi across updates. No MAC, IP,
 name or history is sent to any external service.
+
+### Komiksy a karikatúry
+
+V sekcii **Zábava → Komiksy** sú najnovšie publikované kresby Shootyho, Danglára, Cyanide & Happiness (Explosm), xkcd a SMBC. Používajú sa výhradne verejné RSS kanály vydavateľov, bez API kľúča, účtu či scrapovania článkov. Na Pi ťukni na kresbu pre zväčšenie a postupný posun; QR vedie na pôvodný článok. Mobilný portál zobrazí obrázok z RSS a otvorí ho v dostupnom rozlíšení. Denník N poskytuje náhľady 450×300; plné kresby sú na stránkach vydavateľa. Zdroje sa obnovujú každé tri hodiny, pri chybách skôr; staršie kresby majú skutočný dátum publikovania. História obsahuje maximálne 16 položiek na zdroj počas behu, obrázky sú len v obmedzenej pamäťovej cache, nie v repozitári. Autorské práva zostávajú autorom; xkcd je pod [CC BY-NC 2.5](https://creativecommons.org/licenses/by-nc/2.5/).

@@ -134,6 +134,8 @@ def overview(s, view, enabled, hours=24):
     if view in (c.VIEW_TIMELAPSE,c.VIEW_PRINTER_CAM):
         tl=s.timelapse.snapshot()
         data["timelapse"] = tl if view==c.VIEW_TIMELAPSE else {k:tl[k] for k in ("enabled","status","active")}
+    if view == c.VIEW_COMICS:
+        data["comics"] = s.comics.snapshot()
     if view == c.VIEW_LAN:
         data["lan"] = s.lan.snapshot()
     if view == c.VIEW_SOKOBAN:
@@ -226,7 +228,9 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_TIMELAPSE and action in ("delete_clip","retry_clip"):
+    if view == c.VIEW_COMICS and action == "refresh":
+        s.comics.refresh_request()
+    elif view == c.VIEW_TIMELAPSE and action in ("delete_clip","retry_clip"):
         try:
             if action=="delete_clip":s.timelapse.delete(data.get("id"))
             else:s.timelapse.retry(data.get("id"))
@@ -367,6 +371,15 @@ def register(routes, state, display, path, body):
             else:
                 command(state, view, data)
         return web.json_response({})
+
+    @routes.get("/api/comics/{ident}")
+    async def comic_image(req):
+        ident=req.match_info["ident"]
+        if c.VIEW_COMICS not in allowed or not re.fullmatch("[0-9a-f]{20}",ident):
+            raise web.HTTPNotFound()
+        pic=state.comics.get(ident)
+        if pic is None:raise web.HTTPNotFound()
+        return web.Response(body=pic[0],content_type=pic[1])
 
     @routes.get("/api/timelapse/{ident}/{kind}")
     async def timelapse_media(req):

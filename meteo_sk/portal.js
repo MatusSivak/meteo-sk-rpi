@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null;
 const APPS=99;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
@@ -48,14 +48,15 @@ const paths=[
  'M3 3h18v18H3zM4 4l16 16M20 4L4 20',
  'M3 5h18v14H3zM10 9l5 3-5 3z',
  'M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 20h.1',
+ 'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h7',
  'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
  'M3 4h18v13H3zM12 17v4M8 21h8'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?30:i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd','#ff9386'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?31:i]}"/></svg>`;
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -506,6 +507,27 @@ function showLan(id){
 async function lanAction(payload){
  try{await api('portal/29',payload);await refresh()}catch(e){message(e.message)}
 }
+function currentComic(d){
+ const src=d?.comics?.[tab];if(!src)return [null,null,0];
+ let index=src.entries.findIndex(x=>x.id===comicId);if(index<0)index=0;
+ return [src,src.entries[index],index];
+}
+function comics(d){
+ const [src,item,index]=currentComic(d);
+ if(!src)return empty('Načítavam komiksy…');
+ const url=item?item.url:src.url, checked=src.checked?day(src.checked)+' '+date(src.checked):'čakám na dáta';
+ const label=src.error?'Kanál nedostupný – posledné dostupné údaje':'RSS · '+checked;
+ return h`${tabs(d.comics.map(x=>x.short))}
+ <div class="panel comic-reader"><div class="between"><div><h2>${src.name}</h2><small>${src.author}</small></div><small>${item?date(item.at,{day:"numeric",month:"numeric",year:"numeric"}):''}</small></div>
+ ${item?h`<h3>${item.title}</h3>
+ ${item.ready?h`<a class="comic-picture" href="/api/comics/${item.id}" target="_blank" rel="noopener"><img src="/api/comics/${item.id}" alt="${item.title}"><span>Zväčšiť dostupný obrázok ↗</span></a>`:
+ empty(item.failed||!item.image?'Obrázok nedostupný. Otvor originál.':'Načítavam obrázok…')}
+ ${tab<2?note("Náhľad z RSS · celý obrázok u vydavateľa"): ''}
+ ${item.alt?note(item.alt):''}
+ <div class="comic-navigation"><button data-comic-id="${src.entries[index+1]?.id||''}" ${index+1>=src.entries.length?'disabled':''}>‹ Starší</button><small>${index+1} / ${src.entries.length}</small><button data-comic-id="${src.entries[index-1]?.id||''}" ${index===0?'disabled':''}>Novší ›</button></div>`:empty(src.error?'Zdroj teraz neodpovedá.':'Načítavam nové komiksy…')}
+ <div class="actions">${href(url,h`<span class="btn">Originál ↗</span>`)}<button data-action="refresh">Obnoviť</button></div>
+ <small>${label}</small></div>`;
+}
 function render(d){
  switch(view){
  case 19:return home(d);
@@ -544,6 +566,7 @@ function render(d){
  case 27:return sokoban(d);
  case 28:return timelapse(d);
  case 29:return lan(d);
+ case 30:return comics(d);
  default:return apps();
  }
 }
@@ -562,11 +585,11 @@ async function api(url,body,signal){
 function shell(){
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
- $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(32,24)}</a>`:
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(33,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" aria-label="Správa displeja">${icon(31)}</a></div>`.value;
+ <a href="/" aria-label="Správa displeja">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -575,8 +598,12 @@ function shell(){
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
- const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(34,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
+ if(view===30){
+  const [,item]=currentComic(data);
+  if(item?.image&&!item.ready&&!item.failed)fetch('/api/comics/'+item.id,{cache:'no-store'}).catch(()=>{});
+ }
  if(view===APPS)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
 async function refresh(){
@@ -589,6 +616,7 @@ async function refresh(){
   const params=view===16?'?hours='+[1,6,24,168,720][tab]:'';
   const fresh=await api('portal/'+view+params,null,job.signal);
   if(job!==request)return;
+  const unchangedComics=view===30&&data?.comics&&JSON.stringify(fresh.comics)===JSON.stringify(data.comics);
   const unchangedSoko=view===27&&data?.sokoban&&JSON.stringify(fresh.sokoban)===JSON.stringify(data.sokoban);
   const unchangedChess=view===26&&data?.chess&&JSON.stringify(fresh.chess)===JSON.stringify(data.chess);
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
@@ -596,7 +624,7 @@ async function refresh(){
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;$('#offline').hidden=true;
   if((view===0||view===1)&&!fresh.camera)cameraFull=false;
-  if((unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
+  if(unchangedComics||(unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
@@ -613,7 +641,7 @@ async function refresh(){
  }finally{
   clearTimeout(timeout);
   if(job===request){
-   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000})[view]||15000;
+   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000,30:3000})[view]||15000;
    timer=setTimeout(refresh,$('#offline').hidden?delay:4500);
   }
  }
@@ -622,7 +650,7 @@ function navigate(){
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;
+ view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;
  data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===APPS){data={};$('#offline').hidden=true;paint();return}
@@ -701,7 +729,8 @@ content.onclick=e=>{
  const el=e.target.closest('button,[data-flight]');
  if(!el)return;
  const a=el.dataset;
- if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;if(view===16)return refresh()}
+ if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;comicId=null;if(view===16)return refresh()}
+ else if(a.comicId!=null){if(a.comicId)comicId=a.comicId;paint();return}
  else if(a.lanToggle!=null){
   if(a.lanToggle==='on'&&!confirm('Zapnúť lokálny radar len vo vlastnej domácej sieti? Odošle jeden ping na každú adresu približne každých 5 minút. Údaje zostanú v Pi.'))return;
   return lanAction({action:'enable',enabled:a.lanToggle==='on'});

@@ -88,6 +88,30 @@ class PortalTest(AioHTTPTestCase):
         self.assertFalse(s.measure_now.is_set())
         self.assertFalse(s.traffic_wake.is_set())
 
+    async def test_comics_portal(self):
+        from meteo_sk.services.comics import Comic,image_data
+        now=time.time()
+        comic=Comic("a"*20,"Test <script>","https://xkcd.com/123/","https://imgs.xkcd.com/comics/test.png",now)
+        self.s.comics.update(3,[comic])
+        raw=io.BytesIO();Image.new("RGB",(80,90),"white").save(raw,"PNG")
+        self.s.comics.images[comic.id]=image_data(raw.getvalue())
+        image_url="/api/comics/"+comic.id
+        self.assertEqual((await self.client.get(image_url)).status,401)
+        h=await self.login()
+        response=await self.client.get("/api/portal/30",headers=h)
+        d=await response.json()
+        self.assertEqual(len(d["comics"]),5)
+        entry=d["comics"][3]["entries"][0]
+        self.assertTrue(entry["ready"])
+        self.assertNotIn("imgs.xkcd.com",json.dumps(d))
+        original=await self.client.get(image_url,headers=h)
+        self.assertEqual(original.status,200)
+        self.assertEqual(original.content_type,"image/png")
+        self.assertEqual(await original.read(),raw.getvalue())
+        self.assertEqual((await self.client.get("/api/comics/"+ "b"*20,headers=h)).status,404)
+        self.assertEqual((await self.client.post("/api/portal/30",headers=h,json={"action":"refresh"})).status,200)
+        self.assertTrue(self.s.comics.refresh)
+
     async def test_lan_portal(self):
         self.s.lan.attach(self.config_path.parent/"lan.json", False)
         base="/api/portal/29"
