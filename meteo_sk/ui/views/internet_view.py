@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 from ...constants import VIEW_INTERNET
 from ...state import AppState
+from ..charting import select_zone, cursor_line, cursor_point, readable
 from ..theme import (
     HitZone,
     M_ACCENT,
@@ -38,6 +39,7 @@ def render_internet(canvas: Image.Image, state: AppState, hits: list[HitZone]) -
         enabled = state.internet_enabled
         upload_enabled = state.upload_enabled
         auto = state.auto_cycle
+        cursor = state.chart_selection.get("net")
 
     now = time.time()
     start = now - hours * 3600
@@ -60,8 +62,9 @@ def render_internet(canvas: Image.Image, state: AppState, hits: list[HitZone]) -
     draw = ImageDraw.Draw(canvas)
     for i, label in enumerate(["Príjem", "Upload", "Stav siete"]):
         x = 12 + i * 115
-        if i == page:
-            draw_glass_surface(canvas, (x, 6, x + 109, 41), radius=12, fill=(*M_ACCENT, 45), shadow=False)
+        draw_glass_surface(canvas, (x, 5, x + 109, 42), radius=11,
+                           fill=(*M_ACCENT, 45) if i == page else (255,255,255,13),
+                           border=(*M_ACCENT, 125) if i == page else (255,255,255,35), shadow=False)
         draw_text(draw, (x + 54, 23), label, 14, M_TXT if page == i else M_TXT_SUB, "semibold", "mm")
         hits.append(HitZone(x, 0, x + 110, 45, "net_tab", i))
     if enabled:
@@ -117,10 +120,25 @@ def render_internet(canvas: Image.Image, state: AppState, hits: list[HitZone]) -
         r = 3 if s is last or len(good) < 20 else 1
         draw.ellipse((x - r, y - r, x + r, y + r), fill=M_MINT)
         prev = (s.at, x, y)
+    if data:
+        select_zone(hits, (12, 129, 468, 259), "net", left, right)
+        if cursor is not None:
+            target = start + cursor * hours * 3600
+            selected = min(data, key=lambda s: abs(s.at-target))
+            rate = getattr(selected, field)
+            x = round(left + (selected.at-start)/(hours*3600)*(right-left))
+            cursor_line(draw, x, top, bottom)
+            if rate is not None:
+                cursor_point(draw, x, bottom-(bottom-top)*rate/ceiling, M_MINT)
+            label = time.strftime("%d.%m. %H:%M", time.localtime(selected.at)) + " • " + (speed(rate)+" Mb/s" if rate is not None else "bez merania")
+            draw_glass_surface(canvas, (112, 125, 365, 145), radius=7, fill=(9,17,29,235), border=(*M_MINT, 100), shadow=False)
+            readable(ImageDraw.Draw(canvas), label, 239, 135, 243, 11, M_TXT, "mm")
+        else:
+            draw_text(draw, (240, 135), "Ťukni do grafu", 11, M_TXT_SUB, "medium", "mm")
     if page == 1 and enabled and not upload_enabled:
         status = "Upload vypnutý"
     if not good:
-        draw_text(draw, (253, 178), status or "Zatiaľ bez úspešného merania", 14, M_TXT_SUB, "medium", "mm")
+        readable(draw, status or "Zatiaľ bez úspešného merania", 253, 178, 390, 14, M_TXT_SUB, "mm")
     if last:
         when = time.strftime("%d. %m. %H:%M", time.localtime(last.at))
         info = status or ("Posledný test" if getattr(last, field) is not None else "Bez výsledku")

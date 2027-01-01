@@ -2,6 +2,7 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
+let chartSelection={}, radarStamp=null;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
 const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
@@ -52,7 +53,7 @@ const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" view
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
-const empty=message=>panel(h`<small>${message||'Údaje zatiaľ nie sú dostupné.'}</small>`);
+const empty=message=>panel(h`<div class="empty-state" role="status">${message||'Údaje zatiaľ nie sú dostupné.'}</div>`);
 const head=(name,id)=>h`<div class="head"><h2>${name}</h2>${has(id)?h`<a href="#${id}">Všetko ›</a>`:''}</div>`;
 const row=(title,sub,value='',id=null)=>h`<div class="row">${id==null?'':tile(id)}<div class="grow"><strong>${title}</strong><small>${sub}</small></div><div class="right">${value}</div></div>`;
 const link=(v,body)=>has(v)?h`<a href="#${v}">${body}</a>`:body;
@@ -61,7 +62,7 @@ const cards=(list,msg)=>list.length?panel(list.map(x=>href(x.link,row(x.title,x.
 const stat=(id,label,value,meta,plot='')=>h`<a class="stat" href="#${id}"><div class="label">${icon(id,16,colors[id])}${label}</div><b>${value}</b><small>${meta}</small>${plot}</a>`;
 const stats=items=>h`<div class="stats">${items}</div>`;
 const action=(name,label)=>h`<button data-action="${name}">${label}</button>`;
-const tabs=labels=>h`<div class="tab">${labels.map((v,i)=>h`<button data-tab="${i}" class="${i===tab?'on':''}">${v}</button>`)}</div>`;
+const tabs=labels=>h`<div class="tab">${labels.map((v,i)=>h`<button data-tab="${i}" aria-pressed="${i===tab}" class="${i===tab?'on':''}">${v}</button>`)}</div>`;
 const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning);
 const media=(id,desc,version='',cls='photo')=>h`<img class="${cls}" src="${image(id)+'&v='+version}" alt="${desc}">`;
 const note=txt=>h`<p class="note">${txt}</p>`;
@@ -105,19 +106,36 @@ function hero(w){
  <div class="high">${today?'↑ '+deg(today.t_max)+'　↓ '+deg(today.t_min):''}</div></div>`)}
  ${w.hours.length?link(9,h`<div class="hours">${w.hours.slice(0,6).map(x=>h`<div><small>${String(x.hour).padStart(2,'0')}:00</small>${weatherIcon(x.wmo)}${deg(Math.round(x.temp))}</div>`)}</div>`):''}</div>`;
 }
-function chart(points,color='#68e3cb',mini=false){
- const vals=points.filter(v=>v!=null);
+function chart(points,color='#68e3cb',mini=false,opts=null){
+ const vals=points.filter(v=>v!=null&&Number.isFinite(v));
  if(!vals.length)return '';
  const high=Math.max(...vals),low=Math.min(...vals),height=mini?34:95,width=mini?105:340;
+ const positions=opts?.positions||points.map((_,i)=>i/Math.max(1,points.length-1));
+ const yOf=y=>high===low?height/2:height-5-(height-10)*(y-low)/(high-low);
  let start=true;
  const path=points.map((y,i)=>{
-  if(y==null){start=true;return ''}
+  if(y==null||!Number.isFinite(y)){start=true;return ''}
   const op=start?'M':'L';start=false;
-  return op+(width*i/Math.max(1,points.length-1)).toFixed(1)+' '+(height-4-(height-8)*(y-low)/(high-low||1)).toFixed(1);
+  return op+(width*positions[i]).toFixed(1)+' '+yOf(y).toFixed(1);
  }).join(' ');
- return h`<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Minimum ${num(low)}, maximum ${num(high)}">
- <path d="M0 4H${width}M0 ${height/2}H${width}M0 ${height-4}H${width}" stroke="#2b394b" fill="none"/>
- <path d="${path}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+ let selected=null;
+ if(opts&&chartSelection[opts.key]!=null){
+  const fraction=chartSelection[opts.key];
+  selected=positions.reduce((best,p,i)=>Math.abs(p-fraction)<Math.abs(positions[best]-fraction)?i:best,0);
+ }
+ const px=selected==null?null:width*positions[selected],value=selected==null?null:points[selected];
+ const graph=h`<svg class="chart ${opts?'interactive-chart':''}" viewBox="0 0 ${width} ${height}" role="img"
+ ${opts?h`data-chart="${opts.key}"`:''} aria-label="Minimum ${num(low)}, maximum ${num(high)}">
+ <path d="M0 5H${width}M0 ${height/2}H${width}M0 ${height-5}H${width}" stroke="#3b5068" fill="none"/>
+ <path d="${path}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+ ${points.length===1&&points[0]!=null?h`<circle cx="0" cy="${yOf(points[0])}" r="3" fill="${color}"/>`:''}
+ ${selected!=null?h`<path d="M${px} 0V${height}" stroke="#dceeff" stroke-dasharray="4 3" fill="none"/>
+ ${value!=null?h`<circle cx="${px}" cy="${yOf(value)}" r="4" fill="#121e2e" stroke="${color}" stroke-width="2"/>`:''}`:''}</svg>`;
+ if(!opts)return graph;
+ const fraction=Math.round((chartSelection[opts.key]??1)*1000);
+ return h`<div class="chart-block">${graph}<div class="chart-readout" aria-live="polite">
+ ${selected==null?h`<span>Ťukni do grafu alebo posuň jazdec</span>`:h`<span>${opts.labels[selected]}</span><b>${value==null?'Bez údajov':num(value,opts.decimals??1)+' '+opts.unit}</b>`}</div>
+ <input class="chart-range" type="range" min="0" max="1000" value="${fraction}" data-chart-range="${opts.key}" aria-label="Vybrať čas v grafe"></div>`;
 }
 
 function listEvents(items){
@@ -191,7 +209,7 @@ function airHistory(a){
  ${metrics.map(([title,unit,k,color])=>{
   const vals=points.map(p=>p?.[k]??null), valid=vals.filter(v=>v!=null);
   return panel(h`${row(title,unit,valid.length?'max '+num(Math.max(...valid)):'—')}
-  ${valid.length?chart(vals,color):note('Údaje nedostupné')}
+  ${valid.length?chart(vals,color,false,{key:"air",labels:points.map((_,i)=>date(start+i*3600,{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})),unit}):note('Údaje nedostupné')}
   <div class="history-axis">${axis.map(t=>h`<small>${t}</small>`)}</div>`);
  })}
  ${note('CAMS / Open-Meteo · hodinové modelové údaje'+(a.stale?' · neaktuálne':'')+'. Nie miestne merania.')}`;
@@ -214,7 +232,11 @@ function forecast(d){
  if(!w)return empty();
  const hourly=w.hours.map(x=>row(String(x.hour).padStart(2,'0')+':00 · '+x.label,'Zrážky '+x.rain_prob+' % · '+num(x.rain_mm)+' mm',deg(x.temp),9));
  const days=w.days.map(x=>row(short(x.date_str),x.label+' · '+x.rain_prob+' %',deg(x.t_min)+' až '+deg(x.t_max),10));
- if(view===9)return hourly.length?panel(hourly):empty();
+ if(view===9){
+  const labels=w.hours.map(x=>String(x.hour).padStart(2,'0')+':00');
+  return hourly.length?h`${panel(h`<h2>Teplota</h2>${chart(w.hours.map(x=>x.temp),colors[8],false,{key:'weather',labels,unit:'°C'})}
+  <h2>Zrážky</h2>${chart(w.hours.map(x=>x.rain_prob),colors[9],false,{key:'weather',labels,unit:'%',decimals:0})}`)}${head('Po hodinách')}${panel(hourly)}`:empty();
+ }
  if(view===10)return days.length?panel(days):empty();
  return h`<div class="columns"><div>${hero(w)}${warning(d)}
  ${head('Aktuálne')}
@@ -243,7 +265,7 @@ function internet(d){
  const v=values.map(x=>x[k]),valid=v.filter(y=>y!=null);
  if(!valid.length)return '';
  return h`<div class="between"><strong>${i?'Odosielanie':'Sťahovanie'}</strong><small>${num(Math.min(...valid))} – ${num(Math.max(...valid))} Mb/s</small></div>
- ${chart(v,i?colors[21]:colors[16])}<div class="between note"><time>${date(values[0][0])} · ${day(values[0][0])}</time><time>${date(values.at(-1)[0])} · ${day(values.at(-1)[0])}</time></div>`;
+ ${chart(v,i?colors[21]:colors[16],false,{key:"net",labels:values.map(x=>day(x[0])+" "+date(x[0])),unit:"Mb/s",positions:values.map(x=>(x[0]-values[0][0])/Math.max(1,values.at(-1)[0]-values[0][0]))})}<div class="between note"><time>${date(values[0][0])} · ${day(values[0][0])}</time><time>${date(values.at(-1)[0])} · ${day(values.at(-1)[0])}</time></div>`;
  })):empty('Za toto obdobie zatiaľ nie sú merania.')}
  ${head('Kvalita pripojenia')}
  ${panel([row('Odozva','Ping',num(s.ping)+' ms'),row('Kolísanie','Jitter',num(s.jitter)+' ms'),row('Strata paketov','',num(s.loss)+' %'),row('Dostupnosť','Za posledných 24 hodín',num(s.uptime,2)+' %'),row('Výpadky','',s.outages??'—')])}
@@ -254,7 +276,7 @@ function fuel(d){
  const rows=d.fuel.slice(tab?-52:-12),last=rows.at(-1),prev=rows.at(-2);
  return h`${tabs(['12 týždňov','52 týždňov'])}
  ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2><div class="big">${num(last[i],3)} €/l</div>
- ${chart(rows.map(x=>x[i]),colors[i===1?18:21])}
+ ${chart(rows.map(x=>x[i]),colors[i===1?18:21],false,{key:"fuel",labels:rows.map(x=>short(x[0])),unit:"€/l",decimals:3})}
  ${row('50 litrov',prev?'Týždenná zmena '+num((last[i]-prev[i])*100,2)+' centov/l':'',num(last[i]*50,2)+' €')}`))}
  ${note('Slovenský priemer · '+short(last[0])+' · Oil Bulletin / fuel-prices.eu')}`;
 }
@@ -281,13 +303,19 @@ function flights(d){
 
 function radar(d){
  if(!d.frames.length)return empty('Radarové snímky zatiaľ nie sú dostupné.');
+ if(!playing&&radarStamp!=null)radarIndex=d.frames.reduce((best,t,i)=>Math.abs(t-radarStamp)<Math.abs(d.frames[best]-radarStamp)?i:best,0);
  radarIndex%=d.frames.length;
- return h`<img id="map" class="map" src="${image(view,radarIndex)}&v=${d.frames[radarIndex]}" alt="Zrážky SHMÚ">
- <div class="actions">${action('play',playing?'Pozastaviť':'Prehrať')}${action('lightning',lightning?'Skryť blesky':'Ukázať blesky')}</div>
- <div class="tab">${d.frames.map((stamp,i)=>h`<button data-index="${i}" class="${i===radarIndex?'on':''}">${date(stamp)}</button>`).reverse()}</div>
- ${note(d.at-d.frames[0]>1200?'Posledná snímka je staršia ako 20 minút.':'Zrážky a blesky · SHMÚ')}
+ const stamp=d.frames[radarIndex],stale=d.at-d.frames[0]>1200;
+ return h`<div class="radar-stage"><img id="map" class="map" src="${image(view,radarIndex)}&v=${stamp}" alt="Zrážky SHMÚ">
+ <div class="radar-caption"><b>${date(stamp)} · ${day(stamp)}</b><span>${stale?'Neaktuálne':playing?'Prehrávanie':'Pozastavené'}</span></div></div>
+ <div class="radar-controls"><button data-action="play" aria-pressed="${playing}" class="${playing?'primary':''}">${playing?'Ⅱ Pauza':'▶ Prehrať'}</button>
+ <input type="range" id="radar-range" min="0" max="${d.frames.length-1}" value="${d.frames.length-1-radarIndex}" aria-label="Posunúť radarovú snímku" ${d.frames.length===1?'disabled':''}>
+ <button data-action="lightning" aria-pressed="${lightning}" class="${lightning?'primary':''}">ϟ Blesky</button></div>
+ <div class="radar-timeline">${d.frames.map((stamp,i)=>h`<button data-index="${i}" aria-pressed="${i===radarIndex}" class="${i===radarIndex?'on':''}">${date(stamp)}</button>`).reverse()}</div>
+ ${note(stale?'Posledná snímka je staršia ako 20 minút.':'Zrážky a blesky · SHMÚ')}
  ${grid([13,12,14].filter(i=>has(i)&&i!==view))}`;
 }
+
 function camera(d){
  const p=d.printer;
  const state={idle:'Pripravená',printing:'Tlačí',complete:'Hotovo',paused:'Pozastavená',preparing:'Príprava',error:'Chyba'};
@@ -394,11 +422,12 @@ async function refresh(){
   if(job!==request)return;
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
     JSON.stringify(fresh.printer)===JSON.stringify(data.printer);
+  if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;$('#offline').hidden=true;
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
-  if(!$('#volume:active')&&!dialog.open)paint();
+  if(!$('#volume:active')&&!$('input[type=range]:active')&&!dialog.open)paint();
  }catch(err){
   if(job!==request)return;
   $('#offline').hidden=false;
@@ -417,7 +446,7 @@ function navigate(){
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
  view=has(target)?target:25;
- data=null;tab=view===16?2:0;radarIndex=0;lightning=true;playing=false;selectedFlight=photo=null;
+ data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===25){data={};$('#offline').hidden=true;paint();return}
  content.innerHTML=note('Načítavam…').value;
@@ -452,21 +481,36 @@ async function detail(index){
  }catch(e){article.textContent='Detail titulu teraz nie je dostupný.'}
 }
 $('#close').onclick=()=>dialog.close();
-content.onchange=e=>{if(e.target.id==='volume')send({action:'volume',level:+e.target.value})};
+content.onchange=e=>{
+ if(e.target.id==='volume')send({action:'volume',level:+e.target.value});
+ else if(e.target.id==='radar-range'&&data?.frames.length){
+  radarIndex=data.frames.length-1-(+e.target.value);radarStamp=data.frames[radarIndex];playing=false;paint();$('#radar-range')?.focus({preventScroll:true});
+ }else if(e.target.dataset.chartRange){
+  const key=e.target.dataset.chartRange, selector='[data-chart-range="'+key+'"]';
+  const index=Array.from(content.querySelectorAll(selector)).indexOf(e.target);
+  chartSelection[key]=+e.target.value/1000;paint();content.querySelectorAll(selector)[index]?.focus({preventScroll:true});
+ }
+};
 content.onclick=e=>{
+ const graph=e.target.closest('[data-chart]');
+ if(graph){
+  const box=graph.getBoundingClientRect();
+  if(box.width>0){chartSelection[graph.dataset.chart]=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));paint()}
+  return;
+ }
  const el=e.target.closest('button,[data-flight]');
  if(!el)return;
  const a=el.dataset;
- if(a.tab!=null){tab=+a.tab;if(view===16)return refresh()}
+ if(a.tab!=null){tab=+a.tab;chartSelection={};if(view===16)return refresh()}
  else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
  else if(a.photo!=null)photo=+a.photo;
- else if(a.index!=null){radarIndex=+a.index;playing=false}
+ else if(a.index!=null){radarIndex=+a.index;radarStamp=data.frames[radarIndex];playing=false}
  else if(a.film!=null)return detail(+a.film);
  else if(a.plug){
   const p=data.plugs.find(p=>p.id===a.plug);
   if(p&&confirm((p.on?'Vypnúť ':'Zapnúť ')+p.name+'?'))return send({action:'switch',id:p.id,on:!p.on});
   return;
- }else if(a.action==='play'&&(view===12||view===13))playing=!playing;
+ }else if(a.action==='play'&&(view===12||view===13)){playing=!playing;radarStamp=playing?null:data.frames[radarIndex]}
  else if(a.action==='lightning')lightning=!lightning;
  else if(a.action)return send({action:a.action});
  paint();
@@ -474,7 +518,7 @@ content.onclick=e=>{
 setInterval(()=>{
  if(document.hidden)return;
  if($('[data-clock]'))$('[data-clock]').textContent=date(Date.now()/1000);
- if(playing&&data?.frames?.length){
+ if(playing&&data?.frames?.length&&!$('input[type=range]:active')){
   radarIndex=(radarIndex+data.frames.length-1)%data.frames.length;
   paint();
  }

@@ -311,6 +311,8 @@ class AppState:
         self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
         self.radar_play: bool = start_anim
         self.radar_frame_idx: int = 0
+        self.radar_selected_stamp: float | None = None
+        self.chart_selection: dict[str, float] = {}
         self.auto_cycle: bool = start_auto_cycle
         self.auto_cycle_next: float = time.monotonic() + 18.0
         self.auto_pause_until: float = 0.0

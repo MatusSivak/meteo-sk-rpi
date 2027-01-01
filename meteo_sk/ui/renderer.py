@@ -431,6 +431,7 @@ class UIController:
             if nv == VIEW_ORBIT:
                 self.state.orbit_wake.set()
             self.state.air_history_hours = 0
+            self.state.chart_selection.clear()
             self.state.launcher_open = False
             self.state.generation += 1
             if nv == VIEW_CAMERA:
@@ -527,20 +528,45 @@ class UIController:
                 self.state.auto_pause_until = 0.0
                 self.state.generation += 1
             return True
+        if action == "chart_row":
+            key, fraction = payload
+            with self.state.lock:
+                self.state.chart_selection[key] = max(0.0, min(1.0, fraction))
+                self.state.generation += 1
+            return True
+        if action == "chart_select":
+            key, left, right = payload
+            if right > left:
+                with self.state.lock:
+                    self.state.chart_selection[key] = max(0.0, min(1.0, (tx-left)/(right-left)))
+                    self.state.generation += 1
+            return True
+        if action == "radar_frame":
+            with self.state.lock:
+                frames = self.state.radar.frames
+                if frames:
+                    self.state.radar_frame_idx = min(range(len(frames)), key=lambda i: abs(frames[i].stamp-payload))
+                    self.state.radar_selected_stamp = frames[self.state.radar_frame_idx].stamp
+                    self.state.radar_play = False
+                    self.state.generation += 1
+            return True
         if action == "air_history":
             with self.state.lock:
                 self.state.air_history_hours = 24
+                self.state.chart_selection.pop("air", None)
                 self.state.generation += 1
             return True
         if action == "air_current":
             with self.state.lock:
                 self.state.air_history_hours = 0
+                self.state.chart_selection.pop("air", None)
                 self.state.generation += 1
             return True
         if action == "air_period":
             if payload in (24, 168):
                 with self.state.lock:
                     self.state.air_history_hours = int(payload)
+                    self.state.chart_selection.pop("air", None)
                     self.state.generation += 1
             return True
         if action == "refresh":
@@ -579,6 +605,7 @@ class UIController:
                     if payload.target == VIEW_RADAR_LOCAL:
                         s.show_lightning = True
                         s.radar_frame_idx = 0
+                        s.radar_selected_stamp = None
                     if payload.target == VIEW_INTERNET:
                         s.net_page = 2
                     self.switch_to_view(payload.target)
@@ -618,8 +645,10 @@ class UIController:
             with self.state.lock:
                 if action == "net_tab":
                     self.state.net_page = payload
+                    self.state.chart_selection.pop("net", None)
                 elif action == "fuel_range":
                     self.state.fuel_weeks = 52 if self.state.fuel_weeks == 12 else 12
+                    self.state.chart_selection.pop("fuel", None)
                 elif action in ("next_sat","orbit_refresh"):
                     if action == "next_sat":
                         self.state.orbit_index = (self.state.orbit_index+1) % len(self.state.orbit_names)
@@ -641,6 +670,7 @@ class UIController:
             return True
         if action == "internet_range":
             with self.state.lock:
+                self.state.chart_selection.pop("net", None)
                 self.state.internet_hours = {24: 168, 168: 720, 720: 1, 1: 6, 6: 24}[self.state.internet_hours]
                 self.state.generation += 1
             return True
@@ -791,6 +821,14 @@ class UIController:
         if action == "radar_toggle_play":
             with self.state.lock:
                 self.state.radar_play = not self.state.radar_play
+                frames = self.state.radar.frames
+                if self.state.radar_play:
+                    if frames and self.state.radar_selected_stamp is not None:
+                        stamp = self.state.radar_selected_stamp
+                        self.state.radar_frame_idx = min(range(len(frames)), key=lambda i: abs(frames[i].stamp-stamp))
+                    self.state.radar_selected_stamp = None
+                elif frames:
+                    self.state.radar_selected_stamp = frames[min(self.state.radar_frame_idx, len(frames)-1)].stamp
                 self.state.generation += 1
             return True
         return False

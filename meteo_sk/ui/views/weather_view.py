@@ -21,6 +21,7 @@ from ...constants import (
     wmo_label_sk,
 )
 from ...state import AirData, AirHour, AppState
+from ..charting import select_index, select_zone, cursor_line, cursor_point, empty_chart, readable
 from ..theme import (
     HitZone,
     M_ACCENT,
@@ -78,10 +79,8 @@ def render_weather_now(canvas: Image.Image, state: AppState, hits: list[HitZone]
     draw_text(draw, (464, 16), datetime.datetime.now().strftime("%H:%M"), size=14, color=M_TXT_SUB, weight="medium", anchor="ra")
 
     if not fc.valid:
-        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 128), "Open-Meteo Počasie", size=18, color=M_ACCENT, weight="semibold", anchor="mm")
-        draw_text(draw, (240, 158), fc.error or status_msg, size=13, color=M_AMBER if fc.error else M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Počasie nie je dostupné" if fc.error else "Načítavam počasie…",
+                    fc.error or status_msg, bool(fc.error))
         draw_modern_dock(canvas, VIEW_WEATHER, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
         return
 
@@ -166,20 +165,21 @@ def render_weather_hourly(canvas: Image.Image, state: AppState, hits: list[HitZo
         fc = state.forecast
         place = state.place_name
         auto_cycle = state.auto_cycle
+        cursor = state.chart_selection.get("weather")
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "12-hodinová predpoveď", size=15, color=M_TXT, weight="semibold")
     draw_text(draw, (464, 15), place, size=12, color=M_TXT_SUB, weight="medium", anchor="ra")
 
     if not fc.valid or len(fc.hours) < 2:
-        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 152), "Načítavam 12-hodinovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Predpoveď nie je dostupná" if fc.error else "Načítavam 12-hodinovú predpoveď…",
+                    fc.error or "Údaje sa obnovia automaticky.", bool(fc.error))
         draw_modern_dock(canvas, VIEW_HOURLY, auto_cycle, hits)
         return
 
     hours = fc.hours[:12]
     n = len(hours)
+    selected = select_index(cursor, n)
     min_t = min(h.temp for h in hours)
     max_t = max(h.temp for h in hours)
     max_p = max(h.rain_prob for h in hours)
@@ -264,6 +264,24 @@ def render_weather_hourly(canvas: Image.Image, state: AppState, hits: list[HitZo
     p_lbl = f"Zrážky  •  max {max_p}%" if max_p >= 15 else "Bez zrážok najbližších 12 hodín"
     draw_text(draw, (28, 193), p_lbl, size=11, color=M_ACCENT if max_p >= 40 else M_MINT, weight="semibold")
 
+    select_zone(hits, (15, 40, 465, 275), "weather", x_l, x_r)
+    if selected is not None:
+        x, y = ctrl_pts[selected]
+        slot = hours[selected]
+        cursor_line(draw, x, 69, 142)
+        cursor_point(draw, x, y, temp_rgb_smooth(slot.temp))
+        cursor_line(draw, x, 205, 250)
+        cursor_point(draw, x, r_bot - slot.rain_prob * (r_bot-r_top)/100, M_ACCENT)
+        draw_glass_surface(canvas, (112, 43, 368, 67), radius=8, fill=(9, 17, 29, 240),
+                           border=(*M_ACCENT, 100), shadow=False)
+        draw_text(ImageDraw.Draw(canvas), (240, 55),
+                  f"{slot.hour:02d}:00  •  {slot.temp:.1f} °C  •  {slot.rain_prob}% dážď".replace(".", ","),
+                  11, M_TXT, "semibold", "mm")
+    else:
+        draw_text(draw, (240, 55), "Ťukni do grafu", 11, M_TXT_SUB, "medium", "mm")
+    if fc.error:
+        readable(draw, "Neaktuálne", 464, 30, 120, 10, M_AMBER, "rm")
+
     draw_modern_dock(canvas, VIEW_HOURLY, auto_cycle, hits, ctx_label="5 dní", ctx_action=f"goto_{VIEW_DAILY}", ctx_color=M_AMBER)
 
 
@@ -276,23 +294,30 @@ def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZon
         fc = state.forecast
         place = state.place_name
         auto_cycle = state.auto_cycle
+        cursor = state.chart_selection.get("daily")
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), "5-dňová predpoveď", size=15, color=M_TXT, weight="semibold")
     upd = datetime.datetime.fromtimestamp(fc.updated_at).strftime("%H:%M") if fc.updated_at else "--:--"
-    draw_text(draw, (464, 15), f"{place}  •  {upd}", size=11, color=M_TXT_SUB, weight="medium", anchor="ra")
+    days = fc.days[:5]
+    chosen = select_index(cursor, len(days)) if fc.valid else None
+    if chosen is None:
+        draw_text(draw, (464, 15), f"{place}  •  {upd}", size=11, color=M_TXT_SUB, weight="medium", anchor="ra")
+    else:
+        item = days[chosen]
+        readable(draw, item.date_str + f"  •  zrážky {item.rain_prob} %", 464, 21, 225, 11, M_TXT, "rm")
 
     if not fc.valid or not fc.days:
-        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 152), "Načítavam 5-dňovú predpoveď...", size=14, color=M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Predpoveď nie je dostupná" if fc.error else "Načítavam 5-dňovú predpoveď…",
+                    fc.error or "Údaje sa obnovia automaticky.", bool(fc.error))
         draw_modern_dock(canvas, VIEW_DAILY, auto_cycle, hits)
         return
 
     # Single unified frosted glass card with clean horizontal dividers (modern iOS Weather look!)
     draw_glass_surface(canvas, (14, 42, 466, 274), radius=18, fill=(255, 255, 255, 14), border=(255, 255, 255, 24))
 
-    days = fc.days[:5]
+    if fc.error:
+        readable(draw, "Neaktuálne", 464, 32, 130, 10, M_AMBER, "rm")
     g_min = min(d.t_min for d in days)
     g_max = max(d.t_max for d in days)
     span = max(2.0, g_max - g_min)
@@ -302,7 +327,9 @@ def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZon
         y0 = 43 + i * row_h
         cy = y0 + row_h // 2
 
-        if i == 0:
+        if i == chosen:
+            draw_glass_surface(canvas, (20, y0 + 2, 460, y0 + row_h - 2), radius=12, fill=(*M_ACCENT, 35), border=(*M_ACCENT, 111), shadow=False)
+        elif i == 0:
             draw_glass_surface(canvas, (20, y0 + 3, 460, y0 + row_h - 3), radius=12, fill=(255, 255, 255, 12), border=(255, 255, 255, 18), shadow=False)
         else:
             draw_translucent_line(canvas, (28, y0, 452, y0), fill=(255, 255, 255, 18), width=1)
@@ -321,11 +348,12 @@ def render_weather_daily(canvas: Image.Image, state: AppState, hits: list[HitZon
 
         draw = ImageDraw.Draw(canvas)
         day_lbl = "Dnes" if i == 0 else weekday_sk(d.wday, full=True)
-        draw_text(draw, (30, cy), day_lbl, size=14, color=M_TXT if i == 0 else M_TXT_SUB, weight="semibold" if i == 0 else "medium", anchor="lm")
-        if d.rain_prob >= 15:
+        draw_text(draw, (30, cy), day_lbl, size=14, color=M_TXT if i == 0 or i == chosen else M_TXT_SUB, weight="semibold" if i == 0 else "medium", anchor="lm")
+        if d.rain_prob >= 15 or chosen == i:
             draw_text(draw, (186, cy), f"{d.rain_prob}%", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
-        draw_text(draw, (244, cy), f"{round(d.t_min):d}°", size=14, color=M_TXT_SUB, weight="medium", anchor="rm")
-        draw_text(draw, (450, cy), f"{round(d.t_max):d}°", size=14, color=M_TXT, weight="semibold", anchor="rm")
+        draw_text(draw, (244, cy), (f"{d.t_min:.1f}°".replace(".", ",") if chosen == i else f"{round(d.t_min):d}°"), size=14, color=M_TXT_SUB, weight="medium", anchor="rm")
+        hits.append(HitZone(14, y0, 466, y0 + row_h - 1, "chart_row", ("daily", i / max(1,len(days)-1))))
+        draw_text(draw, (450, cy), (f"{d.t_max:.1f}°".replace(".", ",") if chosen == i else f"{round(d.t_max):d}°"), size=14, color=M_TXT, weight="semibold", anchor="rm")
 
     draw_modern_dock(canvas, VIEW_DAILY, auto_cycle, hits, ctx_label="Ovzdušie", ctx_action=f"goto_{VIEW_AIR}", ctx_color=M_MINT)
 
@@ -402,19 +430,18 @@ def render_air_quality(canvas: Image.Image, state: AppState, hits: list[HitZone]
         auto_cycle = state.auto_cycle
         status_msg = state.status_msg
         history_hours = state.air_history_hours
+        cursor = state.chart_selection.get("air")
 
     if history_hours:
-        _render_air_history(canvas, aq, place, history_hours, auto_cycle, hits)
+        _render_air_history(canvas, aq, place, history_hours, auto_cycle, hits, cursor)
         return
 
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 13), f"Kvalita ovzdušia  •  {place}", size=15, color=M_TXT, weight="semibold")
 
     if not aq.valid:
-        draw_glass_surface(canvas, (36, 56, 444, 248), radius=18)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 130), "Kvalita ovzdušia (AQI + UV)", size=17, color=M_MINT, weight="semibold", anchor="mm")
-        draw_text(draw, (240, 160), aq.error or status_msg, size=13, color=M_AMBER if aq.error else M_TXT_SUB, anchor="mm")
+        empty_chart(canvas, "Ovzdušie nie je dostupné" if aq.error else "Načítavam ovzdušie…",
+                    aq.error or status_msg, bool(aq.error))
         draw_modern_dock(canvas, VIEW_AIR, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_MINT)
         return
 
@@ -483,10 +510,11 @@ def _history_series(points: list[AirHour], key: str, start: int, end: int) -> li
 
 
 def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int,
-                        auto_cycle: bool, hits: list[HitZone]) -> None:
+                        auto_cycle: bool, hits: list[HitZone], cursor=None) -> None:
     draw = ImageDraw.Draw(canvas)
     draw_text(draw, (16, 11), "História ovzdušia", size=18, weight="semibold")
-    draw_text(draw, (16, 35), place, size=11, color=M_TXT_SUB)
+    if cursor is None or not aq.history or not aq.history_end:
+        draw_text(draw, (16, 35), place, size=11, color=M_TXT_SUB)
     for x, period, label in ((338, 24, "24 h"), (402, 168, "7 dní")):
         selected = hours == period
         draw_glass_surface(canvas, (x, 10, x + 60, 42), radius=10,
@@ -494,15 +522,11 @@ def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int
                            border=(*M_MINT, 110) if selected else (255, 255, 255, 35), shadow=False)
         draw_text(ImageDraw.Draw(canvas), (x + 30, 26), label,
                   size=13, color=M_MINT if selected else M_TXT_SUB, weight="semibold", anchor="mm")
-        hits.append(HitZone(x, 6, x + 60, 46, "air_period", period))
+        hits.append(HitZone(x, 2, x + 60, 46, "air_period", period))
 
     if not aq.history or not aq.history_end:
-        draw_glass_surface(canvas, (14, 52, 466, 261), radius=16)
-        draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (240, 133), "História zatiaľ nie je dostupná", size=17,
-                  color=M_TXT_SUB, weight="semibold", anchor="mm")
-        draw_text(draw, (240, 160), "Podrž obrazovku pre obnovenie.", size=12,
-                  color=M_TXT_MUTED, anchor="mm")
+        empty_chart(canvas, "História zatiaľ nie je dostupná",
+                    aq.error or "Podrž obrazovku pre obnovenie.", bool(aq.error))
     else:
         end = aq.history_end
         start = end - hours * 3600
@@ -514,6 +538,14 @@ def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int
         def local(t: int) -> datetime.datetime:
             return datetime.datetime.fromtimestamp(t, tz=zone)
 
+        selected = select_index(cursor, hours + 1)
+        if selected is not None:
+            chosen = start + selected * 3600
+            d = ImageDraw.Draw(canvas)
+            draw_text(d, (16, 35), local(chosen).strftime("%d.%m. %H:%M") + " • vybraný bod", 11, M_TXT, "semibold")
+        else:
+            draw_text(draw, (190, 36), "Ťukni do grafu", 10, M_TXT_SUB, "medium")
+        select_zone(hits, (14, 51, 466, 251), "air", 114, 450)
         # One axis per metric keeps index and concentrations in their correct units.
         for top, key, title, unit, color, minimum, step in (
             (51, "aqi", "EAQI", "index", M_MINT, 60, 20),
@@ -529,7 +561,11 @@ def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int
             draw = ImageDraw.Draw(canvas)
             draw_text(draw, (25, top + 7), title, size=12, color=color, weight="semibold")
             draw_text(draw, (25, top + 24), unit, size=10, color=M_TXT_MUTED)
-            summary = f"max {peak:.0f}" if values else "bez dát"
+            if selected is not None:
+                value = series[selected][1]
+                summary = "bez dát" if value is None else f"{value:.1f}".replace(".", ",")
+            else:
+                summary = f"max {peak:.0f}" if values else "bez dát"
             draw_text(draw, (25, top + 43), summary, size=11, color=M_TXT_SUB)
             x0, x1 = 114, 450
             y0, y1 = top + 9, top + 51
@@ -548,6 +584,12 @@ def _render_air_history(canvas: Image.Image, aq: AirData, place: str, hours: int
                 else:
                     draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=(*color, 255))
                 last = (x, y)
+            if selected is not None:
+                x = x0 + round(selected / hours * (x1-x0))
+                cursor_line(draw, x, y0, y1)
+                v = series[selected][1]
+                if v is not None:
+                    cursor_point(draw, x, y1 - round(v/ceiling*(y1-y0)), color)
             if not values:
                 draw_text(draw, (282, top + 31), "Údaje nedostupné", size=11,
                           color=M_TXT_MUTED, anchor="mm")
