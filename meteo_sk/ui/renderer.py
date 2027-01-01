@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
-    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
+    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_LAN, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -67,6 +67,7 @@ from .views.boardgames_view import render_boardgames
 from .views.chess_view import render_chess
 from .views.sokoban_view import render_sokoban
 from .views.timelapse_view import render_timelapse
+from .views.lan_view import render_lan
 from ..services.boardgames import request as request_bgg
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
@@ -107,7 +108,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE, M_TEAL,
 ]
 
 
@@ -197,6 +198,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
         for offset in (-6, 0, 6):
             d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
+    elif vid == VIEW_LAN:
+        d.arc((cx-10,cy-8,cx+10,cy+12),220,320,fill=col,width=2)
+        d.arc((cx-6,cy-3,cx+6,cy+9),220,320,fill=col,width=2)
+        d.ellipse((cx-2,cy+4,cx+2,cy+8),fill=col)
     elif vid == VIEW_TIMELAPSE:
         d.rounded_rectangle((cx-10,cy-8,cx+10,cy+8),radius=3,outline=col,width=2)
         d.polygon([(cx-3,cy-5),(cx+5,cy),(cx-3,cy+5)],fill=col)
@@ -341,6 +346,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic(), self.favorites)
+        elif vid == VIEW_LAN:
+            render_lan(canvas,self.state,hits)
         elif vid == VIEW_TIMELAPSE:
             render_timelapse(canvas,self.state,hits)
         elif vid == VIEW_SOKOBAN:
@@ -502,6 +509,15 @@ class UIController:
                 except (ValueError,*STORAGE_ERRORS):
                     frame.controls_until=0
             self.state.bump()
+            return True
+        if action.startswith("lan_"):
+            s=self.state
+            with s.lock:
+                if action=="lan_page":s.lan_page=max(0,s.lan_page+payload)
+                elif action=="lan_detail":s.lan_selected=payload
+                elif action=="lan_back":s.lan_selected=None
+                elif action=="lan_scan":s.lan.request()
+                s.generation+=1;s.auto_cycle=False
             return True
         if action=="sokoban":
             s=self.state

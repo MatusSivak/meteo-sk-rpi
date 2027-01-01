@@ -47,14 +47,15 @@ const paths=[
  'M12 2v10M8 5h8M9 10h6l3 9H6zM4 22h16',
  'M3 3h18v18H3zM4 4l16 16M20 4L4 20',
  'M3 5h18v14H3zM10 9l5 3-5 3z',
+ 'M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 20h.1',
  'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
  'M3 4h18v13H3zM12 17v4M8 21h8'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?29:i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?30:i]}"/></svg>`;
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -477,6 +478,38 @@ function showTimelapse(id){
 async function tlAction(payload){
  try{await api('portal/28',payload);await refresh()}catch(e){message(e.message)}
 }
+const lanIcon={device:'◉',router:'⌁',phone:'▯',computer:'▱',printer:'▤',camera:'◈',tv:'▣',plug:'⊙'};
+const lanIconName={device:'Zariadenie',router:'Router',phone:'Mobil',computer:'Počítač',printer:'Tlačiareň',camera:'Kamera',tv:'TV',plug:'Zásuvka'};
+const lanState={online:'Online',missing:'Neodpovedá',unknown:'Neoverené'};
+const lanName=r=>r.name||r.hostname||r.ip;
+const lanTime=t=>t?day(t)+' '+date(t):'—';
+function lan(d){
+ const p=d.lan;if(!p)return empty('Načítavam…');
+ const list=p.devices.filter(r=>tab===0||tab===1&&r.state==='online'||tab===2&&r.state!=='online'||tab===3&&r.new);
+ const router=p.devices.find(r=>r.ip===p.gateway&&r.state==='online');
+ return h`<div class="panel"><div class="between"><div><h2>Domáca sieť</h2><small>${p.network||'Len priamo pripojená súkromná LAN / Wi-Fi'}</small></div>
+ <button data-lan-toggle="${p.enabled?'off':'on'}" ${p.available?'':'disabled'}>${p.enabled?'Vypnúť':'Zapnúť'}</button></div>
+ <div class="lan-metrics"><div><strong>${p.online}</strong><small>Online</small></div><div><strong>${p.missing}</strong><small>Neodpovedá</small></div><div><strong>${p.new}</strong><small>Nové</small></div></div>
+ <p role="status">${p.status}</p><small>Posledné meranie: ${lanTime(p.at)} · Router: ${router?.ms!=null?num(router.ms)+' ms':'—'}</small>
+ <div class="actions">${p.enabled?h`<button data-lan-scan ${p.busy?'disabled':''}>Obnoviť (max. raz/min.)</button>`:h`<button data-lan-reset ${p.available&&p.network?'':'disabled'}>Obnoviť sieť</button>`}
+ ${p.new?h`<button data-lan-ack>Označiť nové ako známe</button>`:''}</div></div>
+ ${p.new&&p.enabled?h`<div class="alert">● ${p.new} nových zariadení na kontrolu</div>`:''}
+ ${tabs(['Všetky','Online','Ostatné','Nové'])}
+ ${list.length?panel(list.map(r=>h`<button class="row" data-lan-device="${r.id}"><span class="icon">${lanIcon[r.icon]||'◉'}</span><div class="grow"><b>${lanName(r)}</b><small>${r.ip} · ${r.vendor||r.mac||'MAC neznáma'}</small></div><div class="right"><strong class="${r.state==='online'?'lan-green':'lan-muted'}">${lanState[r.state]}</strong><small>${r.new?'NOVÉ · ':''}${r.ms==null?'—':num(r.ms)+' ms'}</small></div></button>`)):empty('Žiadne zariadenia v tomto filtri.')}
+ ${note('Meria sa každých 5 minút jedným pingom na lokálne adresy. Spiace zariadenie nemusí odpovedať; po 3 meraniach je označené „Neodpovedá“. Neoverené: '+p.unknown+'. Výrobca a názov iba ak sú lokálne dostupné. Údaje zostávajú v Pi; história 30 dní.')}`;
+}
+function showLan(id){
+ const r=data?.lan?.devices.find(x=>x.id===id);if(!r)return;
+ $('article').innerHTML=h`<h2>${lanName(r)}</h2><p>${lanState[r.state]} · ${r.new?'NOVÉ · ':''}${r.ms==null?'Odozva neznáma':num(r.ms)+' ms'}</p>
+ ${panel([row('IP adresa','',r.ip),row('MAC','',r.mac||'—'),row('Výrobca','',r.vendor||'Nezistený'),row('Názov v sieti','',r.hostname||'—'),row('Prvýkrát','',lanTime(r.first)),row('Naposledy online','',lanTime(r.last))])}
+ <form id="lan-edit" data-id="${id}"><label>Vlastný názov<input id="lan-name" value="${r.name}" maxlength="48" placeholder="Napr. Tlačiareň"></label><label>Ikona<select id="lan-icon">${Object.entries(lanIconName).map(([v,n])=>h`<option value="${v}" ${v===r.icon?'selected':''}>${n}</option>`)}</select></label><button class="primary" type="submit">Uložiť a označiť ako známe</button></form>
+ <h3>História dostupnosti</h3>${r.events.length?panel([...r.events].reverse().map(([t,status])=>row(lanState[status]||status,lanTime(t)))):empty('Bez histórie.')}`.value;
+ $('#lan-edit').onsubmit=async e=>{e.preventDefault();try{await api('portal/29',{action:'edit',id,name:$('#lan-name').value,icon:$('#lan-icon').value});dialog.close();await refresh()}catch(e){message(e.message)}};
+ dialog.showModal();
+}
+async function lanAction(payload){
+ try{await api('portal/29',payload);await refresh()}catch(e){message(e.message)}
+}
 function render(d){
  switch(view){
  case 19:return home(d);
@@ -514,6 +547,7 @@ function render(d){
  case 26:return chess(d);
  case 27:return sokoban(d);
  case 28:return timelapse(d);
+ case 29:return lan(d);
  default:return apps();
  }
 }
@@ -532,11 +566,11 @@ async function api(url,body,signal){
 function shell(){
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
- $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(31,24)}</a>`:
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(32,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" aria-label="Správa displeja">${icon(30)}</a></div>`.value;
+ <a href="/" aria-label="Správa displeja">${icon(31)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -545,7 +579,7 @@ function shell(){
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
- const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(33,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(34,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===APPS)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
@@ -672,6 +706,14 @@ content.onclick=e=>{
  if(!el)return;
  const a=el.dataset;
  if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;if(view===16)return refresh()}
+ else if(a.lanToggle!=null){
+  if(a.lanToggle==='on'&&!confirm('Zapnúť lokálny radar len vo vlastnej domácej sieti? Odošle jeden ping na každú adresu približne každých 5 minút. Údaje zostanú v Pi.'))return;
+  return lanAction({action:'enable',enabled:a.lanToggle==='on'});
+ }
+ else if(a.lanScan!=null)return lanAction({action:'scan'});
+ else if(a.lanAck!=null)return lanAction({action:'ack'});
+ else if(a.lanReset!=null){if(confirm('Zmazať uložený zoznam a históriu tejto siete?'))return lanAction({action:'reset_network'});return}
+ else if(a.lanDevice!=null)return showLan(a.lanDevice);
  else if(a.tlToggle!=null){return tlAction({action:'recording',enabled:a.tlToggle==='on'})}
  else if(a.tlWatch!=null){return showTimelapse(a.tlWatch)}
  else if(a.tlDelete!=null){if(confirm('Natrvalo zmazať tento záznam?'))return tlAction({action:'delete_clip',id:a.tlDelete});return}

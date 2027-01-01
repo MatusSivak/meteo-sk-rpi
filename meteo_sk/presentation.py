@@ -89,6 +89,10 @@ def home_priorities(s, enabled, now=None):
                 add(c.VIEW_HOURLY if c.VIEW_HOURLY in enabled else c.VIEW_WEATHER,
                     "Pravdepodobné zrážky", f"{h.hour:02d}:00 · {h.rain_prob} % · Predpoveď", "warning")
                 break
+    if c.VIEW_LAN in enabled:
+        lan=s.lan.summary()
+        if lan["enabled"] and lan["at"] and now-lan["at"]<690 and lan["new"]:
+            add(c.VIEW_LAN, "Nové zariadenia v sieti", f"{lan['new']} neoznačených zariadení", "info")
     p = s.printer_status
     if p.online and p.state in ("error", "paused", "complete") and freshness(p.updated_at, now, 120)["tone"] == "good":
         add(c.VIEW_PRINTER_CAM, {"error":"Chyba tlače","paused":"Tlač pozastavená","complete":"Tlač dokončená"}[p.state],

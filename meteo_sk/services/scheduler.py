@@ -7,10 +7,11 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, DEFAULT_ORDER
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, DEFAULT_ORDER
 from .boardgames import run as run_bgg
 from .chess_puzzle import run as run_chess
 from .timelapse import run as run_timelapse, run_encoder
+from .lan import run as run_lan
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
@@ -76,6 +77,9 @@ class ServiceScheduler:
         self.state.timelapse.attach(Path(self.cfg.cache_path).with_name(".timelapse"), self.cfg.printer_camera.timelapse_enabled)
         workers.extend([("timelapse-capture", lambda: run_timelapse(self.state,self.state.timelapse)),
                         ("timelapse-encode", lambda: run_encoder(self.state,self.state.timelapse))])
+        if VIEW_LAN in (self.cfg.display.views or DEFAULT_ORDER):
+            self.state.lan.attach(Path(self.cfg.cache_path).with_name(".lan-radar.json"), self.cfg.lan.enabled)
+            workers.append(("lan-radar", lambda: run_lan(self.state)))
         if VIEW_SOKOBAN in (self.cfg.display.views or DEFAULT_ORDER):
             with self.state.lock:
                 self.state.sokoban.attach(Path(self.cfg.cache_path).with_name(".sokoban-daily.json"))
@@ -107,6 +111,7 @@ class ServiceScheduler:
         self.state.bgg_wake.set()
         self.state.chess_wake.set()
         self.state.timelapse.ready.set()
+        self.state.lan.wake.set()
         self.state.measure_now.set()
         self.state.force_media.set()
         self.state.force_fuel.set()

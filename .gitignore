@@ -29,3 +29,7 @@ snapshot.json
 
 # Private recording data
 .timelapse/
+
+# Private LAN inventory and history
+.lan-radar.json
+.lan-*

@@ -112,6 +112,11 @@ class WeatherConfig:
 
 
 @dataclass
+class LanConfig:
+    enabled: bool = False  # opt-in: only the user’s own directly attached LAN
+
+
+@dataclass
 class InternetConfig:
     enabled: bool = True
     interval_minutes: int = 10
@@ -183,6 +188,7 @@ class AppConfig:
     traffic: TrafficConfig = field(default_factory=TrafficConfig)
     media: MediaConfig = field(default_factory=MediaConfig)
     internet: InternetConfig = field(default_factory=InternetConfig)
+    lan: LanConfig = field(default_factory=LanConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     touch: TouchConfig = field(default_factory=TouchConfig)
     cache_path: str = str(DEFAULT_CACHE_PATH)
@@ -221,7 +227,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, VIEW_LAN, VIEW_TAPO, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -248,6 +254,9 @@ def _load_menu(display: DisplayConfig) -> None:
     if version in (1,2,3,4,5,6,7,8) and VIEW_TIMELAPSE not in order and set(order) >= set(range(28)) - {VIEW_CLOCK}:
         index=order.index(VIEW_PRINTER_CAM)+1
         order=order[:index]+[VIEW_TIMELAPSE]+order[index:]
+    if version in range(1,10) and VIEW_LAN not in order and set(order) >= set(range(29)) - {VIEW_CLOCK}:
+        index=order.index(VIEW_TAPO)+1
+        order=order[:index]+[VIEW_LAN]+order[index:]
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:
@@ -275,6 +284,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         _merge_dataclass(cfg.traffic, data.get("traffic"))
         _merge_dataclass(cfg.media, data.get("media"))
         _merge_dataclass(cfg.internet, data.get("internet"))
+        _merge_dataclass(cfg.lan, data.get("lan"))
         _merge_dataclass(cfg.display, data.get("display"))
         _merge_dataclass(cfg.touch, data.get("touch"))
         if "cache_path" in data:

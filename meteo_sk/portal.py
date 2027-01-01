@@ -134,6 +134,8 @@ def overview(s, view, enabled, hours=24):
     if view in (c.VIEW_TIMELAPSE,c.VIEW_PRINTER_CAM):
         tl=s.timelapse.snapshot()
         data["timelapse"] = tl if view==c.VIEW_TIMELAPSE else {k:tl[k] for k in ("enabled","status","active")}
+    if view == c.VIEW_LAN:
+        data["lan"] = s.lan.snapshot()
     if view == c.VIEW_SOKOBAN:
         data["sokoban"] = s.sokoban.snapshot()
     if view == c.VIEW_CHESS:
@@ -229,6 +231,14 @@ def command(s, view, data):
             if action=="delete_clip":s.timelapse.delete(data.get("id"))
             else:s.timelapse.retry(data.get("id"))
         except (ValueError,OSError):
+            raise web.HTTPBadRequest()
+    elif view == c.VIEW_LAN and action in ("scan", "edit", "ack", "reset_network"):
+        try:
+            if action=="scan":s.lan.request()
+            elif action=="edit":s.lan.edit(data.get("id"),data.get("name"),data.get("icon"))
+            elif action=="ack":s.lan.acknowledge()
+            else:s.lan.reset_network()
+        except (ValueError,TypeError,OSError):
             raise web.HTTPBadRequest()
     elif view == c.VIEW_SOKOBAN and action == "sokoban":
         snapshot=s.sokoban.snapshot()
@@ -333,7 +343,17 @@ def register(routes, state, display, path, body):
         view = view_id(req)
         data = await body(req)
         with state.lock:
-            if view==c.VIEW_TIMELAPSE and data.get("action")=="recording":
+            if view==c.VIEW_LAN and data.get("action")=="enable":
+                enabled=data.get("enabled")
+                if type(enabled) is not bool or not state.lan.snapshot()["available"]:
+                    raise web.HTTPBadRequest()
+                try:
+                    merge(path,{"lan.enabled":enabled})
+                    state.lan.toggle(enabled)
+                except (ValueError,OSError):
+                    raise web.HTTPServiceUnavailable()
+                state.generation+=1
+            elif view==c.VIEW_TIMELAPSE and data.get("action")=="recording":
                 enabled=data.get("enabled")
                 if type(enabled) is not bool or not state.timelapse.snapshot()["available"]:
                     raise web.HTTPBadRequest()
