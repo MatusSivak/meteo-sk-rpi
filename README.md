@@ -14,7 +14,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 
 Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `tuya-internet`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
 
-## Features (25 views + Quick Launcher)
+## Features (28 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -113,7 +113,7 @@ sudo journalctl -u meteo-sk.service -f
 ```
 
 ### Desktop / Preview Mode
-You can also render all 25 screens offline to PNG files:
+You can also render all screens offline to PNG files:
 ```bash
 .venv/bin/python main.py --render-demo ./preview_shots
 ```
@@ -156,3 +156,16 @@ Súkromný nekomerčný dashboard; pri inom použití rešpektuj [licenčné pod
 V **Zábava → Šachy** je oficiálna denná úloha z [Lichess](https://lichess.org/training/daily), načítaná cez [verejné API](https://lichess.org/api#tag/Puzzles/operation/apiPuzzleDaily) bez registrácie. Figurky a cieľové polia sa vyberajú dotykom, orientácia je podľa riešiacej farby. Správny ťah automaticky zahrá publikovanú odpoveď súpera; nápoveda zvýrazní figúrku a následne cieľ. Možnosť „Ukáž ťah” označí použitie riešenia.
 
 Úloha a lokálny priebeh sa zdieľajú medzi displejom a prihláseným portálom. Ukladajú sa do súkromného súboru `.chess-daily.json` vedľa lokálnej aplikačnej cache. Pri výpadku ostáva posledná overená úloha a je takto označená. Nová úloha automaticky vynuluje priebeh. Výsledky sa **neposielajú** na Lichess a nemenia Lichess rating. Nepribudla žiadna produkčná závislosť.
+
+### Daily Sokoban
+
+Open **Zábava → Sokoban** on the Pi or authenticated mobile portal.
+Tap a reachable floor tile to walk without pushing; tap an adjacent crate
+or use the direction buttons (arrow keys on the web). Undo and restart
+are available. A new original level is selected each day at Bratislava
+midnight; Monday/Tuesday are easy, Wednesday/Thursday medium, Friday–Sunday
+hard. The bundled 364-level rotation has independently checked optimal
+move counts. Personal bests, streak and current moves are shared locally
+between the Pi and portal, stored privately next to the cache. No API,
+network or account is required for playing on the Pi. To regenerate the
+catalog during development, run `python tools/generate_sokoban.py`.

@@ -116,6 +116,21 @@ class PortalTest(AioHTTPTestCase):
         self.assertEqual(self.s.chess.selected,59)
         self.assertEqual(self.s.view_id,c.VIEW_HOME)
 
+    async def test_sokoban_portal(self):
+        self.assertEqual((await self.client.get("/api/portal/27")).status,401)
+        h=await self.login()
+        response=await self.client.get("/api/portal/27",headers=h)
+        d=(await response.json())["sokoban"]
+        self.assertEqual(len(d["boxes"]),d["total"])
+        self.assertNotIn("solution",d)
+        action={"action":"sokoban","kind":"reset","id":d["id"],"revision":d["revision"]}
+        self.assertEqual((await self.client.post("/api/portal/27",headers=h,json=action)).status,200)
+        self.assertEqual((await self.client.post("/api/portal/27",headers=h,json=action)).status,409)
+        updated=(await (await self.client.get("/api/portal/27",headers=h)).json())["sokoban"]
+        self.assertEqual(updated["moves"],0)
+        self.assertNotEqual(updated["revision"],d["revision"])
+        self.assertEqual(self.s.view_id,c.VIEW_HOME)
+
     async def test_custom_menu(self):
         headers = await self.login()
         r = await self.client.get("/api/portal", headers=headers)

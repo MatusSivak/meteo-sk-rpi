@@ -97,8 +97,8 @@ class ChessTest(unittest.TestCase):
 
     def test_menu_migration(self):
         with tempfile.TemporaryDirectory() as root:
-            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i!=c.VIEW_CHESS]
+            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i not in (c.VIEW_CHESS,c.VIEW_SOKOBAN)]
             merge(path,{"display.views":old,"display.menu_version":6})
-            self.assertEqual(load_config(path).display.views,old+[c.VIEW_CHESS])
+            self.assertEqual(load_config(path).display.views,old+[c.VIEW_CHESS,c.VIEW_SOKOBAN])
             merge(path,{"display.views":[c.VIEW_HOME,c.VIEW_BGG],"display.menu_version":6})
             self.assertNotIn(c.VIEW_CHESS,load_config(path).display.views)
