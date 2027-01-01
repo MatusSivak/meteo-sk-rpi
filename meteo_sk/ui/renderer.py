@@ -466,6 +466,7 @@ class UIController:
         with self.state.lock:
             self.state.bgg_selected = None
             self.state.camera_fullscreen = False
+            self.state.comic_zoom = -1
             self.state.home_priority_index = 0
             self.state.view_id = nv
             self.state.launcher_page = _app_page(self.order,nv)
@@ -525,6 +526,9 @@ class UIController:
                 elif action=="comic_select":
                     s.comic_id=payload;s.comic_zoom=-1;s.comic_qr=False
                 elif action=="comic_zoom":
+                    if payload>=0:
+                        entries=s.comics.snapshot()[s.comic_source]["entries"]
+                        if entries:s.comic_id=next((x["id"] for x in entries if x["id"]==s.comic_id),entries[0]["id"])
                     s.comic_zoom=payload;s.comic_qr=False
                 elif action=="comic_qr":s.comic_qr=not s.comic_qr
                 elif action=="comic_refresh":s.comics.refresh_request()
@@ -975,6 +979,32 @@ class UIController:
 
         if ev.kind == "down":
             return
+
+        # Fullscreen has no visible controls. Tap returns to the reader,
+        # vertical swipes read a tall strip, horizontal swipes change issue.
+        s=self.state
+        if s.view_id==VIEW_COMICS and not s.launcher_open and s.comic_zoom>=0:
+            with s.lock:
+                entries=s.comics.snapshot()[s.comic_source]["entries"]
+                index=next((i for i,x in enumerate(entries) if x["id"]==s.comic_id),0)
+                if ev.kind in ("swipe_left","swipe_right"):
+                    target=index+(1 if ev.kind=="swipe_left" else -1)
+                    if 0<=target<len(entries):s.comic_id=entries[target]["id"]
+                    s.comic_zoom=-1
+                elif ev.kind in ("swipe_up","swipe_down"):
+                    pic=s.comics.get(entries[index]["id"]) if entries else None
+                    if pic:
+                        # Compute page count without changing source or leaving screen.
+                        import math
+                        span=max(0,round(pic[2].height*SCREEN_W/pic[2].width)-SCREEN_H)
+                        count=math.ceil(span/(SCREEN_H-48))+1
+                        s.comic_zoom=max(0,min(count-1,s.comic_zoom+(1 if ev.kind=="swipe_up" else -1)))
+                    else:s.comic_zoom=-1
+                elif ev.kind in ("tap","double_tap","long_press","key"):
+                    s.comic_zoom=-1
+                else:return
+                s.generation+=1
+                return
 
         if ev.kind == "key":
             k = ev.key
