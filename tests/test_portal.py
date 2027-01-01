@@ -21,6 +21,7 @@ class PortalTest(AioHTTPTestCase):
         path = Path(temp.name) / "config.json"
         with patch("getpass.getpass", return_value="example-test-password"), patch("builtins.print"):
             admin.setup(path)
+        self.config_path=path
         self.s = AppState()
         _populate_demo_state(self.s)
         self.s.commute.tomtom_key = "private-api-key"
@@ -129,6 +130,40 @@ class PortalTest(AioHTTPTestCase):
         updated=(await (await self.client.get("/api/portal/27",headers=h)).json())["sokoban"]
         self.assertEqual(updated["moves"],0)
         self.assertNotEqual(updated["revision"],d["revision"])
+        self.assertEqual(self.s.view_id,c.VIEW_HOME)
+
+    async def test_timelapse_portal(self):
+        from meteo_sk.state import PrinterStatus
+        self.s.timelapse.attach(self.config_path.parent/"test-clips",False)
+        h=await self.login()
+        base="/api/portal/28"
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"recording","enabled":True})).status,200)
+        self.assertTrue(load_config(self.config_path).printer_camera.timelapse_enabled)
+        rec=self.s.timelapse
+        ps=PrinterStatus(online=True,state="printing",filename="Synthetic print")
+        now=1700000000.;mono=100.
+        for n in range(3):
+            ps.updated_at=now+n*40
+            rec.tick(ps,Image.new("RGB",(480,320),(50+n*30,90,120)),mono+n*40,ps.updated_at,mono+n*40)
+        ps.state="complete";ps.updated_at=now+81
+        rec.tick(ps,Image.new("RGB",(480,320),(130,100,10)),mono+81,now+81,mono+81)
+        self.assertTrue(rec.process_one())
+        d=(await (await self.client.get(base,headers=h)).json())["timelapse"]
+        job=d["jobs"][0];ident=job["id"];self.assertEqual(job["state"],"done")
+        clip="/api/timelapse/"+ident+"/clip";poster="/api/timelapse/"+ident+"/poster"
+        self.assertEqual((await self.client.get(clip)).status,401)
+        self.assertEqual((await self.client.get(poster)).status,401)
+        res=await self.client.get(poster,headers=h);self.assertEqual(res.status,200)
+        Image.open(io.BytesIO(await res.read())).verify()
+        res=await self.client.get(clip+"?download=1",headers={**h,"Range":"bytes=0-63"})
+        self.assertEqual(res.status,206);self.assertEqual(len(await res.read()),64)
+        self.assertIn("attachment",res.headers["Content-Disposition"])
+        self.assertEqual((await self.client.get("/api/timelapse/invalid/clip",headers=h)).status,404)
+        self.assertEqual((await self.client.post(base,headers={"Cookie":h["Cookie"]},json={"action":"delete_clip","id":ident})).status,403)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"delete_clip","id":ident})).status,200)
+        self.assertEqual((await self.client.get(clip,headers=h)).status,404)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"recording","enabled":False})).status,200)
+        self.assertFalse(load_config(self.config_path).printer_camera.timelapse_enabled)
         self.assertEqual(self.s.view_id,c.VIEW_HOME)
 
     async def test_custom_menu(self):

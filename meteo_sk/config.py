@@ -38,6 +38,7 @@ class CameraConfig:
 class PrinterCameraConfig:
     name: str = "3D Tlačiareň"
     stream_url: str = "rtsp://127.0.0.1:8554/printer"  # go2rtc Xiaomi C100 RTSP or HTTP MJPEG/JPEG URL
+    timelapse_enabled: bool = False  # opt-in: records only during confirmed prints
     fps: int = 6
     rotate: int = 0          # 0, 90, 180, 270
     printer_ip: str = ""     # "" = auto-discover Creality (:9999) or Moonraker (:7125) on LAN
@@ -219,7 +220,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -243,6 +244,9 @@ def _load_menu(display: DisplayConfig) -> None:
         order=order+[VIEW_CHESS]
     if version in (1,2,3,4,5,6,7) and VIEW_SOKOBAN not in order and set(order) >= set(range(27)) - {VIEW_CLOCK}:
         order=order+[VIEW_SOKOBAN]
+    if version in (1,2,3,4,5,6,7,8) and VIEW_TIMELAPSE not in order and set(order) >= set(range(28)) - {VIEW_CLOCK}:
+        index=order.index(VIEW_PRINTER_CAM)+1
+        order=order[:index]+[VIEW_TIMELAPSE]+order[index:]
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:

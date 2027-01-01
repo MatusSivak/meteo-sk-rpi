@@ -116,8 +116,8 @@ class SokobanTest(unittest.TestCase):
 
     def test_menu_migration(self):
         with tempfile.TemporaryDirectory() as root:
-            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i!=c.VIEW_SOKOBAN]
+            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i not in (c.VIEW_SOKOBAN,c.VIEW_TIMELAPSE)]
             merge(path,{"display.views":old,"display.menu_version":7})
-            self.assertEqual(load_config(path).display.views,old+[c.VIEW_SOKOBAN])
+            self.assertEqual(load_config(path).display.views,c.DEFAULT_ORDER)
             merge(path,{"display.views":[c.VIEW_HOME,c.VIEW_CHESS],"display.menu_version":7})
             self.assertNotIn(c.VIEW_SOKOBAN,load_config(path).display.views)

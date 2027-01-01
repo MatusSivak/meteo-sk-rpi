@@ -51,6 +51,7 @@ FLAGS = (
     "display.start_auto_cycle",
     "media.enabled",
     "internet.enabled",
+    "printer_camera.timelapse_enabled",
 )
 KEYS = (
     "boardgames.token",

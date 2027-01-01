@@ -14,7 +14,7 @@ Run `bash install.sh` after updating to install the new dependencies. Mobile adm
 
 Open apps on the display from the mobile overview or touchscreen. The home screen adapts to commuting hours and evenings. On a Git installation of `main`, opt into nightly application updates using `bash install.sh --auto-update` or the mobile settings. This runs code from that branch as the service user. The launcher checks out separate Git worktrees and falls back if the new app fails its startup check. The original checkout stays at the manually installed version. See [PREHLAD.md](PREHLAD.md) for rollback and configuration backup details.
 
-## Features (28 views + Quick Launcher)
+## Features (29 views + Quick Launcher)
 
 | # | View | Highlights |
 |---|---|---|
@@ -169,3 +169,19 @@ move counts. Personal bests, streak and current moves are shared locally
 between the Pi and portal, stored privately next to the cache. No API,
 network or account is required for playing on the Pi. To regenerate the
 catalog during development, run `python tools/generate_sokoban.py`.
+
+### Automatic 3D print time-lapse
+
+In the mobile portal open **Domácnosť → Timelapse** and enable automatic
+recording once (off by default for privacy). Recording uses the configured
+printer camera and confirmed Creality/Moonraker print status, including
+when the printer screen is not open. No background camera stream is kept
+open between snapshot requests. During a pause/offline period recording
+waits; a completed job is encoded locally to H.264 MP4, or animated GIF
+if ffmpeg/H.264 is unavailable. Mid-print starts and interruptions are
+marked partial. The app preserves recordings across restarts and updates.
+Play or download them in the authenticated portal; delete individual
+clips or disable recording there. Storage is limited to 30 records and
+approximately 1 GiB with a free-space reserve; no old clips are silently
+deleted. Recording samples at least 30 seconds apart, adapting for long
+prints, with a 2,400-frame limit. No cloud uploads or additional accounts.

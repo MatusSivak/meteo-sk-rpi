@@ -26,3 +26,6 @@ snapshot.json
 .meteo-admin/
 .meteo-private-*
 .media-history.*
+
+# Private recording data
+.timelapse/
