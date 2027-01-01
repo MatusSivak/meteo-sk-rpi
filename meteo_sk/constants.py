@@ -32,6 +32,7 @@ VIEW_TRAFFIC = 21
 VIEW_RELEASES = 22
 VIEW_TONIGHT = 23
 VIEW_FRAME = 24
+VIEW_BGG = 25
 
 VIEW_NAMES = [
     "Kamera",      # 0
@@ -53,22 +54,22 @@ VIEW_NAMES = [
     "Internet",    # 16
     "ISS a satelity",
     "Ceny palív",
-    "Domov", "Oznamy", "Doprava", "V kinách", "Večer", "Fotorámik",
+    "Domov", "Oznamy", "Doprava", "V kinách", "Večer", "Fotorámik", "Stolové hry",
 ]
 VIEW_SHORT = [
     "KAM", "3D", "ČAS", "KAL", "LETY", "TAPO", "SPT", "ODP",
-    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER", "FOTO",
+    "TERAZ", "12H", "5 DNÍ", "AQI", "RAD SK", "OBEC", "SAT", "TOP 48", "SIEŤ", "ISS", "PALIVÁ", "DOMOV", "OZNAMY", "CESTY", "KINO", "VEČER", "FOTO", "BGG",
 ]
 VIEW_COUNT = len(VIEW_NAMES)
 # IDs remain stable across menu revisions. The clock opens from Home.
-MENU_VERSION = 5
+MENU_VERSION = 6
 APP_GROUPS = (
     ("Denne", (VIEW_HOME, VIEW_CALENDAR, VIEW_INBOX, VIEW_WASTE,
                VIEW_TRAFFIC, VIEW_FUEL, VIEW_FLIGHTS, VIEW_INTERNET)),
     ("Počasie a obloha", (VIEW_WEATHER, VIEW_HOURLY, VIEW_DAILY, VIEW_AIR,
                           VIEW_RADAR_LOCAL, VIEW_RADAR_SK, VIEW_SATELLITE, VIEW_ORBIT)),
-    ("Dom a zábava", (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO, VIEW_FRAME,
-                      VIEW_SPOTIFY, VIEW_TONIGHT, VIEW_RELEASES, VIEW_MEDIA)),
+    ("Domácnosť", (VIEW_CAMERA, VIEW_PRINTER_CAM, VIEW_TAPO, VIEW_FRAME)),
+    ("Zábava", (VIEW_SPOTIFY, VIEW_TONIGHT, VIEW_RELEASES, VIEW_MEDIA, VIEW_BGG)),
 )
 DEFAULT_ORDER = [vid for _, group in APP_GROUPS for vid in group]
 

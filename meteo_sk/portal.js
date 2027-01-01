@@ -2,7 +2,8 @@
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null;
+const APPS=99;
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
 const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
@@ -42,14 +43,15 @@ const paths=[
  'M3 9h18v11H3zM3 9L2 5l18-3 1 4zM8 5l3 3m4-4 3 3',
  'M3 5h18v14H3zM10 9l5 3-5 3z',
  'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M16 8h1',
+ 'M4 4h16v16H4zM8 8h1m3 4h1m3 4h1',
  'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
  'M3 4h18v13H3zM12 17v4M8 21h8'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?26:i]}"/></svg>`;
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -164,7 +166,7 @@ function homeHero(d){
 function favorites(){
  const picks=(menu.favorites||[]).filter(has);
  return picks.length?h`<section class="favorites" aria-label="Obľúbené aplikácie">
- <div class="head"><h2>Obľúbené</h2><a href="#25">Všetky ›</a></div>
+ <div class="head"><h2>Obľúbené</h2><a href="#${APPS}">Všetky ›</a></div>
  <div class="favorite-grid">${picks.map(i=>h`<a href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div></section>`:'';
 }
 function statusChip(f){
@@ -350,6 +352,31 @@ function photos(d){
  <div class="gallery">${a.ids.map(i=>h`<button data-photo="${i}"><img loading="lazy" src="/api/photos/${i}" alt="Fotka ${i}"></button>`)}</div>`:empty('Album je prázdny. V správe fotiek môžeš pridať zábery z mobilu.')}
  <div class="actions">${external('/#fotky','Pridať a spravovať fotky')}</div>`;
 }
+function gameArt(g,cls='game-cover'){
+ return g.cover?h`<img class="${cls}" loading="lazy" src="${image(25,g.id)}" alt="Obal ${g.title}">`:h`<span class="${cls} game-placeholder">${icon(25,34,colors[25])}</span>`;
+}
+function games(d){
+ const b=d.bgg, list=d.boardgames[tab]||[],g=list.find(x=>x.id===bggFocus);
+ const source=tab?'https://boardgamegeek.com/trends/bestsellers':'https://boardgamegeek.com/hotness';
+ if(g){
+  const stats=[['Hodnotenie',g.rating?num(g.rating,1)+'/10':'—'],['Náročnosť',g.weight?num(g.weight,2)+'/5':'—'],['Hráči',g.players||'—'],['Čas',g.duration||'—']];
+  return h`<div class="game-detail"><button data-action="bgg-back">‹ Rebríček</button>
+   <div class="game-hero">${gameArt(g,'game-detail-art')}<div class="grow"><small>#${list.indexOf(g)+1} · ${tab?'Bestsellers':'Hotness'}</small><h2>${g.title}</h2><small>${[g.year,g.age?g.age+'+':'',g.rank?'BGG #'+g.rank:''].filter(Boolean).join(' · ')}</small></div></div>
+   <div class="game-metrics">${stats.map(([label,value])=>h`<div><small>${label}</small><b>${value}</b></div>`)}</div>
+   ${g.detailed?panel(h`<h2>O hre</h2><p class="game-description">${g.description||'Popis nie je dostupný.'}</p>
+   ${g.categories?.length?h`<h3>Kategórie</h3><div class="game-tags">${g.categories.map(x=>h`<span>${x}</span>`)}</div>`:''}
+   ${g.mechanisms?.length?h`<h3>Mechaniky</h3><div class="game-tags">${g.mechanisms.map(x=>h`<span>${x}</span>`)}</div>`:''}`):empty(b.configured?b.status==='OK'?'Načítavam detail…':b.status:'Nastav schválený BGG API token.')}
+   <div class="actions">${external(b.demo?source:'https://boardgamegeek.com/thing/'+g.id,b.demo?'Oficiálny rebríček BGG':'Otvoriť v BoardGameGeek')}</div></div>`;
+ }
+ const stamp=tab?b.best_at:b.hot_at;
+ return h`${tabs(['Hotness','Bestsellers'])}<div class="between"><small>${b.demo?'Ukážkové údaje':tab?'Ručný import · '+(stamp?day(stamp)+' '+date(stamp):'bez importu'):'BGG · '+(stamp?day(stamp)+' '+date(stamp):'bez dát')}</small>${href(source,h`<span class="mint">Oficiálny rebríček ›</span>`)}</div>
+ ${!b.demo&&tab?note('Tento zoznam sa importuje ručne v Nastaveniach.'):' '}
+ ${list.length?h`<div class="game-list">${list.map((x,i)=>h`<button data-game="${x.id}" class="game-row"><span class="game-rank">${String(i+1).padStart(2,'0')}</span>${gameArt(x)}
+ <span class="grow"><strong>${x.title}</strong><small>${[x.year,x.players?x.players+' hráči':'',x.duration].filter(Boolean).join(' · ')||'Detail hry'}</small></span><b class="game-rating">${x.rating?num(x.rating,1):'›'}</b></button>`)}</div>`:empty(tab?'Zatiaľ žiadne importované hry.':b.status)}
+ ${!b.demo&&!b.configured?h`<div class="actions">${external('/#nastavenia','Nastaviť BGG token')}</div>`:''}
+ ${!b.demo&&b.configured&&b.status!=='OK'?note(b.status):''}`;
+}
+
 function render(d){
  switch(view){
  case 19:return home(d);
@@ -383,6 +410,7 @@ function render(d){
  case 23:return h`${tabs(['Filmy na večer','Moje seriály'])}${cards(d.tonight[tab],d.notes[tab])}
  ${tab?external('/#vecer','Spravovať sledované seriály'):note('Slovenské predplatné · TMDB a JustWatch')}`;
  case 24:return photos(d);
+ case 25:return games(d);
  default:return apps();
  }
 }
@@ -399,29 +427,29 @@ async function api(url,body,signal){
  return res.json();
 }
 function shell(){
- const home=view===19, title=view===25?'Aplikácie':home?menu.place:menu.names[view];
+ const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
- $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(27,24)}</a>`:
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(28,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" aria-label="Správa displeja">${icon(26)}</a></div>`.value;
- const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(25);
- const active=nav.includes(view)?view:25;
- $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===25?'Aplikácie':menu.names[i]}</a>`)}`.value;
- content.className=[19,8,25].includes(view)?'':'single';
+ <a href="/" aria-label="Správa displeja">${icon(27)}</a></div>`.value;
+ const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
+ const active=nav.includes(view)?view:APPS;
+ $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
+ content.className=[19,8,APPS].includes(view)?'':'single';
 }
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
- const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(29,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(30,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${view!==0&&view!==1&&data.freshness?h`<div class="source-status">${statusChip(data.freshness)}</div>`:''}${render(data)}${cast}`.value;
- if(view===25)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
+ if(view===APPS)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
 async function refresh(){
  clearTimeout(timer);
  request?.abort();
- if(view===25||document.hidden)return;
+ if(view===APPS||document.hidden)return;
  const job=request=new AbortController();
  const timeout=setTimeout(()=>job.abort(),12000);
  try{
@@ -458,10 +486,10 @@ function navigate(){
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
  const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:25;cameraFull=false;
+ view=has(target)?target:APPS;cameraFull=false;bggFocus=null;
  data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
- if(view===25){data={};$('#offline').hidden=true;paint();return}
+ if(view===APPS){data={};$('#offline').hidden=true;paint();return}
  content.innerHTML=note('Načítavam…').value;
  refresh();
 }
@@ -529,7 +557,9 @@ content.onclick=e=>{
  const el=e.target.closest('button,[data-flight]');
  if(!el)return;
  const a=el.dataset;
- if(a.tab!=null){tab=+a.tab;chartSelection={};if(view===16)return refresh()}
+ if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;if(view===16)return refresh()}
+ else if(a.game!=null){bggFocus=+a.game;paint();api('portal/25',{action:'details',id:bggFocus}).then(refresh).catch(e=>message(e.message));return}
+ else if(a.action==='bgg-back'){bggFocus=null;paint();return}
  else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
  else if(a.photo!=null)photo=+a.photo;
  else if(a.index!=null){radarIndex=+a.index;radarStamp=data.frames[radarIndex];playing=false}

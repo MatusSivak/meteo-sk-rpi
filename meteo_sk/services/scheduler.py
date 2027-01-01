@@ -7,7 +7,8 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, DEFAULT_ORDER
+from .boardgames import run as run_bgg
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
@@ -70,6 +71,8 @@ class ServiceScheduler:
             ("tapo-klap", self.tapo_worker.run_forever),
             ("spotify-api", self.spotify_worker.run_forever),
         ]
+        if VIEW_BGG in (self.cfg.display.views or DEFAULT_ORDER):
+            workers.append(("boardgames", lambda: run_bgg(self.cfg.boardgames, self.state)))
         if self.cfg.internet.enabled is True:
             self.state.internet_enabled = True
             self.state.upload_enabled = bool(self.cfg.internet.upload_mib)
@@ -91,6 +94,7 @@ class ServiceScheduler:
 
     def stop(self) -> None:
         self.state.stop_event.set()
+        self.state.bgg_wake.set()
         self.state.measure_now.set()
         self.state.force_media.set()
         self.state.force_fuel.set()

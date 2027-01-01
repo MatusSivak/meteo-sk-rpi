@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
-    VIEW_HOME, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
+    VIEW_HOME, VIEW_BGG, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -63,6 +63,8 @@ from .theme import (
     make_ambient_bg,
 )
 from .views.calendar_view import render_calendar
+from .views.boardgames_view import render_boardgames
+from ..services.boardgames import request as request_bgg
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
 from .views.flight_view import render_flights
@@ -102,7 +104,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER,
 ]
 
 
@@ -192,6 +194,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
         for offset in (-6, 0, 6):
             d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
+    elif vid == VIEW_BGG:
+        d.rounded_rectangle((cx-8,cy-8,cx+8,cy+8),radius=4,outline=col,width=2)
+        for dx,dy in ((-4,-4),(0,0),(4,4)):
+            d.ellipse((cx+dx-1,cy+dy-1,cx+dx+1,cy+dy+1),fill=col)
     elif vid == 101:  # Refresh
         d.arc((cx - 7, cy - 7, cx + 7, cy + 7), start=30, end=315, fill=(*col, 245), width=2)
     elif vid == 102:  # Close
@@ -320,6 +326,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic(), self.favorites)
+        elif vid == VIEW_BGG:
+            render_boardgames(canvas,self.state,hits)
         elif vid == VIEW_FRAME:
             render_frame(canvas,self.state,hits)
         elif vid == VIEW_HOME:
@@ -421,6 +429,7 @@ class UIController:
         if _menu_view(self.order, nv) not in self.order:
             return
         with self.state.lock:
+            self.state.bgg_selected = None
             self.state.camera_fullscreen = False
             self.state.home_priority_index = 0
             self.state.view_id = nv
@@ -472,6 +481,24 @@ class UIController:
                 except (ValueError,*STORAGE_ERRORS):
                     frame.controls_until=0
             self.state.bump()
+            return True
+        if action in ("bgg_tab","bgg_page","bgg_open","bgg_back","bgg_detail_page","bgg_qr"):
+            s=self.state
+            with s.lock:
+                if action=="bgg_tab" and payload in (0,1):
+                    s.bgg_tab=payload;s.bgg_page=0;s.bgg_selected=None
+                elif action=="bgg_page":
+                    pages=max(1,(len(s.bgg_lists[s.bgg_tab])+3)//4)
+                    s.bgg_page=(s.bgg_page+payload)%pages
+                elif action=="bgg_open" and request_bgg(s,payload):
+                    s.bgg_selected=payload;s.bgg_detail_page=0
+                elif action=="bgg_back":
+                    s.bgg_selected=None
+                elif action=="bgg_detail_page":
+                    s.bgg_detail_page+=payload or 1
+                elif action=="bgg_qr":
+                    s.bgg_detail_page=payload
+                s.generation+=1
             return True
         if action == "priority_next":
             self.state.home_priority_index += 1
@@ -909,6 +936,10 @@ class UIController:
             return
 
         if ev.kind in ("swipe_left", "swipe_right"):
+            if self.state.view_id==VIEW_BGG and not self.state.launcher_open:
+                self._execute_action("bgg_detail_page" if self.state.bgg_selected else "bgg_page",
+                                     1 if ev.kind=="swipe_left" else -1,ev.x,ev.y)
+                return
             if (self.state.view_id==VIEW_FRAME and not self.state.launcher_open
                 and len(self.state.frame.mode.playlist)>1):
                 self._execute_action("photo","next" if ev.kind=="swipe_left" else "prev",ev.x,ev.y)

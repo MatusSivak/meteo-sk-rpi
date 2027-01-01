@@ -92,6 +92,13 @@ class MediaConfig:
 
 
 @dataclass
+class BoardGamesConfig:
+    token: str = ""
+    bestsellers: str = ""
+    imported_at: float = 0.0
+
+
+@dataclass
 class OrbitConfig:
     starlink_ids: list[int] = field(default_factory=lambda: [44714, 44718])
 
@@ -159,6 +166,7 @@ class AdminConfig:
 
 @dataclass
 class AppConfig:
+    boardgames: BoardGamesConfig = field(default_factory=BoardGamesConfig)
     updates: UpdateConfig = field(default_factory=UpdateConfig)
     admin: AdminConfig = field(default_factory=AdminConfig)
     location: LocationConfig = field(default_factory=LocationConfig)
@@ -211,7 +219,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -228,6 +236,9 @@ def _load_menu(display: DisplayConfig) -> None:
             order = DEFAULT_ORDER
         elif VIEW_HOME in order and display.start_view != VIEW_CLOCK:
             order = [v for v in order if v != VIEW_CLOCK]
+    # A full v5 menu gets the new app. Deliberately reduced menus stay reduced.
+    if version in (1, 2, 3, 4, 5) and VIEW_BGG not in order and set(order) >= set(range(25)) - {VIEW_CLOCK}:
+        order = order + [VIEW_BGG]
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:
@@ -240,6 +251,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     if cfg_path.exists():
         with cfg_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
+        _merge_dataclass(cfg.boardgames, data.get("boardgames"))
         _merge_dataclass(cfg.updates, data.get("updates"))
         _merge_dataclass(cfg.admin, data.get("admin"))
         _merge_dataclass(cfg.location, data.get("location"))
@@ -267,6 +279,15 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         cfg.media.genre = 0
     if not valid_shows(cfg.media.shows):
         cfg.media.shows = []
+    from .services.boardgames import imports
+    try:
+        imports(cfg.boardgames.bestsellers)
+    except ValueError:
+        cfg.boardgames.bestsellers = ""
+    if not isinstance(cfg.boardgames.token, str) or not cfg.boardgames.token.isprintable():
+        cfg.boardgames.token = ""
+    if type(cfg.boardgames.imported_at) not in (float,int):
+        cfg.boardgames.imported_at = 0.
     _load_menu(cfg.display)
     for obj, attr, low, high, default in (
         (cfg.traffic, "buffer", 0, 60, 5),

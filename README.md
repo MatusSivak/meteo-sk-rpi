@@ -140,3 +140,13 @@ The dialog polls for changed frames roughly every 400 ms while visible. The disp
 - **Swipe Down** (or double-tap empty space): Open the launcher. Swipe horizontally or tap **Denne**, **Počasie a obloha** or **Dom a zábava** to change groups.
 - Tap the time on **Domov** to open **Hodiny**. By default this detail is outside the swipe and auto-cycle sequence. The mobile **Menu** can enable a standalone clock or restore all three groups with **Použiť odporúčané menu**. Save and restart to apply.
 - **Long Press** (0.65 s): Context action (Camera rescan, Flight range, Tapo rescan, Spotify shuffle, Waste 14d/28d, Radar play/pause, Weather refresh).
+
+### Stolové hry (BoardGameGeek)
+
+V menu **Zábava → Stolové hry** na displeji a v portáli: Hotness (až 50), Bestsellers, detail hry (hráči, čas, hodnotenie, náročnosť, kategórie a mechaniky). V detailoch je odkaz/QR na BGG. Demo používa výlučne fiktívne hry.
+
+1. Získaj schválený token podľa [BGG XML API](https://boardgamegeek.com/using_the_xml_api). V súkromných webových Nastaveniach vlož token do API kľúčov, ulož a reštartuj. Token je iba v lokálnej konfigurácii, nie v portálových odpovediach.
+2. Hotness a vyžiadané detaily sa načítavajú z autorizovaného XML API2 s obmedzenou frekvenciou. Pri zlyhaní sa ukazuje stav.
+3. [BGG Bestsellers](https://boardgamegeek.com/trends/bestsellers) nie je zdokumentovaný XML API2 endpoint. Do Nastavenia → Stolové hry vlož skopírované odkazy v poradí (max. 50; môžeš použiť ID alebo URL, voliteľne `| názov`). Zoznam má označenie ručného importu a čas uloženia. Bez tokenu sa detaily nedoplnia. Nepoužívame neoficiálne BGG JSON endpointy ani automatické sťahovanie HTML.
+
+Súkromný nekomerčný dashboard; pri inom použití rešpektuj [licenčné podmienky BGG](https://boardgamegeek.com/wiki/page/XML_API_Terms_of_Use).
