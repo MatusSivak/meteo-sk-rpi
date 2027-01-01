@@ -58,7 +58,7 @@ def render_lan(canvas,s,hits):
         text(22,131,"MAC: "+(item["mac"] or "—"),13,M_TXT_SUB)
         text(22,152,"Výrobca: "+(item["vendor"] or "Nezistený"),13,M_TXT_SUB)
         text(22,173,"Odozva: "+(f"{item['ms']:.1f} ms" if item["ms"] is not None else "—"),13)
-        text(22,193,"Naposledy: "+dt.datetime.fromtimestamp(item["last"]).strftime("%d.%m. %H:%M"),13)
+        text(22,193,"Naposledy: "+(dt.datetime.fromtimestamp(item["last"]).strftime("%d.%m. %H:%M") if item["last"] else "—"),13)
         text(12,225,"Názov, ikona a história v mobilnom portáli.",13,M_TXT_SUB)
     else:
         for i,(label,n,color) in enumerate((("Online",p["online"],M_MINT),("Neodpovedá",p["missing"],M_AMBER),("Nové",p["new"],M_ACCENT))):

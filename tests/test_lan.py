@@ -51,6 +51,35 @@ class LanTests(unittest.TestCase):
             ping.assert_not_called()
         self.assertEqual(lan.manufacturer("02:11:22:33:44:55",{"021122":"Wrong"}),"")
 
+    def test_iproute2_filtered_output_omits_dev(self):
+        rows=[dict(dst="192.168.10.1",lladdr="00:11:22:33:44:55",state=["STALE"]),
+              dict(dst="192.168.10.3",lladdr="00:11:22:33:44:56",state=["REACHABLE"]),
+              dict(dev="wlan0",dst="192.168.10.4",lladdr="00:11:22:33:44:57",state=["REACHABLE"])]
+        self.assertEqual(lan.neighbors(rows,self.scope),{})
+        self.assertEqual(set(lan.neighbors(rows,self.scope,filtered=True)),{"192.168.10.1","192.168.10.3"})
+        with patch.object(lan,"ping",return_value=(False,None)) as ping,patch.object(lan,"ip_json",return_value=rows),patch.object(lan,"get_scope",return_value=self.scope):
+            key,net,gw,devices=lan.scan(self.scope,"",lambda:True,{})
+            self.assertEqual(set(x["ip"] for x in devices),{"192.168.10.1","192.168.10.2","192.168.10.3"})
+            self.assertEqual(ping.call_count,5)
+            router=next(r for r in devices if r["ip"]==gw)
+            self.assertFalse(router["confirmed"])
+            with tempfile.TemporaryDirectory() as root:
+                inv=lan.Inventory();inv.attach(Path(root)/"test.json",True)
+                inv.apply(key,net,gw,devices)
+                router=next(r for r in inv.snapshot()["devices"] if r["ip"]==gw)
+                self.assertEqual(router["state"],"unknown")
+                self.assertEqual(router["last"],0)
+                self.assertEqual(inv.snapshot()["online"],2)
+                self.assertEqual(inv.snapshot()["unknown"],1)
+                self.assertEqual(inv.snapshot()["new"],0)
+                with self.assertRaises(ValueError):lan.scan(self.scope,"different",lambda:True,{})
+
+    def test_missing_gateway_mac_retries_only_gateway_then_stops(self):
+        with patch.object(lan,"ping",return_value=(True,1.0)) as ping,patch.object(lan,"ip_json",return_value=[]):
+            with self.assertRaisesRegex(ValueError,"MAC adresa routera"):
+                lan.scan(self.scope,"",lambda:True,{})
+            self.assertEqual([x.args for x in ping.call_args_list],[("eth0","192.168.10.1")]*2)
+
     def test_history_new_mac_roaming_restart_and_reset(self):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"private.json"

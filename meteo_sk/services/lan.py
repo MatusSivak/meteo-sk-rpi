@@ -60,7 +60,7 @@ def get_scope():
     return local_scope(routes, ip_json("addr", "show"))
 
 
-def neighbors(rows, scope):
+def neighbors(rows, scope, *, filtered=False):
     interface, _, _, net = scope
     result = {}
     for row in rows:
@@ -70,7 +70,10 @@ def neighbors(rows, scope):
             states = row.get("state", [])
             if isinstance(states, str):
                 states = [states]
-            if (row.get("dev") == interface and ip in net and MAC.fullmatch(mac)
+            # iproute2 deliberately omits "dev" with a device-filtered dump
+            # (ip/ipneigh.c, print_neigh). The caller must attest it used that filter.
+            on_interface = row.get("dev") == interface or (filtered and "dev" not in row)
+            if (on_interface and ip in net and MAC.fullmatch(mac)
                     and mac not in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff")
                     and not set(states).intersection(("FAILED", "INCOMPLETE"))):
                 result[str(ip)] = (mac, "REACHABLE" in states)
@@ -130,10 +133,18 @@ def scan(scope, pin, enabled, vendors):
     if not enabled():
         raise InterruptedError
     gw_ok, gw_ms = ping(interface, gateway)
-    before = neighbors(ip_json("neigh", "show", "dev", interface), scope)
+    before = neighbors(ip_json("neigh", "show", "dev", interface), scope, filtered=True)
     gm, reachable = before.get(gateway, ("", False))
-    if not gm or not (gw_ok or reachable):
-        raise ValueError("Router sa nepodarilo overiť")
+    # A gateway may intentionally ignore ICMP. Its valid on-link MAC is
+    # enough to identify/pin the LAN; reachability is displayed separately.
+    if not gm:
+        if not enabled():
+            raise InterruptedError
+        gw_ok, gw_ms = ping(interface, gateway)
+        before = neighbors(ip_json("neigh", "show", "dev", interface), scope, filtered=True)
+        gm, reachable = before.get(gateway, ("", False))
+    if not gm:
+        raise ValueError("MAC adresa routera sa nepodarila zistiť")
     key = hashlib.sha256(f"{net}|{interface}|{gateway}|{gm}".encode()).hexdigest()[:24]
     if pin and pin != key:
         raise ValueError("Sieť sa zmenila; radar vypni, obnov sieť a zapni iba vo svojej sieti")
@@ -148,7 +159,7 @@ def scan(scope, pin, enabled, vendors):
             results.update(zip(group, pool.map(lambda ip: ping(interface, ip), group)))
     if not enabled() or get_scope() != scope:
         raise InterruptedError
-    after = neighbors(ip_json("neigh", "show", "dev", interface), scope)
+    after = neighbors(ip_json("neigh", "show", "dev", interface), scope, filtered=True)
     if after.get(gateway, ("", False))[0] != gm:
         raise ValueError("Router sa počas merania zmenil")
     names = local_names()
@@ -160,10 +171,11 @@ def scan(scope, pin, enabled, vendors):
     output = [dict(ip=own, mac=own_mac, hostname=socket.gethostname()[:80], vendor=manufacturer(own_mac,vendors), icon="computer", ms=None)]
     for ip, (ok, ms) in results.items():
         mac, fresh = after.get(ip, ("", False))
-        if not (ok or fresh):
+        confirmed = ok or fresh or (ip == gateway and reachable)
+        if not confirmed and ip != gateway:
             continue
         output.append(dict(ip=ip, mac=mac, hostname=names.get(ip, ""), vendor=manufacturer(mac, vendors),
-                           icon="router" if ip == gateway else "device", ms=ms))
+                           icon="router" if ip == gateway else "device", ms=ms, confirmed=confirmed))
     return key, str(net), gateway, output
 
 
@@ -287,18 +299,23 @@ class Inventory:
                         if ident not in self.rows:
                             old.update(mac=dev["mac"],icon=dev["icon"])
                             self.rows[ident]=old
+                confirmed = dev.get("confirmed", True)
                 row = self.rows.get(ident)
                 if row is None:
                     if len(self.rows)>=MAX_DEVICES:
                         continue
-                    row = dict(**dev,name="",first=now,last=now,state="online",misses=0,
-                               new=not baseline,events=[[now,"online"]])
+                    row = dict(**{k:v for k,v in dev.items() if k!="confirmed"},name="",first=now,last=now if confirmed else 0,
+                               state="online" if confirmed else "unknown",misses=0,
+                               new=not baseline,events=[[now,"online"]] if confirmed else [])
                     self.rows[ident] = row
                 else:
-                    if not row["events"] or row["events"][-1][1]!="online":
-                        self._event(row,now,"online")
-                    row.update(ip=dev["ip"],mac=dev["mac"],hostname=dev["hostname"],vendor=dev["vendor"],
-                               ms=dev["ms"],last=now,state="online",misses=0)
+                    row.update(ip=dev["ip"],mac=dev["mac"],hostname=dev["hostname"],vendor=dev["vendor"])
+                    if confirmed:
+                        if not row["events"] or row["events"][-1][1]!="online":
+                            self._event(row,now,"online")
+                        row.update(ms=dev["ms"],last=now,state="online",misses=0)
+                    else:
+                        row.update(ms=None,state="unknown")
             for ident,row in list(self.rows.items()):
                 if ident in seen:
                     continue
