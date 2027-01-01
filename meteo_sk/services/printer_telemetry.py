@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import concurrent.futures
 import json
+import math
 import os
 import select
 import socket
@@ -43,6 +44,15 @@ def _to_int(val: Any, default: int = 0) -> int:
     except (TypeError, ValueError):
         return default
 
+
+def _optional_layer(value):
+    """Distinguish unavailable telemetry from a legitimate layer zero."""
+    if type(value) is bool:return None
+    try:
+        n=float(value)
+        if math.isfinite(n) and n.is_integer() and 0<=n<=1000000:return int(n)
+    except (ValueError,TypeError,OverflowError):pass
+    return None
 
 def _clean_filename(raw: str) -> str:
     if not raw:
@@ -198,6 +208,7 @@ def apply_creality_payload(ps: PrinterStatus, data: dict[str, Any], now: float) 
     Returns True if a UI-significant field changed.
     """
     changed = False
+    prior_state,prior_name=ps.state,ps.filename
 
     if not ps.online:
         ps.online = True
@@ -250,11 +261,17 @@ def apply_creality_payload(ps: PrinterStatus, data: dict[str, Any], now: float) 
                 ps.time_elapsed_s = el
                 changed = True
 
+    # Do not let a previous print's layer value masquerade as fresh telemetry.
+    new_job=(ps.filename!=prior_name or (ps.state in ("printing","paused","preparing")
+             and prior_state not in ("printing","paused","preparing","offline")))
+    if new_job:
+        ps.layer=0;ps.total_layers=0;ps.layer_updated_at=0.
     if "layer" in data:
-        lay = max(0, _to_int(data["layer"], ps.layer))
-        if lay != ps.layer:
-            ps.layer = lay
-            changed = True
+        lay=_optional_layer(data["layer"])
+        if lay is not None:
+            if lay!=ps.layer:changed=True
+            ps.layer=lay
+            ps.layer_updated_at=now
 
     for key in ("TotalLayer", "totalLayer"):
         if key in data:
@@ -569,18 +586,25 @@ class PrinterTelemetryWorker:
                     left_s = 0
 
                 info = pstats.get("info", {}) or {}
-                layer = _to_int(info.get("current_layer") or vsd.get("layer") or 0, 0)
+                raw_layer=info.get("current_layer")
+                if raw_layer is None:raw_layer=vsd.get("layer")
+                layer=_optional_layer(raw_layer)
                 total_layers = _to_int(info.get("total_layer") or vsd.get("layer_count") or 0, 0)
 
                 with self.state.lock:
                     ps = self.state.printer_status
+                    new_job=(ps.filename!=_clean_filename(raw_fn) or
+                             (norm_state in ("printing","paused","preparing") and
+                              ps.state not in ("printing","paused","preparing","offline")))
+                    if new_job:ps.layer=0;ps.layer_updated_at=0.
                     ps.online = True
                     ps.state = norm_state
                     ps.filename = _clean_filename(raw_fn)
                     ps.progress = prog_pct
                     ps.time_elapsed_s = elapsed
                     ps.time_left_s = left_s
-                    ps.layer = layer
+                    if layer is not None:
+                        ps.layer=layer;ps.layer_updated_at=time.time()
                     ps.total_layers = total_layers
                     ps.nozzle_temp = _to_float(ext.get("temperature", 0.0))
                     ps.nozzle_target = _to_float(ext.get("target", 0.0))
