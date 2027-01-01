@@ -114,7 +114,7 @@ def refresh_media(cfg: MediaConfig, state: AppState) -> bool:
 
     with state.lock:
         state.media = groups
-        if len(groups[state.media_tab]) <= 5:
+        if not state.media_weekly and len(groups[state.media_tab]) <= 5:
             state.media_page = 0
         state.media_updated = time.time()
         state.media_status = ""

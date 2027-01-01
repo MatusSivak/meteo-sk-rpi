@@ -15,8 +15,8 @@ from PIL import Image
 
 from . import constants as c
 from .config import load_config, merge
-from .presentation import home_priorities, view_freshness
-from .services import cinema, commute, weather, boardgames
+from .presentation import home_priorities, view_freshness, freshness
+from .services import cinema, commute, weather, boardgames, weekly
 from .services.frame import STORAGE_ERRORS
 
 
@@ -148,6 +148,10 @@ def overview(s, view, enabled, hours=24):
     if view == c.VIEW_MEDIA:
         data["chart"] = [[asdict(x) for x in group] for group in s.media]
         data["previous"] = s.previous_chart
+        data["weekly"] = dict(charts=[[asdict(x) for x in group] for group in s.weekly_titles],
+                              at=list(s.weekly_at),status=list(s.weekly_status),configured=s.weekly_configured,
+                              freshness=[dict(text="Ukážka",tone="muted") if s.demo else freshness(s.weekly_at[i],now,weekly.MAX_AGE,bool(s.weekly_status[i])) for i in range(2)],
+                              imdb_charts=list(weekly.IMDB_CHARTS),demo=s.demo)
     if view == c.VIEW_FUEL:
         data["fuel"] = [(day.isoformat(), petrol, diesel) for day, petrol, diesel in s.fuel_data]
     if view == c.VIEW_FLIGHTS:
@@ -228,7 +232,9 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_COMICS and action == "refresh":
+    if view == c.VIEW_MEDIA and action == "weekly_refresh":
+        weekly.request(s)
+    elif view == c.VIEW_COMICS and action == "refresh":
         s.comics.refresh_request()
     elif view == c.VIEW_TIMELAPSE and action in ("delete_clip","retry_clip"):
         try:
@@ -372,6 +378,11 @@ def register(routes, state, display, path, body):
                 command(state, view, data)
         return web.json_response({})
 
+    @routes.get("/api/portal/{view}/tmdb-logo")
+    async def tmdb_logo(req):
+        if view_id(req)!=c.VIEW_MEDIA:raise web.HTTPNotFound()
+        return web.FileResponse(Path(__file__).with_name("assets")/"tmdb-logo.png")
+
     @routes.get("/api/comics/{ident}")
     async def comic_image(req):
         ident=req.match_info["ident"]
@@ -414,13 +425,21 @@ def register(routes, state, display, path, body):
     @routes.get("/api/portal/{view}/detail")
     async def detail(req):
         series, index = req.query.get("series"), req.query.get("index", "")
-        if view_id(req) != c.VIEW_MEDIA or series not in ("0", "1") or not re.fullmatch("[0-9]{1,2}", index):
+        period=req.query.get("period","48h")
+        if view_id(req) != c.VIEW_MEDIA or series not in ("0", "1") or period not in ("48h","week") or not re.fullmatch("[0-9]{1,2}", index):
             raise web.HTTPBadRequest()
         with state.lock:
-            group = state.media[int(series)]
-            if int(index) >= len(group):
-                raise web.HTTPNotFound()
-            item = group[int(index)]
+            if period=="week":
+                ident=req.query.get("id","")
+                if not re.fullmatch("[0-9]{1,10}",ident):raise web.HTTPBadRequest()
+                group=state.weekly_titles[int(series)]
+                item=next((x for x in group if x.tmdb_id==int(ident)),None)
+                if item is None:raise web.HTTPNotFound()
+            else:
+                group = state.media[int(series)]
+                if int(index) >= len(group):
+                    raise web.HTTPNotFound()
+                item = group[int(index)]
         if detail_lock.locked():
             raise web.HTTPConflict()
         async with detail_lock:
@@ -430,7 +449,7 @@ def register(routes, state, display, path, body):
             except Exception:
                 raise web.HTTPBadGateway()
             result = {k: info.get(k) for k in ("title", "year", "runtime", "genres", "desc", "providers",
-                                                "source", "rating", "trailer")}
+                                                "source", "rating", "trailer", "imdb_url")}
             if info.get("cover"):
                 result["cover"] = base64.b64encode(jpeg(info["cover"])).decode()
         return web.json_response(result)

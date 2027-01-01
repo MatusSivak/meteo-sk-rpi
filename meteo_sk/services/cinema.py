@@ -47,17 +47,22 @@ def best(rows, item, series):
 def from_tmdb(item, series, key):
     kind = "tv" if series else "movie"
     params = dict(api_key=key, language="sk-SK")
-    search = {"query": item.title}
-    if not series and item.detail.isdigit():
-        search["primary_release_year"] = item.detail
-    matches = get_json(f"{TMDB}/search/{kind}", **params, **search)
-    mid = int(best(matches["results"], item, series)["id"])
+    if item.tmdb_id:
+        # Weekly items are already identified exactly. Never fuzzy-match them.
+        mid=item.tmdb_id
+    else:
+        search = {"query": item.title}
+        if not series and item.detail.isdigit():
+            search["primary_release_year"] = item.detail
+        matches = get_json(f"{TMDB}/search/{kind}", **params, **search)
+        mid = int(best(matches["results"], item, series)["id"])
     obj = get_json(
         f"{TMDB}/{kind}/{mid}",
         **params,
-        append_to_response="videos,watch/providers,translations",
+        append_to_response="videos,watch/providers,translations,external_ids",
         include_video_language="sk,cs,en",
     )
+    if item.tmdb_id and obj.get("id")!=mid:raise ValueError("Unexpected TMDB title ID")
     descriptions = {
         v["iso_639_1"]: v["data"].get("overview") for v in obj.get("translations", {}).get("translations", [])
     }
@@ -65,14 +70,20 @@ def from_tmdb(item, series, key):
     region = obj.get("watch/providers", {}).get("results", {}).get("SK", {})
     providers = [p["provider_name"] for p in region.get("flatrate", [])]
     trailer = next(
-        (t["key"] for t in obj["videos"]["results"] if t["site"] == "YouTube" and t["type"] == "Trailer"), ""
+        (t["key"] for t in obj.get("videos",{}).get("results",[]) if t["site"] == "YouTube" and t["type"] == "Trailer"), ""
     )
     poster = obj.get("poster_path") or ""
     runtime = obj.get("runtime") or next(iter(obj.get("episode_run_time", [])), 0)
+    imdb_id=(obj.get("external_ids") or {}).get("imdb_id") or obj.get("imdb_id")
+    imdb_url=f"https://www.imdb.com/title/{imdb_id}/" if isinstance(imdb_id,str) and re.fullmatch(r"tt[0-9]{7,12}",imdb_id) else ""
+    if item.tmdb_id and not imdb_url:
+        from .weekly import imdb_search
+        imdb_url=imdb_search(item)
     return dict(
+        imdb_url=imdb_url,
         title=obj.get("title") or obj["name"],
         year=(obj.get("release_date") or obj.get("first_air_date") or "")[:4],
-        genres=[g["name"] for g in obj["genres"]],
+        genres=[g["name"] for g in obj.get("genres",[])],
         desc=desc,
         source="TMDB",
         providers=providers,
@@ -130,7 +141,13 @@ def lookup(item, series, key, hour):
         try:
             return prepare(from_tmdb(item, series, key))
         except Exception:
-            pass
+            if not item.tmdb_id:
+                pass
+    if item.tmdb_id:
+        from .weekly import imdb_search
+        return prepare(dict(title=item.title,year=item.detail,genres=[],desc="Detail TMDB dočasne nedostupný.",
+                            source="TMDB",providers=[],runtime="",rating=item.rating,trailer="",poster="",
+                            imdb_url=imdb_search(item)))
     return prepare(from_cinemeta(item, series))
 
 

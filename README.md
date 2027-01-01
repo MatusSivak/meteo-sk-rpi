@@ -235,3 +235,11 @@ name or history is sent to any external service.
 ### Komiksy a karikatúry
 
 V sekcii **Zábava → Komiksy** sú najnovšie publikované kresby Shootyho, Danglára, Cyanide & Happiness (Explosm), xkcd a SMBC. Používajú sa výhradne verejné RSS kanály vydavateľov, bez API kľúča, účtu či scrapovania článkov. Ťukni na kresbu pre fullscreen bez ovládacích prvkov, ďalším ťuknutím sa vráť. Vodorovné potiahnutie zmení komiks a obnoví ovládanie; dlhý komiks sa číta zvislým posunom. QR vedie na pôvodný článok. Mobilný portál využíva fullscreen prehliadača, ak ho podporuje, inak celú plochu aplikácie. Denník N poskytuje náhľady 450×300; plné kresby sú na stránkach vydavateľa. Zdroje sa obnovujú každé tri hodiny, pri chybách skôr; staršie kresby majú skutočný dátum publikovania. História obsahuje maximálne 16 položiek na zdroj počas behu, obrázky sú len v obmedzenej pamäťovej cache, nie v repozitári. Autorské práva zostávajú autorom; xkcd je pod [CC BY-NC 2.5](https://creativecommons.org/licenses/by-nc/2.5/).
+
+### Týždenný TOP 10
+
+V **Filmy a seriály → 7 dní** sú dva samostatné rebríčky (filmy a seriály) z oficiálneho TMDB Trending API za posledných sedem dní, s hodnotením TMDB a aktualizáciou každé tri hodiny. Používa existujúci súkromný kľúč TMDB v3 (Nastavenia → API kľúče); ak chýba, aplikácia ho neobchádza. Pôvodný 48-hodinový prehľad ostáva nezmenený. Detaily používajú presné TMDB ID a z jeho external_ids otvoria IMDb titul (ak ID chýba, dostupné je jasne označené IMDb vyhľadávanie). QR/odkazy na oficiálne IMDb rebríčky sú samostatné; TMDB poradie nie je vydávané za IMDb rebríček.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. [The Movie Database](https://www.themoviedb.org/).
+
+Logo TMDB: Travis Bell, [pôvodný schválený znak TMDB](https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg), [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). SVG zachovaný bez zmien; PNG je iba rasterizovaná verzia v pôvodnom pomere strán a farbách pod rovnakou licenciou. Trademark patrí TMDB.
