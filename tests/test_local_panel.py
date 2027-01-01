@@ -175,7 +175,7 @@ class LocalServicesTest(unittest.TestCase):
             admin.merge(p, {"display.views": [2, 1], "display.start_view": 2})
             self.assertEqual(load_config(p).display.views, [2, 1])
             admin.merge(p, {"display.views": list(range(19))})
-            self.assertEqual(len(load_config(p).display.views), 26)
+            self.assertEqual(len(load_config(p).display.views), 27)
             admin.merge(p, {"display.menu_version": 2})
             self.assertEqual(len(load_config(p).display.views), 19)
 

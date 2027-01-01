@@ -69,9 +69,9 @@ class BoardGamesTest(unittest.TestCase):
 
     def test_old_full_menu_and_deliberately_hidden(self):
         with tempfile.TemporaryDirectory() as root:
-            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i!=c.VIEW_BGG]
+            path=Path(root)/"config.json";old=[i for i in c.DEFAULT_ORDER if i not in (c.VIEW_BGG,c.VIEW_CHESS)]
             merge(path,{"display.views":old,"display.menu_version":5})
-            self.assertEqual(load_config(path).display.views,old+[c.VIEW_BGG])
+            self.assertEqual(load_config(path).display.views,old+[c.VIEW_BGG,c.VIEW_CHESS])
             merge(path,{"display.views":[19,8],"display.menu_version":5})
             self.assertEqual(load_config(path).display.views,[19,8])
             merge(path,{"display.views":old,"display.menu_version":c.MENU_VERSION})

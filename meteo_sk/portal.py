@@ -131,6 +131,8 @@ def overview(s, view, enabled, hours=24):
         data["notes"] = list(s.tonight_notes)
     if view == c.VIEW_RELEASES:
         data["releases"] = [[asdict(x) for x in group] for group in s.releases]
+    if view == c.VIEW_CHESS:
+        data["chess"] = dict(s.chess.snapshot(),demo=s.demo)
     if view == c.VIEW_BGG:
         data["boardgames"] = [[boardgames.public_game(s.bgg_games[i],s.bgg_covers) for i in ids if i in s.bgg_games] for ids in s.bgg_lists]
         data["bgg"] = dict(configured=s.bgg_configured,status=s.bgg_status,hot_at=s.bgg_at,best_at=s.bgg_imported_at,demo=s.demo)
@@ -217,7 +219,19 @@ def picture(s, view, index, lightning):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_BGG and action == "details":
+    if view == c.VIEW_CHESS and action == "chess":
+        snapshot=s.chess.snapshot()
+        kind=data.get("kind");value=data.get("value")
+        if not snapshot.get("available") or data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
+            raise web.HTTPConflict()
+        if kind not in ("square","promote","hint","reveal","reset"):
+            raise web.HTTPBadRequest()
+        if kind=="square" and (type(value) is not int or not 0<=value<64):
+            raise web.HTTPBadRequest()
+        if kind=="promote" and value not in snapshot["promotions"]:
+            raise web.HTTPBadRequest()
+        s.chess.command(kind,value);s.chess_wake.set()
+    elif view == c.VIEW_BGG and action == "details":
         ident=data.get("id")
         if type(ident) is not int or not boardgames.request(s,ident):
             raise web.HTTPNotFound()

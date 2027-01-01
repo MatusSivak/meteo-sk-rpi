@@ -219,7 +219,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -239,6 +239,8 @@ def _load_menu(display: DisplayConfig) -> None:
     # A full v5 menu gets the new app. Deliberately reduced menus stay reduced.
     if version in (1, 2, 3, 4, 5) and VIEW_BGG not in order and set(order) >= set(range(25)) - {VIEW_CLOCK}:
         order = order + [VIEW_BGG]
+    if version in (1,2,3,4,5,6) and VIEW_CHESS not in order and set(order) >= set(range(26)) - {VIEW_CLOCK}:
+        order=order+[VIEW_CHESS]
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:

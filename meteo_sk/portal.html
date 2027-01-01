@@ -192,6 +192,23 @@ nav a.active svg{filter:none}
 .game-description{margin:12px 0;line-height:1.6;overflow-wrap:anywhere}
 .game-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 15px}
 .game-tags span{padding:5px 9px;border:1px solid var(--line);border-radius:12px;font-size:12px;color:#d4e5f7}
+
+.chess-layout{display:grid;gap:14px;max-width:740px;margin:auto}
+.chess-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border:3px solid #293d45;border-radius:8px;overflow:hidden;touch-action:manipulation;user-select:none}
+.chess-square{position:relative;display:grid;place-items:center;aspect-ratio:1;min-height:0;padding:0;border:0;border-radius:0;font:inherit;line-height:1;background:#dcd6bc;opacity:1}
+.chess-square.dark{background:#56877d}.chess-square.last{background:#c9ae4b}.chess-square.hint{background:#82d395}.chess-square.wrong{background:#cf7977}.chess-square.selected{background:#51b2c5;box-shadow:inset 0 0 0 2px #0e4b56}
+.chess-square:disabled{opacity:1;cursor:default}.chess-square:focus-visible{outline:2px solid #164f62;outline-offset:-2px;z-index:1}
+.chess-piece{font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2",serif;font-size:clamp(23px,9vw,54px);line-height:1;z-index:1;text-shadow:0 1px 1px #0005}
+.chess-piece.white{color:#fff4d8;-webkit-text-stroke:1px #374347}
+.chess-piece.black{color:#18232b;-webkit-text-stroke:.5px #e1e9d8}
+.chess-square .destination{width:24%;height:24%;background:#204b4480;border-radius:50%;position:absolute}
+.chess-square .capture{position:absolute;inset:2px;border:3px solid #204b44b0;border-radius:8px}
+.chess-square small{position:absolute;color:#1b3d3a;font-size:clamp(8px,2vw,12px);font-weight:750;line-height:1;z-index:2}
+.rank-label{left:2px;top:2px}.file-label{right:2px;bottom:2px}
+.chess-turn{font-size:20px;margin:12px 0;color:var(--a)}.chess-message{min-height:28px;margin:12px 0;font-weight:650}.chess-message.wrong-text{color:#ff9b94}
+.chess-promote{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.chess-promote button{font-size:28px}
+.chess-control .actions{margin-top:8px}
+@media(min-width:650px){.chess-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
 </style>
 </head>
 <body>

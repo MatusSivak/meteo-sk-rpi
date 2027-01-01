@@ -150,3 +150,9 @@ V menu **Zábava → Stolové hry** na displeji a v portáli: Hotness (až 50), 
 3. [BGG Bestsellers](https://boardgamegeek.com/trends/bestsellers) nie je zdokumentovaný XML API2 endpoint. Do Nastavenia → Stolové hry vlož skopírované odkazy v poradí (max. 50; môžeš použiť ID alebo URL, voliteľne `| názov`). Zoznam má označenie ručného importu a čas uloženia. Bez tokenu sa detaily nedoplnia. Nepoužívame neoficiálne BGG JSON endpointy ani automatické sťahovanie HTML.
 
 Súkromný nekomerčný dashboard; pri inom použití rešpektuj [licenčné podmienky BGG](https://boardgamegeek.com/wiki/page/XML_API_Terms_of_Use).
+
+### Šachová úloha dňa (Lichess)
+
+V **Zábava → Šachy** je oficiálna denná úloha z [Lichess](https://lichess.org/training/daily), načítaná cez [verejné API](https://lichess.org/api#tag/Puzzles/operation/apiPuzzleDaily) bez registrácie. Figurky a cieľové polia sa vyberajú dotykom, orientácia je podľa riešiacej farby. Správny ťah automaticky zahrá publikovanú odpoveď súpera; nápoveda zvýrazní figúrku a následne cieľ. Možnosť „Ukáž ťah” označí použitie riešenia.
+
+Úloha a lokálny priebeh sa zdieľajú medzi displejom a prihláseným portálom. Ukladajú sa do súkromného súboru `.chess-daily.json` vedľa lokálnej aplikačnej cache. Pri výpadku ostáva posledná overená úloha a je takto označená. Nová úloha automaticky vynuluje priebeh. Výsledky sa **neposielajú** na Lichess a nemenia Lichess rating. Nepribudla žiadna produkčná závislosť.
