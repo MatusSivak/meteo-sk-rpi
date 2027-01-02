@@ -181,7 +181,8 @@ class LocalDashboard:
         self.cfg=load_config(self.path)
         self.cfg.cache_path=str(self.root/".cache.json")
         self.cfg.admin.enabled=False
-        self.cfg.display.views=list(c.DEFAULT_ORDER)
+        self.order=[v for v in c.DEFAULT_ORDER if v!=c.VIEW_TV]
+        self.cfg.display.views=list(self.order)
         self.state=AppState(start_view=c.VIEW_HOME)
         self.state.frame=PhotoFrame(self.root)
         self.scheduler=AndroidScheduler(self.cfg,LocalCache(self.cfg.cache_path),self.state)
@@ -214,16 +215,16 @@ class LocalDashboard:
         merge(self.path,change)
 
     def menu(self):
-        return dict(pages=c.app_pages(c.DEFAULT_ORDER),names=c.VIEW_NAMES,place=self.state.place_name,
-                    favorites=c.favorite_views(c.DEFAULT_ORDER,self.cfg.display.favorites),standalone=True)
+        return dict(pages=c.app_pages(self.order),names=c.VIEW_NAMES[:c.VIEW_TV],place=self.state.place_name,
+                    favorites=c.favorite_views(self.order,self.cfg.display.favorites),standalone=True)
 
     def page(self,view,hours):
         s=self.state
-        if view not in c.DEFAULT_ORDER and view!=c.VIEW_CLOCK:raise web.HTTPNotFound()
+        if view not in self.order and view!=c.VIEW_CLOCK:raise web.HTTPNotFound()
         with s.lock:
             s.view_id=view
             portal.watch(s,view)
-            page=portal.overview(s,view,c.DEFAULT_ORDER,hours)
+            page=portal.overview(s,view,self.order,hours)
         if view==c.VIEW_CAMERA and not self.cfg.camera.ip:page["localHint"]="Nastav priamu IP kameru (Nastavenia aplikácie)."
         if view==c.VIEW_PRINTER_CAM and not self.cfg.printer_camera.stream_url:page["localHint"]="Nastav priamy JPEG/MJPEG zdroj. Pi/go2rtc nie je potrebný, no kamera musí poskytovať vlastný HTTP stream."
         if view==c.VIEW_TAPO and not self.cfg.tapo.plug_ips:page["localHint"]="Nastav IP adresy zásuviek a Tapo účet."
@@ -248,7 +249,7 @@ class LocalDashboard:
                 m=re.fullmatch(r"/api/portal/(\d{1,2})",p)
                 if not m: return response(403)
                 view=int(m[1]); data=json.loads(body)
-                if view not in c.DEFAULT_ORDER or not isinstance(data,dict):return response(400)
+                if view not in self.order or not isinstance(data,dict):return response(400)
                 if view==c.VIEW_LAN and data.get("action")=="enable":
                     if type(data.get("enabled")) is not bool:return response(400)
                     s.lan.toggle(data["enabled"])
@@ -265,7 +266,7 @@ class LocalDashboard:
             m=re.fullmatch(r"/api/portal/(\d{1,2})(?:/(image|detail|tmdb-logo))?",p)
             if m:
                 view=int(m[1]); kind=m[2]
-                if not (view in c.DEFAULT_ORDER or view==c.VIEW_CLOCK):return response(404)
+                if not (view in self.order or view==c.VIEW_CLOCK):return response(404)
                 if kind is None:
                     hours=int(q.get("hours",24))
                     if hours not in (1,6,24,168,720):return response(400)

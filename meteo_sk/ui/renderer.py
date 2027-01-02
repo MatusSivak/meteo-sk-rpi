@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
-    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_LAN, VIEW_COMICS, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
+    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_LAN, VIEW_COMICS, VIEW_TV, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -70,6 +70,7 @@ from .views.sokoban_view import render_sokoban
 from .views.timelapse_view import render_timelapse
 from .views.lan_view import render_lan
 from .views.comics_view import render_comics
+from .views.tv_view import render_tv
 from ..services.boardgames import request as request_bgg
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
@@ -110,7 +111,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE, M_TEAL, M_CORAL,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE, M_TEAL, M_CORAL, M_PURPLE,
 ]
 
 
@@ -200,6 +201,10 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
         for offset in (-6, 0, 6):
             d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
+    elif vid == VIEW_TV:
+        d.rounded_rectangle((cx-10,cy-7,cx+10,cy+6),radius=3,outline=col,width=2)
+        d.line((cx-6,cy+9,cx+6,cy+9),fill=col,width=2)
+        d.polygon([(cx-3,cy-4),(cx+4,cy),(cx-3,cy+4)],fill=col)
     elif vid == VIEW_COMICS:
         d.rounded_rectangle((cx-10,cy-8,cx+10,cy+5),radius=4,outline=col,width=2)
         d.line((cx-4,cy+5,cx-7,cy+10,cx+1,cy+5),fill=col,width=2)
@@ -287,7 +292,7 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         if active:
             draw_glass_surface(canvas, (left + 3, 43, right - 3, 87), radius=12,
                                fill=(*M_MINT, 25), border=(*M_MINT, 85), shadow=False)
-        draw_text(draw, ((left + right) // 2, 65), name, 14, color, "semibold", "mm")
+        draw_text(draw, ((left + right) // 2, 65), name, 12 if page_count>4 else 14, color, "semibold", "mm")
         draw.rounded_rectangle((left + 5, 85, right - 5, 87), 1,
                                fill=M_MINT if active else (48, 65, 81))
         hits.append(HitZone(left, 42, right - 1, 92, "launcher_tab", i))
@@ -352,6 +357,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic(), self.favorites)
+        elif vid == VIEW_TV:
+            render_tv(canvas,self.state,hits)
         elif vid == VIEW_COMICS:
             render_comics(canvas,self.state,hits)
         elif vid == VIEW_LAN:
@@ -739,6 +746,18 @@ class UIController:
             self.state.traffic_wake.set()
             self.state.releases_wake.set()
             self.state.orbit_wake.set()
+            return True
+        if action in ("tv_group","tv_page","tv_select"):
+            from ..services.tvguide import GROUPS, CHANNELS
+            with self.state.lock:
+                s=self.state
+                if action=="tv_group" and type(payload) is int and 0<=payload<len(GROUPS):
+                    s.tv_group=payload;s.tv_page=0;s.tv_selected=None
+                elif action=="tv_page" and type(payload) is int:
+                    s.tv_page=max(0,min(s.tv_page+payload,(len(GROUPS[s.tv_group][1])-1)//8));s.tv_selected=None
+                elif action=="tv_select" and (payload is None or payload in CHANNELS):
+                    s.tv_selected=payload
+                s.generation+=1
             return True
         if action in (
             "lightning",

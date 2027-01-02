@@ -229,7 +229,7 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, VIEW_LAN, VIEW_TAPO, VIEW_COMICS, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, VIEW_LAN, VIEW_TAPO, VIEW_COMICS, VIEW_TV, favorite_views
 
     order, version = display.views, display.menu_version
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
@@ -261,6 +261,8 @@ def _load_menu(display: DisplayConfig) -> None:
         order=order[:index]+[VIEW_LAN]+order[index:]
     if version in range(1,11) and VIEW_COMICS not in order and set(order) >= set(range(30)) - {VIEW_CLOCK}:
         order=order+[VIEW_COMICS]
+    if version in range(1,12) and VIEW_TV not in order and set(order) >= set(range(31)) - {VIEW_CLOCK}:
+        order=order+[VIEW_TV]
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:

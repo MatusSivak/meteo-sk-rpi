@@ -99,10 +99,11 @@ const paths=[
  'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h4m4 0h8M8 4h4v4H8zM14 10h4v4h-4zM8 16h4v4H8z',
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
- 'M3 4h18v13H3zM12 17v4M8 21h8'
+ 'M3 4h18v13H3zM12 17v4M8 21h8',
+ 'M3 5h18v13H3zM9 21h6M10 9l5 3-5 3z'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd','#ff9386'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?31:i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd','#ff9386','#b5a0fc'];
+const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?31:i===31?36:i]}"/></svg>`;
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -998,6 +999,25 @@ function quietComics(d){
 function quietIsMedia(d){
  return ((view===0||view===1)&&Boolean(d.camera))||((view===12||view===13)&&Boolean(d.frames?.length))||(view===14&&Boolean(d.satellite))||(view===24&&Boolean(d.album?.ids?.length))||(view===30&&Boolean(currentComic(d)[1]?.ready));
 }
+function tvGuide(d){
+ const tv=d.tv,group=tv?.groups?.[tab]||tv?.groups?.[0];
+ if(!group)return empty('TV program zatiaľ nie je dostupný.');
+ const now=d.at||Date.now()/1000;
+ return h`${tabs(tv.groups.map(g=>g.label))}
+ ${tv.error?note(tv.error):''}
+ <div class="grid tv-grid">${group.rows.map(r=>{
+ const current=r.title&&r.start<=now&&now<r.stop;
+ const rating=current&&r.rating&&r.rating.value?r.rating:null;
+ const score=rating?href(rating.url,h`<span class="tv-rating">${rating.source} ${rating.value}/10</span>`):'';
+ return h`<div class="tv-station"><div class="between"><strong>${r.channel}</strong>${score}</div>
+ <div class="tv-title">${current?(r.csfd?href(r.csfd,r.title):r.title):'Program nedostupný'}</div>
+ ${current?h`<div class="between"><small>${date(r.start)} – ${date(r.stop)}</small><small>${Math.ceil((r.stop-now)/60)} min</small></div>
+ <progress max="1" value="${Math.max(0,Math.min(1,(now-r.start)/(r.stop-r.start)))}" aria-label="Priebeh vysielania"></progress>`:''}</div>`;
+ })}</div>
+ ${note('EPGShare01 · prehľad vysielania práve teraz. Dostupnosť staníc závisí od tvojho balíka.')}
+ <div class="actions">${external(tv.guide,'CANAL+ / Skylink Live TV')}${external(tv.source,'Zdroj EPGShare01')}</div>`;
+}
+
 function render(d){
  switch(view){
  case 19:return quietDisplay()?quietHome(d):landscapeMode()?displayHome(d):home(d);
@@ -1034,6 +1054,7 @@ function render(d){
  case 28:return h`${timelapse(d)}${d.localHint?note(d.localHint):''}`;
  case 29:return d.localHint?empty(d.localHint):lan(d);
  case 30:return quietDisplay()?quietComics(d):comics(d);
+ case 31:return tvGuide(d);
  default:return apps();
  }
 }
@@ -1257,7 +1278,7 @@ function shell(){
  $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(33,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
- <div class="tools">${kiosk?h`<span id="display-freshness"></span><span id="display-pager" class="display-pager" hidden></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${quietDisplay()&&view!==APPS?h`<a href="#99" aria-label="Všetky aplikácie">${icon(31)}</a>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
+ <div class="tools">${kiosk?h`<span id="display-freshness"></span><span id="display-pager" class="display-pager" hidden></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${quietDisplay()&&view!==APPS?h`<a href="#99" aria-label="Všetky aplikácie">${icon(APPS)}</a>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
  <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Nastavenia aplikácie">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
@@ -1329,7 +1350,7 @@ async function refresh(){
  }finally{
   clearTimeout(timeout);
   if(job===request){
-   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000,30:3000})[view]||15000;
+   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000,30:3000,31:15000})[view]||15000;
    timer=setTimeout(refresh,$('#offline').hidden?delay:4500);
   }
  }

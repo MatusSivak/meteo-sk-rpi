@@ -52,6 +52,8 @@ def view_freshness(s, view, now=None):
     if view == c.VIEW_TRAFFIC:
         stamps = [t.at for t in s.routes.values() if t.at is not None]
         return freshness(max(stamps, default=0), now, 1800, s.routes_error)
+    if view == c.VIEW_TV:
+        return freshness(s.tv_at,now,12*3600,s.tv_error)
     if view == c.VIEW_MEDIA:
         return freshness(s.media_updated, now, 7200)
     if view == c.VIEW_RELEASES:

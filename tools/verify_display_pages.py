@@ -10,8 +10,10 @@ from main import _populate_demo_state
 from meteo_sk.state import AppState
 from meteo_sk import portal, constants as c
 s=AppState();_populate_demo_state(s)
-fixture={'menu':{'pages':c.app_pages(c.DEFAULT_ORDER),'names':c.VIEW_NAMES,'place':s.place_name,'favorites':c.DEFAULT_FAVORITES},
-         'views':{str(i):portal.overview(s,i,c.DEFAULT_ORDER) for i in range(c.VIEW_COUNT)}}
+verify_order=[v for v in c.DEFAULT_ORDER if v!=c.VIEW_TV or not (os.environ.get('METEO_QUIET') or os.environ.get('METEO_APK'))]
+verify_views=[i for i in range(c.VIEW_COUNT) if i in verify_order or i==c.VIEW_CLOCK]
+fixture={'menu':{'pages':c.app_pages(verify_order),'names':c.VIEW_NAMES[:max(verify_views)+1],'place':s.place_name,'favorites':c.DEFAULT_FAVORITES},
+         'views':{str(i):portal.overview(s,i,verify_order) for i in verify_views}}
 
 f=fixture['views']
 # Real markup using synthetic populated edge-case data.
@@ -49,7 +51,7 @@ with sync_playwright() as pw:
   quiet='true' if os.getenv('METEO_QUIET') else 'false'
   pg.add_init_script(legacy+'window.MeteoNative={displayMode:()=>true,standaloneMode:()=>'+quiet+',rememberView:()=>{}}')
   pg.goto('https://dashboard.meteosk.invalid/portal');pg.evaluate('(fixture)=>{window.fixture=fixture;menu=fixture.menu;ids=menu.pages.flatMap(p=>p[1]);}',fixture)
-  for v in [19,*[i for i in range(31) if i!=19],99]:
+  for v in [19,*[i for i in verify_views if i!=19],99]:
    for t in ([0,1] if v in [15,25,30] else [0]):
     expected=pg.evaluate('([v,t])=>{view=v;tab=t;data=fixture.views[v]||{};radarIndex=0;lightning=true;cameraFull=false;bggFocus=null;mediaWeek=v===15;displayPageKey="";shell();const e=document.createElement("div");e.innerHTML=render(data).value;const keys=[...e.querySelectorAll("button,a,input")].map(x=>x.outerHTML);paint();return keys}',[v,t])
     pg.wait_for_timeout(30)

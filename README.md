@@ -44,7 +44,8 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 23 | **Večer** | Slovak subscription movie picks via TMDB and JustWatch, upcoming episodes only for explicitly followed TVmaze shows |
 | 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
 | 29 | **Sieťový radar** | Opt-in private LAN inventory, ICMP response time, device labels, new-device notices and local change history |
-| — | **Rýchle Menu** | 29 default apps in four tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
+| 31 | **TV program** | Current-only television listings for 57 selected Slovak/Czech/film/sports channels, via [EPGShare01](https://epgshare01.online/). Progress, optional verified IMDb/TMDB scores, and source links. Actual availability depends on your CANAL+/Skylink package. No streams or account credentials. |
+| — | **Rýchle Menu** | 31 default apps in five tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
 
 Plus:
 - **Obľúbené skratky:** až štyri spoločné skratky na Domove a vo webovom portáli. V mobilnej správe **Menu** označ hviezdičky pri aplikáciách, ulož a reštartuj. Skryté aplikácie nie sú dostupné ako skratky.

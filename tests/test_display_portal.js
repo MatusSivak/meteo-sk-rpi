@@ -17,7 +17,7 @@ assert(render(data).value.includes('data-clock'));
 shell();paint();
 assert(cls.has('display-mode'));assert(content['data-display-view']==='19');
 assert(!content.innerHTML.includes('Zobraziť na Pi'));
-for(let i=0;i<31;i++){
+for(let i=0;i<fixture.menu.names.length;i++){
  view=i;tab=0;data=fixture.views[i];radarIndex=0;lightning=true;
  const markup=render(data).value;assert(markup.length>0,'empty '+i);
 }
@@ -30,5 +30,5 @@ assert(String(location.hash)===String(ids[(ids.indexOf(19)+1)%ids.length]));
 refresh=()=>{};location.hash='#29';navigate();assert(remembered.pop()==='#29');
 window.MeteoNative=undefined;view=19;data=fixture.views[19];shell();paint();
 assert(!cls.has('display-mode'));assert(content.innerHTML.includes('home-hero'));assert(content.innerHTML.includes('Zobraziť na Pi'));
-console.log('All 31 display pages, dashboard home, radar grid, previous/next, view persistence, ordinary browser unchanged passed.');
+console.log('All display pages, dashboard home, radar grid, previous/next, view persistence, ordinary browser unchanged passed.');
 `,ctx);

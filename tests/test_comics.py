@@ -106,7 +106,7 @@ class ComicsTest(unittest.TestCase):
         ui.render();ui.handle_event(TouchEvent("tap",40,265));self.assertEqual(s.comic_id,s.comics.lists[4][1].id)
         self.assertEqual(len(portal.overview(s,constants.VIEW_COMICS,constants.DEFAULT_ORDER)["comics"]),5)
         with tempfile.TemporaryDirectory() as root:
-            p=Path(root)/"config.json";merge(p,{"display.views":[v for v in constants.DEFAULT_ORDER if v!=30],"display.menu_version":10})
+            p=Path(root)/"config.json";merge(p,{"display.views":[v for v in constants.DEFAULT_ORDER if v not in (30,constants.VIEW_TV)],"display.menu_version":10})
             self.assertEqual(load_config(p).display.views,constants.DEFAULT_ORDER)
             merge(p,{"display.views":[19,8],"display.menu_version":10});self.assertEqual(load_config(p).display.views,[19,8])
 

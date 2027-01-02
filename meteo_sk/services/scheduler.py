@@ -7,13 +7,14 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, DEFAULT_ORDER
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, VIEW_TV, DEFAULT_ORDER
 from .ihrysko import run as run_ihrysko
 from .chess_puzzle import run as run_chess
 from .timelapse import run as run_timelapse, run_encoder
 from .lan import run as run_lan
 from .comics import run as run_comics
 from .weekly import run as run_weekly
+from .tvguide import run as run_tvguide
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
@@ -85,6 +86,8 @@ class ServiceScheduler:
         self.state.timelapse.attach(Path(self.cfg.cache_path).with_name(".timelapse"), self.cfg.printer_camera.timelapse_enabled)
         workers.extend([("timelapse-capture", lambda: run_timelapse(self.state,self.state.timelapse)),
                         ("timelapse-encode", lambda: run_encoder(self.state,self.state.timelapse))])
+        if VIEW_TV in (self.cfg.display.views or DEFAULT_ORDER):
+            workers.append(("tv-guide", lambda: run_tvguide(self.state,self.cfg.media.tmdb_key)))
         if VIEW_COMICS in (self.cfg.display.views or DEFAULT_ORDER):
             workers.append(("comics", lambda: run_comics(self.state, Path(self.cfg.cache_path).with_name(".comic-notices.json"))))
         if VIEW_LAN in (self.cfg.display.views or DEFAULT_ORDER):

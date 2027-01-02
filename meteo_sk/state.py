@@ -421,6 +421,12 @@ class AppState:
         self.tonight_notes = ["Načítavam…", "Načítavam…"]
         self.tonight_tab = self.tonight_page = 0
         self.tonight_wake = threading.Event()
+        self.tv_programmes = {}
+        self.tv_ratings = {}
+        self.tv_at = 0.0
+        self.tv_error = ""
+        self.tv_group = self.tv_page = 0
+        self.tv_selected = None
         self.frame = PhotoFrame()
         self.pending_app = None
         self.portal_until: dict[int, float] = {}

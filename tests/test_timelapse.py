@@ -169,7 +169,7 @@ class TimeLapseTest(unittest.TestCase):
 
     def test_menu_and_native(self):
         p=Path(self.temp.name)/"config.json"
-        old=[x for x in c.DEFAULT_ORDER if x not in (c.VIEW_TIMELAPSE,c.VIEW_LAN,c.VIEW_COMICS)]
+        old=[x for x in c.DEFAULT_ORDER if x not in (c.VIEW_TIMELAPSE,c.VIEW_LAN,c.VIEW_COMICS,c.VIEW_TV)]
         merge(p,{"display.views":old,"display.menu_version":8})
         self.assertEqual(load_config(p).display.views,c.DEFAULT_ORDER)
         merge(p,{"display.views":[c.VIEW_HOME,c.VIEW_PRINTER_CAM],"display.menu_version":8})

@@ -651,6 +651,19 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
  .quiet-display .quiet-hourly>div b{font-size:17px}
 }
 
+
+.tv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:7px}
+.tv-station{display:grid;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--panel);min-width:0}
+.tv-station strong{font-size:13px;color:#c5b8ff}
+.tv-station .between{gap:4px;align-items:center}
+.tv-title{font-size:15px;line-height:1.28;overflow-wrap:anywhere;font-weight:650}
+.tv-title a{color:inherit;text-decoration:none}
+.tv-rating{font-size:10px;white-space:nowrap;color:#f4cd76}
+.tv-station progress{height:4px;margin:0;accent-color:#65dfc6}
+.tv-station small{font-size:11px;color:var(--muted)}
+.display-mode .tv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.display-mode .tv-title{font-size:12px}
+.display-mode .tv-station{gap:2px;padding:5px 7px}
 </style>
 </head>
 <body>

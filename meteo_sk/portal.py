@@ -18,7 +18,7 @@ from PIL import Image
 from . import constants as c
 from .config import load_config, merge
 from .presentation import home_priorities, view_freshness, freshness
-from .services import cinema, commute, weather, boardgames, weekly, ihrysko
+from .services import cinema, commute, weather, boardgames, weekly, ihrysko, tvguide
 from .services.media import release_metadata
 from .services.local_info import upcoming_week
 from .services.frame import STORAGE_ERRORS
@@ -57,6 +57,8 @@ def watch(s, view):
         c.VIEW_FLIGHTS: s.force_flight_refresh, c.VIEW_ORBIT: s.orbit_wake,
         c.VIEW_SPOTIFY: s.force_spotify_refresh, c.VIEW_TAPO: s.force_tapo_refresh,
     }
+    if view == c.VIEW_TV:
+        s.portal_until[view] = time.monotonic() + 35
     if view in signals:
         if not s.viewing(view):
             signals[view].set()
@@ -168,6 +170,8 @@ def overview(s, view, enabled, hours=24):
     if view in (c.VIEW_TIMELAPSE,c.VIEW_PRINTER_CAM):
         tl=s.timelapse.snapshot()
         data["timelapse"] = tl if view==c.VIEW_TIMELAPSE else {k:tl[k] for k in ("enabled","status","active")}
+    if view == c.VIEW_TV:
+        data["tv"] = tvguide.snapshot(s,now)
     if view == c.VIEW_COMICS:
         data["comics"] = s.comics.snapshot()
     if view == c.VIEW_LAN:
