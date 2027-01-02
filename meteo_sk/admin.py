@@ -23,6 +23,7 @@ from .config import load_config, merge, write_private, valid_time, valid_shows
 from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
+from .services.hikvision_nas import NasClient, NasError, private_ipv4, permitted_camera
 from .updates import update_status, request_update
 from .display_session import DisplaySession, display_route
 from .browser_session import BrowserSessions, TTL as BROWSER_TTL
@@ -162,6 +163,7 @@ def settings(path):
     return dict(
         android_pairing=pairing_fingerprint(path),
         android_display_paired=display_paired(path),
+        camera_nas={"ip":cfg.camera.ip,"port":cfg.camera.port,"saved":bool(cfg.camera.user and cfg.camera.password)},
         values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views", "display.favorites"]},
         genres=GENRES,
         configured=[k for k in KEYS if value(k)],
@@ -368,7 +370,7 @@ def application(path, state, display=None):
         recognize a successful login. No password is stored client-side by us."""
         form = await req.post()
         target = form.get("return_to", "/")
-        if not isinstance(target, str) or not re.fullmatch(r"/(?:#(?:menu|nastavenia|vecer|fotky|ovladanie))?|/portal(?:#[0-9]{1,2})?", target):
+        if not isinstance(target, str) or not re.fullmatch(r"/(?:#(?:menu|nastavenia|vecer|fotky|ovladanie|nas))?|/portal(?:#[0-9]{1,2})?", target):
             raise web.HTTPBadRequest()
         remember = form.get("remember") == "1"
         # Browser login and the legacy JSON API share the exact same
@@ -416,6 +418,104 @@ def application(path, state, display=None):
         except OSError:
             raise web.HTTPServiceUnavailable()
         return web.json_response({"android_display_paired": False})
+
+    # Local, fixed-camera NAS repair. Separate from dashboard/display credentials,
+    # never store passwords or accept arbitrary URLs/ISAPI operation names.
+    nas_previews = {}
+    nas_lock = asyncio.Lock()
+    nas_attempts = []
+
+    def nas_client(data, req):
+        cfg = load_config(path).camera
+        sock = req.transport.get_extra_info("sockname") if req.transport else None
+        target = permitted_camera(data.get("camera_ip"),cfg.ip,sock[0] if sock else None,req.remote)
+        scheme = data.get("scheme")
+        if scheme not in ("http","https"):
+            raise NasError("Neplatný protokol kamery.")
+        saved = data.get("saved")
+        if type(saved) is not bool:
+            raise NasError("Zvoľ spôsob overenia kamery.")
+        if saved:
+            if target!=cfg.ip:
+                raise NasError("Pre inú kameru zadaj jej vlastné prihlasovacie údaje.")
+            if data.get("camera_user") or data.get("camera_password"):
+                raise NasError("Vyber iba jeden spôsob overenia kamery.")
+            user,password = cfg.user,cfg.password
+        else:
+            user,password = data.get("camera_user"),data.get("camera_password")
+        port = cfg.port if scheme=="http" and target==cfg.ip else 443 if scheme=="https" else 80
+        return NasClient(target,port,user,password,scheme)
+
+    async def nas_handler(req, apply=False):
+        if not req.secure:
+            raise web.HTTPForbidden()
+        if nas_lock.locked():
+            return web.json_response({"error":"Prebieha iná operácia NAS."},status=409)
+        async with nas_lock:
+            now=time.monotonic()
+            nas_attempts[:]=[t for t in nas_attempts if t > now-60]
+            if len(nas_attempts)>=6:
+                return web.json_response({"error":"Priveľa pokusov; počkaj minútu."},status=429)
+            nas_attempts.append(now)
+            data=await body(req)
+            expected={"saved","camera_ip","scheme","camera_user","camera_password","new_ip"}
+            if apply:expected|={"preview","nas_password"}
+            if set(data)!=expected:
+                raise web.HTTPBadRequest()
+            # Keep only safe configuration and a short-lived, session-bound
+            # preview; no camera or NAS password is cached server-side.
+            for k,v in list(nas_previews.items()):
+                if v[0]<=now:del nas_previews[k]
+            session=req.cookies.get(COOKIE)
+            try:
+                new_ip=private_ipv4(data["new_ip"])
+                if apply:
+                    token=data.get("preview")
+                    preview=nas_previews.get(token) if isinstance(token,str) else None
+                    if not preview or preview[1]!=session:
+                        raise NasError("Náhľad vypršal. Načítaj nový náhľad.")
+                    _,_,expect_ip,expect_port,expect_scheme,expect_new,before=preview
+                    if expect_new!=new_ip:
+                        raise NasError("Nová adresa sa líši od náhľadu. Načítaj nový náhľad.")
+                    client=nas_client(data,req)
+                    if (client.ip,client.port,client.scheme)!=(expect_ip,expect_port,expect_scheme):
+                        raise NasError("Adresa alebo protokol kamery sa od náhľadu zmenili.")
+                    nas_password=data.get("nas_password")
+                    if not isinstance(nas_password,str) or len(nas_password)>256:
+                        raise NasError("Neplatné heslo NAS.")
+                    # Consume the preview before any possible PUT, including
+                    # error/lost-reply cases. A second write needs a fresh preview.
+                    del nas_previews[token]
+                    job=asyncio.create_task(asyncio.to_thread(client.apply,before,new_ip,nas_password))
+                    try:
+                        result=await asyncio.shield(job)
+                    except asyncio.CancelledError:
+                        # Keep the lock across a disconnected phone until the
+                        # single in-flight write/readback actually finishes.
+                        try:await job
+                        except NasError:pass
+                        raise
+                    return web.json_response(result)
+                client=nas_client(data,req)
+                current=await asyncio.to_thread(client.read)
+                if current.fields["ipAddress"]==new_ip:
+                    return web.json_response({"current":current.preview(),"new_ip":new_ip,"unchanged":True})
+                for k,v in list(nas_previews.items()):
+                    if v[1]==session:del nas_previews[k]
+                while len(nas_previews)>=16:del nas_previews[next(iter(nas_previews))]
+                token=secrets.token_urlsafe(32)
+                nas_previews[token]=(now+300,session,client.ip,client.port,client.scheme,new_ip,current.configuration)
+                return web.json_response({"current":current.preview(),"new_ip":new_ip,"preview":token})
+            except NasError as e:
+                return web.json_response({"error":str(e)},status=400)
+
+    @routes.post("/api/nas/preview")
+    async def nas_preview(req):
+        return await nas_handler(req)
+
+    @routes.post("/api/nas/apply")
+    async def nas_apply(req):
+        return await nas_handler(req,True)
 
     @routes.get("/api/settings")
     async def read_settings(req):

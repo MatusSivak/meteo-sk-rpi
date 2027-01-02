@@ -123,6 +123,14 @@ select{max-width:62%}
 
 #bgg textarea{display:block;width:100%;background:#122133;color:inherit;border:1px solid #53677d;border-radius:10px;padding:10px;font:inherit;resize:vertical}
 #bgg a{color:#7ed9f4;text-decoration:underline}
+#nas label{gap:7px;flex-wrap:wrap;margin:8px 0}
+#nas label input:not([type=checkbox]){width:100%;min-width:0}
+#nas .row{flex-wrap:wrap}
+#nas .row button{flex:1;min-width:100px}
+#nasConfirm{border:1px solid #53677d;border-radius:12px;padding:12px;margin-top:12px}
+#nasResult{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}
+#nasLink{display:block;color:var(--a);margin:14px 0;text-decoration:none}
+
 </style>
 <main>
 <header><strong><svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 32 32"><circle cx="19" cy="13" r="6"/><path d="M19 2v3M27 5l-2 2M8 13h3M11 5l2 2M27 13h3"/><path fill="#09111e" d="M8 28a5 5 0 0 1-1-10 7.5 7.5 0 0 1 14 2 4 4 0 1 1 1 8Z"/></svg>Meteo SK</strong>
@@ -146,6 +154,7 @@ select{max-width:62%}
 <img id="screen" alt="Čakám na snímku displeja">
 <span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg>Ovládať displej</span>
 </button></div>
+<a id="nasLink" href="/#nas">Nastaviť NAS IP kamery ›</a>
 <div class="card"><h2>Otvoriť na displeji</h2><div id="apps"></div></div>
 <div class="card"><h2>Služby</h2><p>Zelená bodka označuje služby s dostupnými údajmi.</p><div id="services"></div></div>
 </section>
@@ -160,6 +169,23 @@ select{max-width:62%}
 </section>
 <section hidden>
 <h1>Nastavenia</h1>
+<div class="card" id="nas"><h2>NAS · IP kamera Hikvision</h2>
+<p>Zmení iba serverovú IP adresu existujúceho NAS č. 1. Nemaže ani neformátuje úložisko.</p>
+<small id="nasCamera"></small>
+<label for="nasCameraIP">IP kamery<input id="nasCameraIP" inputmode="decimal" maxlength="15" autocomplete="off"></label>
+<label for="nasScheme">Pripojenie kamery<select id="nasScheme"><option value="http">HTTP (lokálne, Digest)</option><option value="https">HTTPS (overený certifikát)</option></select></label>
+<small>Inú kameru môžeš zadať bez zmeny nastavenia Meteo, iba v rovnakej domácej /24 sieti. Pri nej zadaj vlastné údaje.</small>
+<label><input type="checkbox" id="nasSaved"> Použiť prístup kamery uložený na Pi</label>
+<div id="nasCredentials"><label for="nasUser">Používateľ kamery</label><input id="nasUser" value="admin" maxlength="64" autocomplete="off" style="width:100%">
+<label for="nasCameraPassword">Heslo kamery</label><input id="nasCameraPassword" type="password" maxlength="256" autocomplete="off" style="width:100%"></div>
+<label for="nasNewIP">Nová IP adresa NAS<input id="nasNewIP" inputmode="decimal" maxlength="15" placeholder="napr. 192.168.x.y" autocomplete="off"></label>
+<button type="button" class="primary" id="nasPreview">Načítať stav a náhľad zmeny</button>
+<p id="nasResult" role="status" aria-live="polite"></p>
+<div id="nasConfirm" hidden>
+<div id="nasSmb"><label for="nasSharePassword">Existujúce heslo SMB/CIFS zdieľania (NAS)<input id="nasSharePassword" type="password" maxlength="256" autocomplete="off"></label>
+<p>Heslo zdieľania môže byť iné než heslo kamery. <span id="nasWireNotice"></span></p></div>
+<div class="row"><button id="nasCancel" type="button">Zrušiť</button><button id="nasApply" type="button" class="primary">Potvrdiť a zmeniť IP</button></div>
+</div></div>
 <div class="card" id="display"><h2>Displej</h2></div>
 <div class="card" id="travel"><h2>Odchod z Hamuliakova</h2>
 <p>V pracovné dni odpočítame čas jazdy a rezervu. Pri Rovinke vyberieme rýchlejšiu trasu.</p>
@@ -255,6 +281,7 @@ function signedIn(ok){
     $('screen').removeAttribute('src');
     $('album').replaceChildren();albumData=null;choosing=false;selection=[];
     $('keys').querySelectorAll('input').forEach(el=>el.value='');
+    clearNas();
   }
 }
 async function api(path,data){
@@ -612,7 +639,66 @@ $('revokeAndroidDisplay').onclick=async()=>{
  if(!confirm('Odpojiť mobilný displej? Bude vyžadovať nové prihlásenie.'))return;
  try{await api('display/revoke',{});$('displayPairState').textContent='Mobilný displej odpojený.';$('revokeAndroidDisplay').disabled=true;notice('Mobilný displej odpojený.')}catch(e){handle(e)}
 };
+let nasProof=null,nasBusy=false,nasSetup=null;
+function clearNas(){
+ nasProof=null;$('nasConfirm').hidden=true;$('nasCameraPassword').value='';$('nasSharePassword').value='';
+}
+function nasToggle(){
+ const eligible=!!nasSetup?.saved&&$('nasCameraIP').value.trim()===nasSetup.ip;
+ if(!eligible)$('nasSaved').checked=false;
+ $('nasSaved').disabled=!eligible||nasBusy;
+ $('nasWireNotice').textContent=$('nasScheme').value==='https'?'HTTPS vyžaduje overený certifikát kamery; automaticky na HTTP neprepínam.':'Pri ukladaní je spojenie Pi → kamera cez lokálne HTTP; SMB heslo v XML nie je na tomto úseku šifrované.';
+ $('nasCredentials').hidden=$('nasSaved').checked;
+ if($('nasSaved').checked)$('nasCameraPassword').value='';
+}
+function resetNasPreview(){nasProof=null;$('nasConfirm').hidden=true;$('nasSharePassword').value='';}
+function nasData(){
+ const saved=$('nasSaved').checked;
+ return {saved,camera_ip:$('nasCameraIP').value.trim(),scheme:$('nasScheme').value,camera_user:saved?'':$('nasUser').value.trim(),camera_password:saved?'':$('nasCameraPassword').value,new_ip:$('nasNewIP').value.trim()};
+}
+function nasDescribe(d,newIP){
+ return 'NAS č. '+d.id+' · '+d.status+'\nServer: '+d.ip+(newIP&&newIP!==d.ip?' → '+newIP:'')+'\nCesta: '+d.path+'\nTyp: '+d.nas_type+' · '+d.mount_type+(d.username?' · používateľ '+d.username:'');
+}
+async function nasRequest(action,data){
+ const res=await fetch('/api/nas/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(data),cache:'no-store'});
+ if(res.status===401){signedIn(false);throw Error('Prihlás sa znova.')}
+ if(res.status===403)throw Error('Oprava NAS je dostupná iba cez prihlásenú správu HTTPS.');
+ const response=await res.json();
+ if(!res.ok)throw Error(response.error||'Požiadavka NAS zlyhala.');
+ return response;
+}
+function nasLock(busy){nasBusy=busy;for(const id of ['nasPreview','nasApply','nasCancel','nasSaved','nasCameraIP','nasScheme','nasUser','nasCameraPassword','nasNewIP','nasSharePassword'])$(id).disabled=busy; if(!busy)nasToggle();}
+$('nasSaved').onchange=()=>{resetNasPreview();nasToggle()};
+$('nasCameraIP').oninput=()=>{resetNasPreview();nasToggle()};
+$('nasScheme').onchange=()=>{resetNasPreview();nasToggle()};
+for(const id of ['nasUser','nasCameraPassword','nasNewIP'])$(id).oninput=resetNasPreview;
+$('nasCancel').onclick=()=>{clearNas();$('nasResult').textContent='Zmena zrušená.'};
+$('nasPreview').onclick=async()=>{
+ if(nasBusy)return;
+ resetNasPreview();nasLock(true);$('nasResult').textContent='Načítavam lokálnu kameru…';
+ try{
+  const d=await nasRequest('preview',nasData());
+  $('nasResult').textContent=nasDescribe(d.current,d.new_ip)+(d.unchanged?'\nAdresa už je nastavená.':'\nZmení sa iba IP adresa.');
+  if(d.preview){nasProof=d;$('nasSmb').hidden=!d.current.needs_password;$('nasConfirm').hidden=false}
+ }catch(e){$('nasResult').textContent=e instanceof TypeError?'Spojenie s Pi sa prerušilo.':e.message}
+ finally{nasLock(false)}
+};
+$('nasApply').onclick=async()=>{
+ if(nasBusy||!nasProof)return;
+ if(nasProof.current.needs_password&&!$('nasSharePassword').value){$('nasSharePassword').focus();$('nasResult').textContent=nasDescribe(nasProof.current,nasProof.new_ip)+'\nZadaj existujúce SMB/CIFS heslo.';return}
+ const data={...nasData(),preview:nasProof.preview,nas_password:$('nasSharePassword').value};
+ nasLock(true);$('nasResult').textContent='Ukladám iba IP adresu a overujem odpoveď…';
+ try{
+  const d=await nasRequest('apply',data);
+  $('nasResult').textContent=d.message+(d.current?'\n'+nasDescribe(d.current):'');
+ }catch(e){$('nasResult').textContent=(e instanceof TypeError?'Spojenie s Pi sa prerušilo. Stav zmeny nie je overený; načítaj nový náhľad.':e.message)}
+ finally{clearNas();nasLock(false)}
+};
+$('nasLink').onclick=e=>{e.preventDefault();location.hash='#nas';document.querySelectorAll('nav button')[2].click();$('nas').scrollIntoView({block:'start'})};
 function populate(data){
+ nasSetup=data.camera_nas||{};
+ $('nasCamera').textContent='Lokálna kamera: '+(nasSetup.ip||'nenastavená')+(nasSetup.port?':'+nasSetup.port:'');
+ $('nasCameraIP').value=nasSetup.ip||'';$('nasSaved').checked=!!nasSetup.saved;nasToggle();clearNas();
  $('androidFingerprint').value=data.android_pairing||'Certifikát nie je dostupný.';
  $('displayPairState').textContent=data.android_display_paired?'Mobilný displej je spárovaný.':'Mobilný displej nie je spárovaný.';
  $('revokeAndroidDisplay').disabled=!data.android_display_paired;
@@ -697,7 +783,7 @@ function updateDimming(){
  $('display.night_brightness').disabled=!$('display.auto_night_dim').checked;
 }
 $('panel').oninput=e=>{
- if($('photos').contains(e.target))return;
+ if($('photos').contains(e.target)||$('nas').contains(e.target))return;
  if(e.target.id==='display.auto_night_dim') updateDimming();
  if(e.target.id==='query')return;
  dirty=true;
@@ -770,9 +856,10 @@ async function openPanel(){
  const settings=await api('settings');
  if(new URLSearchParams(location.search).get('portal')==='1'){location.replace('/portal'+location.hash);return}
  populate(settings);signedIn(true);
- const tab={'#fotky':4,'#vecer':3,'#nastavenia':2,'#menu':1}[location.hash]||0;
+ const tab={'#fotky':4,'#vecer':3,'#nastavenia':2,'#nas':2,'#menu':1}[location.hash]||0;
  document.querySelectorAll('nav button')[tab].click();
  if(location.hash==='#ovladanie')$('control').click();
+ if(location.hash==='#nas')$('nas').scrollIntoView({block:'start'});
 }
 // Let the browser submit the actual login form and see the resulting
 // navigation. The password manager, not JavaScript, stores credentials.
@@ -781,7 +868,7 @@ function loginDestination(){
  const portal=new URLSearchParams(location.search).get('portal')==='1';
  const hash=location.hash;
  $('loginReturn').value=portal?'/portal'+(/^#[0-9]{1,2}$/.test(hash)?hash:''):
- '/'+(/^#(?:menu|nastavenia|vecer|fotky|ovladanie)$/.test(hash)?hash:'');
+ '/'+(/^#(?:menu|nastavenia|vecer|fotky|ovladanie|nas)$/.test(hash)?hash:'');
 }
 loginDestination();
 $('login').addEventListener('submit',loginDestination);
