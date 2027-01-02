@@ -24,6 +24,9 @@ public final class PinnedClientTest {
         rejected("https://127.0.0.1");rejected("https://172.32.0.1");rejected("https://192.168.0.1/evil");
         rejected("https://user@192.168.0.1");rejected("https://192.168.00.1");
         yes(!PinnedClient.getAllowed("/api/settings"));yes(!PinnedClient.getAllowed("/api/portal/30/../../settings"));
+        yes(PinnedClient.jsonGetAllowed("/api/portal"));yes(PinnedClient.jsonGetAllowed("/api/portal/16?hours=168"));
+        yes(PinnedClient.jsonGetAllowed("/api/portal/15/detail?index=1"));yes(!PinnedClient.jsonGetAllowed("/api/portal/13/image"));
+        yes(!PinnedClient.jsonGetAllowed("/api/settings"));yes(!PinnedClient.jsonGetAllowed("/api/portal/1/../../settings"));
         yes(PinnedClient.getAllowed("/api/photos/1"));yes(PinnedClient.getAllowed("/api/portal/13/image?hd=3"));
         yes(PinnedClient.getAllowed("/api/timelapse/"+"a".repeat(32)+"/clip?download=1"));
         yes(PinnedClient.postAllowed("/api/portal/29"));yes(!PinnedClient.postAllowed("/api/settings"));

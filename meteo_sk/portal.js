@@ -10,6 +10,7 @@ const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
 const short=iso=>new Date(iso+'T12:00:00Z').toLocaleDateString('sk-SK',{timeZone:tz,weekday:'short',day:'numeric',month:'numeric'});
 const num=(n,dec=1)=>n==null?'—':Number(n).toLocaleString('sk-SK',{maximumFractionDigits:dec});
 const deg=n=>num(n)+'°';
+const last=(a,n=1)=>a?.[a.length-n];
 const fmtSec=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
 // Only markup built by this tag is trusted. Service and user text is escaped by default.
@@ -185,7 +186,7 @@ function priorityCards(d){
  <div class="grow"><strong>${x.title}</strong><small>${x.detail}</small></div><b>›</b></div>`))}</section>`:'';
 }
 function home(d){
- const speed=d.samples?.at(-1),trip=d.routes?.[0];
+ const speed=last(d.samples),trip=d.routes?.[0];
  const quick=[];
  if(has(21)&&trip)quick.push(stat(21,'Bratislava',trip.tag,trip.live?'S premávkou':'Odhad'));
  if(has(16))quick.push(stat(16,'Internet',d.net?.online===false?'Výpadok':speed?.[1]!=null?num(speed[1]):'—',d.net?.online===false?'Bez spojenia':'Mb/s'));
@@ -275,14 +276,14 @@ function traffic(d){
 }
 function internet(d){
  if(!d.internet)return empty('Meranie internetu je vypnuté.');
- const s=d.net,x=d.samples.at(-1),values=d.samples.filter(x=>d.at-x[0]<[1,6,24,168,720][tab]*3600);
+ const s=d.net,x=last(d.samples),values=d.samples.filter(x=>d.at-x[0]<[1,6,24,168,720][tab]*3600);
  return h`${stats([stat(16,'Sťahovanie',num(x?.[1]),'Mb/s'),stat(16,'Odosielanie',num(x?.[2]),'Mb/s')])}
  ${tabs(['1 h','6 h','24 h','7 dní','30 dní'])}
  ${values.length?panel([1,2].map((k,i)=>{
  const v=values.map(x=>x[k]),valid=v.filter(y=>y!=null);
  if(!valid.length)return '';
  return h`<div class="between"><strong>${i?'Odosielanie':'Sťahovanie'}</strong><small>${num(Math.min(...valid))} – ${num(Math.max(...valid))} Mb/s</small></div>
- ${chart(v,i?colors[21]:colors[16],false,{key:"net",labels:values.map(x=>day(x[0])+" "+date(x[0])),unit:"Mb/s",positions:values.map(x=>(x[0]-values[0][0])/Math.max(1,values.at(-1)[0]-values[0][0]))})}<div class="between note"><time>${date(values[0][0])} · ${day(values[0][0])}</time><time>${date(values.at(-1)[0])} · ${day(values.at(-1)[0])}</time></div>`;
+ ${chart(v,i?colors[21]:colors[16],false,{key:"net",labels:values.map(x=>day(x[0])+" "+date(x[0])),unit:"Mb/s",positions:values.map(x=>(x[0]-values[0][0])/Math.max(1,last(values)[0]-values[0][0]))})}<div class="between note"><time>${date(values[0][0])} · ${day(values[0][0])}</time><time>${date(last(values)[0])} · ${day(last(values)[0])}</time></div>`;
  })):empty('Za toto obdobie zatiaľ nie sú merania.')}
  ${head('Kvalita pripojenia')}
  ${panel([row('Odozva','Ping',num(s.ping)+' ms'),row('Kolísanie','Jitter',num(s.jitter)+' ms'),row('Strata paketov','',num(s.loss)+' %'),row('Dostupnosť','Za posledných 24 hodín',num(s.uptime,2)+' %'),row('Výpadky','',s.outages??'—')])}
@@ -290,7 +291,7 @@ function internet(d){
 }
 function fuel(d){
  if(!d.fuel.length)return empty();
- const rows=d.fuel.slice(tab?-52:-12),last=rows.at(-1),prev=rows.at(-2);
+ const rows=d.fuel.slice(tab?-52:-12),last=rows[rows.length-1],prev=rows[rows.length-2];
  return h`${tabs(['12 týždňov','52 týždňov'])}
  ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2><div class="big">${num(last[i],3)} €/l</div>
  ${chart(rows.map(x=>x[i]),colors[i===1?18:21],false,{key:"fuel",labels:rows.map(x=>short(x[0])),unit:"€/l",decimals:3})}
@@ -625,31 +626,45 @@ function message(text){
  clearTimeout(toast);$('#toast').textContent=text;
  toast=setTimeout(()=>$('#toast').textContent='',3600);
 }
-// Only JSON POSTs use the app bridge. Its native TLS client owns the pinned
-// certificate and session; ordinary web browsers use fetch unchanged.
+// Native JSON GETs and POSTs both use the same pinned TLS transport.
+// Ordinary web browsers and older APKs retain fetch for GETs.
 const nativePending=new Map();let nativeSerial=0;
+function apiError(status,raw){
+ if(status===409)return Error('Údaje sa zmenili. Skús znova.');
+ if(status===401)return Error('Prihlás sa znova.');
+ if(status===503&&raw){try{const x=JSON.parse(raw);if(typeof x.error==='string'&&x.error.length<=200)return Error(x.error)}catch(e){}}
+ return Error('Pi vrátil chybu HTTP '+status+'.');
+}
 window.meteoNativeResponse=(seq,status,raw)=>{
  const pending=nativePending.get(seq);if(!pending)return;
- nativePending.delete(seq);clearTimeout(pending.timer);
- if(status>=200&&status<300){try{pending.resolve(JSON.parse(raw||'{}'))}catch(e){pending.reject(e)}}
- else pending.reject(Error(status===409?'Údaje sa zmenili. Skús znova.':'Požiadavka sa nepodarila.'));
+ pending.finish();
+ if(status>=200&&status<300){try{pending.resolve(JSON.parse(raw||'{}'))}catch(e){pending.reject(Error('Pi vrátil neplatné údaje.'))}}
+ else pending.reject(apiError(status,raw));
 };
-function nativePost(url,body){
+function nativeRequest(url,body,signal){
  return new Promise((resolve,reject)=>{
   const seq=String(++nativeSerial);
-  const timer=setTimeout(()=>{nativePending.delete(seq);reject(Error('Pi neodpovedá.'))},20000);
-  nativePending.set(seq,{resolve,reject,timer});
-  try{window.MeteoNative.post(seq,'/api/'+url,JSON.stringify(body));}
-  catch(e){nativePending.delete(seq);clearTimeout(timer);reject(e)}
+  if(signal?.aborted){reject(new DOMException('Prerušené','AbortError'));return}
+  const finish=()=>{nativePending.delete(seq);clearTimeout(timer);signal?.removeEventListener('abort',abort)};
+  const abort=()=>{finish();reject(new DOMException('Prerušené','AbortError'))};
+  const timer=setTimeout(()=>{finish();reject(Error('Pi neodpovedá v časovom limite.'))},25000);
+  nativePending.set(seq,{resolve,reject,finish});signal?.addEventListener('abort',abort,{once:true});
+  try{if(body)window.MeteoNative.post(seq,'/api/'+url,JSON.stringify(body));else window.MeteoNative.get(seq,'/api/'+url)}
+  catch(e){finish();reject(Error('Komunikácia aplikácie s Pi zlyhala.'))}
  });
 }
+const nativeGet=()=>typeof window.MeteoNative?.get==='function';
 async function api(url,body,signal){
- if(body&&window.MeteoNative)return nativePost(url,body);
+ if((body&&window.MeteoNative)||(!body&&nativeGet()))return nativeRequest(url,body,signal);
  const res=await fetch('/api/'+url,{signal,cache:'no-store',...(body?{method:'POST',
   headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(body)}:{})});
  if(res.status===401){location.replace('/?portal=1'+location.hash);throw Error('Prihlás sa znova.')}
- if(!res.ok)throw Error(res.status===409?'Údaje sa zmenili. Skús znova.':'Požiadavka sa nepodarila.');
- return res.json();
+ if(!res.ok)throw apiError(res.status);
+ try{return await res.json()}catch(e){throw Error('Pi vrátil neplatné údaje.')}
+}
+function connectionStatus(text=''){
+ const offline=$('#offline');offline.hidden=!text;
+ if(text)$('#connection-error').textContent=text;
 }
 function shell(){
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
@@ -681,18 +696,20 @@ async function refresh(){
  request?.abort();
  if(view===APPS||document.hidden)return;
  const job=request=new AbortController();
- const timeout=setTimeout(()=>job.abort(),12000);
+ const timeout=setTimeout(()=>job.abort(),nativeGet()?26000:12000);
+ let received=false;
  try{
   const params=view===16?'?hours='+[1,6,24,168,720][tab]:'';
   const fresh=await api('portal/'+view+params,null,job.signal);
   if(job!==request)return;
+  received=true;
   const unchangedComics=view===30&&data?.comics&&JSON.stringify(fresh.comics)===JSON.stringify(data.comics);
   const unchangedSoko=view===27&&data?.sokoban&&JSON.stringify(fresh.sokoban)===JSON.stringify(data.sokoban);
   const unchangedChess=view===26&&data?.chess&&JSON.stringify(fresh.chess)===JSON.stringify(data.chess);
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
     JSON.stringify(fresh.cameraSize)===JSON.stringify(data.cameraSize)&&JSON.stringify(fresh.printer)===JSON.stringify(data.printer)&&JSON.stringify(fresh.timelapse)===JSON.stringify(data.timelapse)&&JSON.stringify(fresh.freshness)===JSON.stringify(data.freshness);
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
-  data=fresh;$('#offline').hidden=true;
+  data=fresh;connectionStatus();
   if((view===0||view===1)&&!fresh.camera)cameraFull=false;
   if(unchangedComics||(unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
   if(unchangedCamera&&$('.photo')){
@@ -701,10 +718,11 @@ async function refresh(){
   if(!comicReading&&!$('#volume:active')&&!$('input[type=range]:active')&&!dialog.open)paint();
  }catch(err){
   if(job!==request)return;
-  $('#offline').hidden=false;
-  if((view===0||view===1)&&data?.camera){
+  connectionStatus(received?'Údaje z Pi prišli, ale obrazovku sa nepodarilo vykresliť.':
+   (err.name==='AbortError'?'Pi neodpovedá v časovom limite.':err instanceof TypeError?'Spojenie s Pi zlyhalo.':err.message||'Načítanie údajov zlyhalo.')+' Obnovujem…');
+  if(!received&&(view===0||view===1)&&data?.camera){
    data.freshness={text:'Prerušené spojenie',tone:'warning'};
-   paint();
+   try{paint()}catch(e){}
   }
   if(!data)content.innerHTML=empty('Údaje sa nepodarilo načítať.').value;
   if(!(err instanceof TypeError)&&err.name!=='AbortError')console.warn(err.message);
@@ -725,7 +743,7 @@ function navigate(){
  view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
  data=null;tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
- if(view===APPS){data={};$('#offline').hidden=true;paint();return}
+ if(view===APPS){data={};connectionStatus();paint();return}
  content.innerHTML=note('Načítavam…').value;
  refresh();
 }
@@ -799,6 +817,7 @@ content.onchange=e=>{
  }
 };
 document.addEventListener('click',e=>{
+ if(e.target.closest('#connection-retry')){e.preventDefault();if(typeof window.MeteoNative?.reload==='function')window.MeteoNative.reload();else location.reload();return}
  if(!window.MeteoNative)return;
  const a=e.target.closest('a[href]');if(!a)return;
  const raw=a.getAttribute('href')||'';
@@ -867,14 +886,17 @@ setInterval(()=>{
 },1000);
 async function start(){
  try{
-  menu=await api('portal');
+  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),nativeGet()?26000:12000);
+  try{menu=await api('portal',null,ctrl.signal)}finally{clearTimeout(timeout)}
+  connectionStatus();
   ids=menu.pages.flatMap(p=>p[1]);
   window.onhashchange=navigate;
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   navigate();
  }catch(e){
-  content.innerHTML=empty('Portál sa nepodarilo otvoriť. Skúšam znova…').value;
+  connectionStatus('Portál sa nepodarilo otvoriť: '+(e.message||'chyba spojenia'));
+  content.innerHTML=empty('Skúšam znova…').value;
   setTimeout(start,5000);
  }
 }

@@ -88,6 +88,18 @@ class PortalTest(AioHTTPTestCase):
         self.assertFalse(s.measure_now.is_set())
         self.assertFalse(s.traffic_wake.is_set())
 
+    async def test_nonfinite_telemetry_is_valid_browser_json(self):
+        self.s.speed_samples = [SpeedSample(time.time(), float("nan"), 4, float("inf"))]
+        headers = await self.login()
+        for view in (c.VIEW_HOME, c.VIEW_INTERNET):
+            response = await self.client.get(f"/api/portal/{view}", headers=headers)
+            self.assertEqual(response.status, 200)
+            raw = await response.text()
+            def invalid(token):
+                self.fail(f"Not valid browser JSON: {token}")
+            data = json.loads(raw, parse_constant=invalid)
+            self.assertEqual(data["samples"][-1][1:3], [None, None])
+
     async def test_weekly_media_portal(self):
         from meteo_sk.state import MediaTitle
         from meteo_sk.services import cinema

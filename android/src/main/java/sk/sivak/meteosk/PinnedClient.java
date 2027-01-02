@@ -69,6 +69,10 @@ final class PinnedClient {
             p.matches("/api/timelapse/[a-f0-9]{32}/(poster|clip)")||
             p.matches("/api/photos(/[0-9]{1,10})?");
     }
+    static boolean jsonGetAllowed(String path) {
+        String p=path.split("\\?",2)[0];
+        return p.equals("/api/portal")||p.matches("/api/portal/[0-9]{1,2}(/detail)?");
+    }
     static boolean postAllowed(String path) {
         return path.equals("/api/login")||path.equals("/api/logout")||path.equals("/api/open")||
             path.equals("/api/photos")||path.matches("/api/portal/[0-9]{1,2}");
@@ -78,6 +82,7 @@ final class PinnedClient {
             !(method.equals("GET")&&getAllowed(path)||method.equals("POST")&&postAllowed(path)))
             throw new SecurityException("Nepovolená cesta.");
         HttpsURLConnection con=(HttpsURLConnection)new URL(origin+path).openConnection(Proxy.NO_PROXY);
+        try {
         con.setSSLSocketFactory(factory);
         // The exact externally-verified certificate identifies this Pi even
         // after DHCP changes its LAN address. Never accept another leaf.
@@ -89,7 +94,7 @@ final class PinnedClient {
         con.setConnectTimeout(7000);con.setReadTimeout(15000);
         con.setUseCaches(false);con.setRequestMethod(method);
         con.setRequestProperty("Accept-Encoding","identity");
-        con.setRequestProperty("User-Agent","MeteoSK-Android/1.0");
+        con.setRequestProperty("User-Agent","MeteoSK-Android/1.1");
         if(!session.isEmpty())con.setRequestProperty("Cookie","__Host-meteo="+session);
         if(range!=null&&range.matches("bytes=[0-9]*-[0-9]*"))con.setRequestProperty("Range",range);
         if(method.equals("POST")){
@@ -113,6 +118,7 @@ final class PinnedClient {
         }
         if(path.equals("/api/logout")&&status==200)session="";
         return con;
+        }catch(Exception e){con.disconnect();throw e;}
     }
     static byte[] read(InputStream in,int max) throws IOException {
         if(in==null)return new byte[0];
