@@ -16,6 +16,13 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'../meteo_sk/portal.js'),'ut
  await detail(0,100);
  assert(calls[0].includes('series=1&index=0&period=week&id=100'));
  assert(article.innerHTML.includes('https://www.imdb.com/title/tt12345678/'));
- console.log('Weekly/48h switching, 10 ranked titles, exact IMDb title link and chart verified.');
+ mediaWeek=false;data.chart[1]=[{title:'Old 48h',detail:'2026',seeders:42,leechers:0,video_quality:'1080p',audio_quality:'AAC'}];
+ await detail(0,null);
+ assert(calls[1].includes('series=1&index=0'));
+ assert(article.innerHTML.includes('Seeders')&&article.innerHTML.includes('Leechers'));
+ assert(article.innerHTML.includes('>42<')&&article.innerHTML.includes('>0<'));
+ assert(article.innerHTML.includes('1080p')&&article.innerHTML.includes('AAC'));
+ assert(!releaseInfo({video:'<unsafe>'}).value.includes('<unsafe>'));
+ console.log('Weekly/48h switching, ranked titles, metadata and exact IMDb link verified.');
 })()
 `,ctx)})().catch(err=>{console.error(err);process.exit(1)});

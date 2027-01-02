@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import json
 import math
 import re
 import time
@@ -23,6 +24,13 @@ except ImportError:
 USER_AGENT = "MeteoSK-RPi/8.0"
 
 _RADAR_RE = re.compile(r"cmax\.kruh\.(\d{4})(\d{2})(\d{2})\.(\d{2})(\d{2})\.0\.png")
+_PRECIP_RE = re.compile(r"pcp\.1h\.(\d{4})(\d{2})(\d{2})\.(\d{2})(\d{2})\.0\.png")
+_PRECIP_URL = "https://www.shmu.sk/data/dataradary/data.1hrain/"
+# Official SHMÚ rainfall amount (mm) legend: /img/radary/data.1hrain.png.
+PRECIP_COLORS = ((0,255,255),(0,221,255),(0,187,255),(0,153,255),(0,120,255),(0,85,255),
+                 (0,255,0),(43,255,0),(85,255,0),(128,255,0),(170,255,0),(213,255,0),
+                 (255,255,0),(255,213,0),(255,170,0),(255,128,0),(255,85,0),(255,43,0),
+                 (255,0,0),(200,0,200),(255,0,255))
 _SAT_RE = re.compile(r"img-147-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-eums-\.jpg")
 
 
@@ -227,6 +235,98 @@ def refresh_radar(state: AppState) -> bool:
         state.radar.error = last_err or "Radar nedostupný"
         state.generation += 1
     return False
+
+
+def list_precip_frames(raw: bytes, now: float) -> list[tuple[str, float]]:
+    """Only listed, real rolling 1h precipitation products, in UTC."""
+    results = {}
+    payload = json.loads(raw)
+    for product in payload if isinstance(payload, list) else ():
+        if not isinstance(product, dict) or product.get("product") != "data.1hrain":
+            continue
+        for item in product.get("items", ()):
+            if not isinstance(item, dict):
+                continue
+            name = item.get("fname", "")
+            match = _PRECIP_RE.fullmatch(name) if isinstance(name, str) else None
+            if not match:
+                continue
+            try:
+                stamp = _parse_utc_stamp(*match.groups())
+            except ValueError:
+                continue
+            if now - 86400 <= stamp <= now + 60:
+                results[stamp] = name
+    return [(results[t], t) for t in sorted(results, reverse=True)[:RADAR_HISTORY]]
+
+
+def decode_precip(png: bytes) -> Image.Image:
+    """Keep the original mm palette and coverage masks; no conversion from dBZ."""
+    with Image.open(io.BytesIO(png)) as image:
+        if image.format != "PNG" or image.size != (800, 550):
+            raise ValueError("Unexpected precipitation raster")
+        rgba = image.convert("RGBA")
+    if np is not None:
+        arr = np.array(rgba)
+        rgb = arr[:, :, :3].astype(np.int16)
+        # Source gray is outside coverage, and semi-transparent black is a map
+        # border, not rainfall. Fade gray no-data coverage without recoloring rain.
+        gray = (rgb.max(axis=2) - rgb.min(axis=2)) < 12
+        covered_gray = gray & (rgb.max(axis=2) > 180) & (arr[:,:,3] >= 128)
+        arr[gray,3] = 0
+        arr[covered_gray] = (120,130,148,65)
+        return Image.fromarray(arr, mode="RGBA")
+    px = rgba.load()
+    for y in range(rgba.height):
+        for x in range(rgba.width):
+            r,g,b,a = px[x,y]
+            if max(r,g,b) - min(r,g,b) < 12:
+                px[x,y] = (120,130,148,65) if max(r,g,b)>180 and a>=128 else (0,0,0,0)
+    return rgba
+
+
+def refresh_precip(state: AppState) -> bool:
+    """Retain the last genuine frames on failure and never advertise fallback timestamps."""
+    with state.lock:
+        existing = {f.stamp:f for f in state.radar.precip_frames}
+    results = {}
+    try:
+        raw = _http_get_bytes("https://www.shmu.sk/api/v1/meteo/getradardata")
+        listed = list_precip_frames(raw, time.time())
+        for name, stamp in listed:
+            if stamp in existing:
+                results[stamp] = existing[stamp]
+                continue
+            if state.stop_event.is_set():
+                break
+            try:
+                frame = RadarFrame(stamp=stamp, filename=name,
+                                   raw_png=decode_precip(_http_get_bytes(_PRECIP_URL + name)))
+            except Exception:
+                continue
+            results[stamp] = frame
+            # Make the first available frame visible immediately.
+            with state.lock:
+                merged = {**existing, **results}
+                state.radar.precip_frames = [merged[t] for t in sorted(merged, reverse=True)[:RADAR_HISTORY]]
+                state.radar.precip_error = ""
+                state.generation += 1
+        error = "" if results and listed and listed[0][1] in results else "Úhrn zrážok: najnovšia snímka nedostupná"
+    except Exception:
+        error = "Úhrn zrážok: zdroj nedostupný"
+    with state.lock:
+        merged = {**existing, **results}
+        state.radar.precip_frames = [merged[t] for t in sorted(merged, reverse=True)[:RADAR_HISTORY]]
+        state.radar.precip_error = error
+        state.generation += 1
+    return bool(results) and not error
+
+
+def run_precip(state: AppState) -> None:
+    while not state.stop_event.is_set():
+        ok = refresh_precip(state)
+        if state.stop_event.wait(180 if ok else 60):
+            return
 
 
 def refresh_satellite(state: AppState) -> bool:

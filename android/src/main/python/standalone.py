@@ -140,6 +140,7 @@ class AndroidScheduler(ServiceScheduler):
             ("orbit",lambda:orbit.run_orbit(cfg.orbit,s)),
             ("fuel",lambda:fuel.run_fuel(s)),
             ("flights",self._flight_loop),
+            ("flight-routes",self._flight_route_loop),
             ("comics",lambda:comics.run(s,root/".comic-notices.json")),
             ("chess",lambda:chess_puzzle.run(s,root/".chess-daily.json")),
             ("bgg",lambda:boardgames.run(cfg.boardgames,s)),

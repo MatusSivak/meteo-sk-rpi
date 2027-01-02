@@ -25,6 +25,7 @@ from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
 from .display_session import DisplaySession, display_route
+from .browser_session import BrowserSessions, TTL as BROWSER_TTL
 from .constants import DEFAULT_ORDER, MENU_VERSION, SCREEN_H, SCREEN_W, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, VIEW_HOME, app_pages, favorite_views
 from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
@@ -123,6 +124,7 @@ def setup(path):
     salt = secrets.token_bytes(16)
     write_private(folder / "password", salt + digest(password, salt))
     (folder / "display-session.json").unlink(missing_ok=True)
+    (folder / "browser-sessions.json").unlink(missing_ok=True)
     merge(path, {"admin.enabled": True})
     print(f"https://{host}:{load_config(path).admin.port}/")
     print("Odtlačok certifikátu SHA-256", cert.fingerprint(hashes.SHA256()).hex(":"))
@@ -254,7 +256,11 @@ def application(path, state, display=None):
         state.frame = PhotoFrame(path.parent)
     sessions = {}
     display_session = DisplaySession(path, stored)
+    browser_sessions = BrowserSessions(path, stored)
     attempts = []
+
+    def authenticated(token):
+        return sessions.get(token, 0) > time.monotonic() or browser_sessions.valid(token)
 
     @web.middleware
     async def guard(req, handler):
@@ -271,7 +277,7 @@ def application(path, state, display=None):
                   or req.content_type != ("image/jpeg" if req.path == "/api/photos/upload" else "application/json")):
                 raise web.HTTPForbidden()
         token = req.cookies.get(COOKIE)
-        if req.path not in ("/", "/api/login", "/login") and sessions.get(token, 0) <= time.monotonic():
+        if req.path not in ("/", "/api/login", "/login") and not authenticated(token):
             if display_route(req.method, req.path) and display_session.valid(token):
                 req["display_session"] = True
             elif req.path == "/portal":
@@ -302,16 +308,17 @@ def application(path, state, display=None):
             pass
         raise web.HTTPBadRequest()
 
-    def admin_page(req, error="", target="/", status=200):
+    def admin_page(req, error="", target="/", status=200, remember=True):
         document = Path(__file__).with_name("admin.html").read_text(encoding="utf-8")
-        authenticated = sessions.get(req.cookies.get(COOKIE), 0) > time.monotonic()
-        if not authenticated or error:
+        if not authenticated(req.cookies.get(COOKIE)) or error:
             document = document.replace('autocomplete="on" hidden>', 'autocomplete="on">', 1)
         if error:
             document = document.replace('id="loginError" hidden', 'id="loginError"', 1)
             document = document.replace('<!-- LOGIN_ERROR -->', html.escape(error), 1)
             document = document.replace('id="loginReturn" value="/"',
                                         f'id="loginReturn" value="{html.escape(target, quote=True)}"', 1)
+            if not remember:
+                document = document.replace('name="remember" value="1" checked', 'name="remember" value="1"', 1)
         return web.Response(text=document, status=status, content_type="text/html", charset="utf-8")
 
     @routes.get("/")
@@ -346,7 +353,7 @@ def application(path, state, display=None):
         token = await authenticate(data.get("password"))
         if data.get("display") is True:
             # Successful administrator authentication permits one dedicated
-            # display credential. Ordinary browser sessions remain one hour.
+            # display credential. The browser has its own remember-me setting.
             sessions.pop(token, None)
             try:
                 token = display_session.issue()
@@ -363,6 +370,7 @@ def application(path, state, display=None):
         target = form.get("return_to", "/")
         if not isinstance(target, str) or not re.fullmatch(r"/(?:#(?:menu|nastavenia|vecer|fotky|ovladanie))?|/portal(?:#[0-9]{1,2})?", target):
             raise web.HTTPBadRequest()
+        remember = form.get("remember") == "1"
         # Browser login and the legacy JSON API share the exact same
         # credential verification and attempt limit.
         try:
@@ -370,10 +378,18 @@ def application(path, state, display=None):
             # is metadata for password managers, not an additional credential.
             token = await authenticate(form.get("password"))
         except web.HTTPUnauthorized:
-            return admin_page(req, "Nesprávne heslo.", target, 401)
+            return admin_page(req, "Nesprávne heslo.", target, 401, remember)
         except web.HTTPTooManyRequests:
-            return admin_page(req, "Priveľa pokusov. Počkaj minútu.", target, 429)
-        return session_cookie(web.Response(status=303, headers={"Location":target}), token)
+            return admin_page(req, "Priveľa pokusov. Počkaj minútu.", target, 429, remember)
+        max_age = 3600
+        if remember:
+            sessions.pop(token, None)
+            try:
+                browser_sessions.issue(token)
+            except OSError:
+                raise web.HTTPServiceUnavailable()
+            max_age = BROWSER_TTL
+        return session_cookie(web.Response(status=303, headers={"Location":target}), token, max_age)
 
     @routes.post("/api/logout")
     async def logout(req):
@@ -383,7 +399,12 @@ def application(path, state, display=None):
             except OSError:
                 raise web.HTTPServiceUnavailable()
         else:
-            sessions.pop(req.cookies.get(COOKIE), None)
+            token = req.cookies.get(COOKIE)
+            try:
+                browser_sessions.revoke(token)
+            except OSError:
+                raise web.HTTPServiceUnavailable()
+            sessions.pop(token, None)
         res = web.json_response({})
         res.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Strict", path="/")
         return res

@@ -340,7 +340,7 @@ def show_card(canvas, d, hits, card, vid, s_tab=0):
         24,
         ("TVmaze" if s_tab else "TMDB  •  JustWatch")
         if vid == VIEW_TONIGHT
-        else "CINEMAX"
+        else ("Tuli / Aupark" if "Tuli" in card.body or "Aupark" in card.body else "CINEMAX")
         if vid == VIEW_RELEASES
         else ("Google Maps" if card.link else "SSC  •  zjazdnost.sk"),
         285,
@@ -440,9 +440,12 @@ def render_list(canvas, s, hits, vid):
             source = "TVmaze  •  pôvodné vysielanie" if tab else "TMDB  •  JustWatch  •  SK"
         elif cinema:
             tab, page = s.release_tab, s.release_page
-            labels, action = ("Premiéry", "Teraz hrajú"), "release_tab"
+            labels, action = ("Premiéry · týždeň", "Teraz hrajú"), "release_tab"
             rows, updated, error = s.releases[tab], s.release_times[tab], s.release_errors[tab]
-            source = "CINEMAX Slovensko"
+            if not tab:
+                from ...services.local_info import upcoming_week
+                rows = upcoming_week(rows,dt.datetime.now(LOCAL).date())
+            source = "Tuli Cinema / Aupark" if tab else "CINEMAX · 7 dní"
         else:
             tab, page = s.traffic_tab, s.traffic_page
             labels, action = ("Hlásenia", "Moje cesty"), "road_tab"
@@ -467,7 +470,7 @@ def render_list(canvas, s, hits, vid):
             d,
             240,
             146,
-            error or ("Bez hlásení v oblasti" if updated else "Načítavam…"),
+            error or (("Žiadne zverejnené filmy" if cinema else "Bez hlásení v oblasti") if updated else "Načítavam…"),
             450,
             16,
             M_TXT_SUB,

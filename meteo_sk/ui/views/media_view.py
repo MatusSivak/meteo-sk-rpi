@@ -191,9 +191,21 @@ def detail(canvas, state, hits):
     draw_glass_surface(canvas, (12, 6, 104, 41), radius=11, fill=(*M_PURPLE, 43), shadow=False)
     draw_text(d, (57, 23), "‹  Späť", 14, M_TXT, "semibold", "mm")
     hits.append(HitZone(0, 0, 119, 47, "detail_back"))
+    chart = not item.tmdb_id
+    def technical(x,y,width):
+        for i,(label,value) in enumerate((
+            ("Seeders / Leechers", f"{item.seeders if item.seeders is not None else '—'} / {item.leechers if item.leechers is not None else '—'}"),
+            ("Obraz",item.video_quality or "Neuvedené"),("Zvuk",item.audio_quality or "Neuvedené"))):
+            draw_text(d,(x,y),label,11,M_TXT_SUB,"medium","lm")
+            y += 14
+            for line in _lines(value,12,width,2):
+                draw_text(d,(x,y),line,12,M_TXT,"semibold","lm")
+                y += 15
+            y+=3
     if not obj or "error" in obj:
-        draw_text(d, (240, 124), _lines(item.title, 17, 430, 1)[0], 17, M_TXT, "medium", "mm")
-        draw_text(d, (240, 157), obj["error"] if obj else "Načítavam detail…", 14, M_AMBER, "medium", "mm")
+        draw_text(d, (240, 73), _lines(item.title, 17, 430, 1)[0], 17, M_TXT, "medium", "mm")
+        draw_text(d, (240, 101), obj["error"] if obj else "Načítavam detail…", 14, M_AMBER, "medium", "mm")
+        if chart:technical(22,134,430)
     elif qr==2 and obj.get("imdb_url"):
         from .boardgames_view import qr as draw_qr
         draw_qr(canvas,obj["imdb_url"],139,47,202)
@@ -210,7 +222,7 @@ def detail(canvas, state, hits):
             draw_glass_surface(canvas,(366,6,468,41),radius=11,fill=(*M_AMBER,35),shadow=False)
             draw_text(d,(417,23),"IMDb QR",13,M_AMBER,"semibold","mm")
             hits.append(HitZone(354,0,479,48,"imdb_detail"))
-            draw_text(d,(350,23),source,11,M_TXT_SUB,"medium","rm")
+            draw_text(d,(350,23),("TMDB" if obj["source"]=="TMDB" else "IMDb") if chart else source,11,M_TXT_SUB,"medium","rm")
         else:draw_text(d, (462, 23), source, 12, M_TXT_SUB, "medium", "rm")
         if obj["cover"]:
             canvas.paste(obj["cover"], (14, 51))
@@ -224,19 +236,30 @@ def detail(canvas, state, hits):
         draw_text(
             d, (158, 125), _lines(", ".join(obj["genres"]), 12, 305, 1)[0], 12, M_TXT_SUB, "medium", "lm"
         )
-        for i, line in enumerate(_lines(obj["desc"] or "Popis nie je dostupný.", 13, 306, 6)):
-            draw_text(d, (158, 150 + 17 * i), line, 13, M_TXT, "medium", "lm")
-        rating = obj["rating"]
-        draw_text(d, (79, 264), rating + " / 10" if rating else "Bez hodnotenia", 14, M_AMBER, "bold", "mm")
-        platforms = ", ".join(obj["providers"]) or "Bez údajov o predplatnom"
-        draw_text(d, (158, 264), _lines("SK  •  " + platforms, 12, 307, 1)[0], 12, M_MINT, "medium", "lm")
+        if chart and qr!=3:
+            technical(158,140,305)
+            draw_glass_surface(canvas,(154,6,249,41),radius=11,fill=(*M_PURPLE,43),shadow=False)
+            draw_text(d,(201,23),"Popis filmu",12,M_TXT,"semibold","mm")
+            hits.append(HitZone(150,0,252,48,"release_meta"))
+        else:
+            if chart:
+                draw_glass_surface(canvas,(154,6,249,41),radius=11,fill=(*M_PURPLE,43),shadow=False)
+                draw_text(d,(201,23),"Vydanie",12,M_TXT,"semibold","mm")
+                hits.append(HitZone(150,0,252,48,"release_meta"))
+            for i, line in enumerate(_lines(obj["desc"] or "Popis nie je dostupný.", 13, 306, 6)):
+                draw_text(d, (158, 150 + 17 * i), line, 13, M_TXT, "medium", "lm")
+            platforms = ", ".join(obj["providers"]) or "Bez údajov o predplatnom"
+            draw_text(d, (158, 264), _lines("SK  •  " + platforms, 12, 307, 1)[0], 12, M_MINT, "medium", "lm")
+        rating = obj.get("imdb_rating") or obj["rating"]
+        score_label = "IMDb " if obj.get("imdb_rating") else "TMDB " if obj["source"]=="TMDB" else ""
+        draw_text(d, (79, 264), score_label+rating+"/10" if rating else "Bez hodnotenia", 12, M_AMBER, "bold", "mm")
     has_qr = obj and obj.get("qr")
     draw_modern_dock(
         canvas,
         VIEW_MEDIA,
         auto,
         hits,
-        "Detail" if qr else "Trailer QR" if has_qr else "IMDb QR" if obj and obj.get("imdb_url") else "Späť",
+        "Detail" if qr in (1,2) else "Trailer QR" if has_qr else "IMDb QR" if obj and obj.get("imdb_url") else "Späť",
         "imdb_detail" if qr==2 else "trailer" if qr==1 or has_qr else "imdb_detail" if obj and obj.get("imdb_url") else "detail_back",
         M_PURPLE,
     )

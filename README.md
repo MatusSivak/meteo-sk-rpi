@@ -36,7 +36,7 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
 | 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
 | 17 | **ISS a satelity** | Day/night world map, orbital tracks, local viewing predictions and selected Starlinks |
-| 18 | **Ceny palív** | Weekly Slovak petrol and diesel prices, 12/52-week chart and 50 L estimate |
+| 18 | **Ceny palív** | Weekly Slovak petrol/diesel, 12/52-week chart and 50 L estimate; Brent oil and gold spot prices |
 | 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
 | 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
 | 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Outbound OSRM times from Hamuliakovo including two routes to Rovinka (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom traffic, budget and weekday departure planner |
@@ -126,6 +126,8 @@ Or run in a desktop window (requires `pygame`):
 ## Local web portal
 
 Once mobile administration is enabled, open **Prehľad → Otvoriť webový portál** or append `/portal` to the local HTTPS origin. It uses the same login, server and configured app order. Browsing on a phone or desktop leaves the Pi screen alone. Use **Zobraziť na Pi** to open an app there. Plug switches, playback commands, measurements and read receipts act on shared services.
+
+The fuel page also shows [EIA/FRED daily Europe Brent spot](https://fred.stlouisfed.org/series/DCOILBRENTEU) (USD/barrel, latest published observation, not a live contract price) and [Gold API XAU/USD spot](https://gold-api.com/faqs) (USD/troy ounce). No API key is required. Each quotation retains its source timestamp; an error or stale observation is explicitly marked. Demo prices are illustrative only.
 
 The responsive pages use the Pi's existing data and workers. A visible camera, flight, satellite, plug or player page renews a 15-second activity window. The flight radius and satellite selection follow the device. Radar playback and lightning visibility are local to the browser. The portal remains on the private network.
 

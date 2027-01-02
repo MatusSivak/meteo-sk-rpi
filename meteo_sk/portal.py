@@ -19,7 +19,12 @@ from . import constants as c
 from .config import load_config, merge
 from .presentation import home_priorities, view_freshness, freshness
 from .services import cinema, commute, weather, boardgames, weekly
+from .services.media import release_metadata
+from .services.local_info import upcoming_week
 from .services.frame import STORAGE_ERRORS
+from .services.waste import yard_hours
+from .services.flights import get_cached_route, route_legs
+from .services import markets
 
 
 def strict_json(value):
@@ -117,6 +122,8 @@ def overview(s, view, enabled, hours=24):
         data["waste"] = [dict(name=c.WASTE_KINDS[e.kind][0], date=dt.date(e.year, e.month, e.day).isoformat())
                          for e in s.waste.events]
         data["cycle"] = 28 if s.waste.zko_28d else 14
+        if view == c.VIEW_WASTE:
+            data["yard"] = yard_hours(date)
     if wants(c.VIEW_CALENDAR):
         data["events"] = [fields(e, "summary start_ts end_ts location all_day")
                           for e in s.calendar.events if e.end_ts > now][:3 if home else 150]
@@ -150,7 +157,13 @@ def overview(s, view, enabled, hours=24):
         data["tonight"] = [[asdict(x) for x in group] for group in s.tonight]
         data["notes"] = list(s.tonight_notes)
     if view == c.VIEW_RELEASES:
-        data["releases"] = [[asdict(x) for x in group] for group in s.releases]
+        data["releases"] = [[asdict(x) for x in group] for group in
+                            [upcoming_week(s.releases[0],date.date()),s.releases[1]]]
+        data["release_errors"] = list(s.release_errors)
+        for tab in range(2):
+            if s.release_times[tab] and now-s.release_times[tab]>86400:
+                data["releases"][tab]=[]
+                data["release_errors"][tab]="Údaje sú neaktuálne"
     if view in (c.VIEW_TIMELAPSE,c.VIEW_PRINTER_CAM):
         tl=s.timelapse.snapshot()
         data["timelapse"] = tl if view==c.VIEW_TIMELAPSE else {k:tl[k] for k in ("enabled","status","active")}
@@ -174,6 +187,7 @@ def overview(s, view, enabled, hours=24):
                               imdb_charts=list(weekly.IMDB_CHARTS),demo=s.demo)
     if view == c.VIEW_FUEL:
         data["fuel"] = [(day.isoformat(), petrol, diesel) for day, petrol, diesel in s.fuel_data]
+        data["markets"] = markets.snapshot(s.market_prices, s.market_errors, s.demo, now)
     if view == c.VIEW_FLIGHTS:
         f = s.flights
         data["range"] = c.FLIGHT_RANGES_KM[f.range_idx % 3]
@@ -181,9 +195,10 @@ def overview(s, view, enabled, hours=24):
         data["age"] = round(time.monotonic() - f.updated_at) if f.valid else None
         data["planes"] = []
         for plane in f.aircraft:
-            route = f.route_cache.get(plane.call)
-            data["planes"].append(dict(**asdict(plane), route=fields(route, "origin dest airline")
-                                       if route and route.found else None))
+            route = get_cached_route(s, plane.call)
+            data["planes"].append(dict(**asdict(plane), route=dict(
+                **fields(route, "origin dest airline via_airport"),
+                **route_legs(plane, route)) if route and route.found else None))
     if view == c.VIEW_TAPO:
         data["plugs"] = [dict(id=plug_id(p), name=p.name, model=p.model, online=p.online,
                               on=p.target_on if p.pending_cmd else p.is_on, pending=p.pending_cmd)
@@ -198,6 +213,8 @@ def overview(s, view, enabled, hours=24):
         data["camera_fps"] = cam.fps
     if view in (c.VIEW_RADAR_LOCAL, c.VIEW_RADAR_SK):
         data["frames"] = [f.stamp for f in s.radar.frames] if view == c.VIEW_RADAR_SK or s.located else []
+        data["rainFrames"] = [f.stamp for f in s.radar.precip_frames] if view == c.VIEW_RADAR_SK or s.located else []
+        data["rainFreshness"] = freshness(data["rainFrames"][0] if data["rainFrames"] else 0, now, 1200, s.radar.precip_error)
     if view == c.VIEW_SATELLITE:
         data["satellite"] = s.radar.satellite_at if s.radar.satellite_img is not None else None
     if view == c.VIEW_ORBIT:
@@ -215,10 +232,10 @@ def jpeg(image):
     return buffer.getvalue()
 
 
-def picture(s, view, index, lightning, hd=1):
+def picture(s, view, index, lightning, hd=1, product="cmax"):
     if hd > 1 and view in (c.VIEW_RADAR_LOCAL, c.VIEW_RADAR_SK):
         from .ui.views.radar_view import render_portal_radar
-        return jpeg(render_portal_radar(s,index,lightning,view==c.VIEW_RADAR_LOCAL,hd))
+        return jpeg(render_portal_radar(s,index,lightning,view==c.VIEW_RADAR_LOCAL,hd,product))
     with s.lock:
         if view == c.VIEW_CAMERA:
             image = s.camera.portal_frame_img or s.camera.frame_img
@@ -235,6 +252,7 @@ def picture(s, view, index, lightning, hd=1):
             snap = copy.copy(s)
             snap.radar_frame_idx = index
             snap.radar_selected_stamp = None
+            snap.radar_product = product
             snap.show_lightning = lightning
             image = Image.new("RGBA", (c.SCREEN_W, c.SCREEN_H))
         else:
@@ -444,13 +462,16 @@ def register(routes, state, display, path, body):
         hd = req.query.get("hd","1")
         if hd not in ("1","2","3"):
             raise web.HTTPBadRequest()
+        product = req.query.get("product", "cmax")
+        if product not in ("cmax", "precip"):
+            raise web.HTTPBadRequest()
         if view == c.VIEW_FRAME:
             try:
                 raw = await asyncio.to_thread(state.frame.jpeg, int(value))
             except (ValueError, *STORAGE_ERRORS):
                 raise web.HTTPNotFound()
         else:
-            raw = await asyncio.to_thread(picture, state, view, int(value), req.query.get("lightning") != "0", int(hd))
+            raw = await asyncio.to_thread(picture, state, view, int(value), req.query.get("lightning") != "0", int(hd), product)
         return web.Response(body=raw, content_type="image/jpeg")
 
     detail_lock = asyncio.Lock()
@@ -480,9 +501,15 @@ def register(routes, state, display, path, body):
                 key = load_config(path).media.tmdb_key
                 info = await asyncio.to_thread(cinema.lookup, item, series == "1", key, int(time.time()/3600))
             except Exception:
-                raise web.HTTPBadGateway()
+                if period=="week":raise web.HTTPBadGateway()
+                # Advertised technical chart metadata is available even when
+                # external film metadata is temporarily unavailable.
+                info = dict(title=item.title,year=item.detail,desc="Filmový detail je dočasne nedostupný.",
+                            source="",rating="",imdb_rating="")
             result = {k: info.get(k) for k in ("title", "year", "runtime", "genres", "desc", "providers",
-                                                "source", "rating", "trailer", "imdb_url")}
+                                                "source", "rating", "imdb_rating", "trailer", "imdb_url")}
+            if period=="48h":
+                result["release"] = release_metadata(item)
             if info.get("cover"):
                 result["cover"] = base64.b64encode(jpeg(info["cover"])).decode()
         return web.json_response(result, dumps=strict_json)

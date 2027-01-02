@@ -33,6 +33,8 @@ nav .selected{color:var(--a);border-color:var(--a)}
 #login{margin-top:12vh}
 #login input,.key input{width:100%;margin:7px 0 14px}
 #login .login-user{display:none}
+#login .remember{justify-content:flex-start;gap:8px;min-height:44px;margin-bottom:8px}
+#login .remember input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--a)}
 #loginError{color:#ff9b94;margin:8px 0}
 #overview img{width:100%;aspect-ratio:3/2;border-radius:12px;display:block;margin:14px 0 0;background:#060c17}
 #summary{font-size:13px;color:var(--a)}
@@ -130,7 +132,8 @@ select{max-width:62%}
 <input id="username" name="username" type="text" value="meteo" autocomplete="username" class="login-user" tabindex="-1" aria-hidden="true">
 <label for="password">Heslo</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256" minlength="12">
 <input type="hidden" name="return_to" id="loginReturn" value="/">
-<small>Heslo si môžeš uložiť v správcovi hesiel prehliadača.</small>
+<label class="remember"><input type="checkbox" name="remember" value="1" checked> Zapamätať prihlásenie na 90 dní</label>
+<small>Len na vlastnom zariadení. Odhlásenie toto prihlásenie zruší.</small>
 <p id="loginError" hidden role="alert"><!-- LOGIN_ERROR --></p>
 <button type="submit" class="primary">Prihlásiť sa</button>
 </form>

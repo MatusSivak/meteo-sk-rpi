@@ -17,10 +17,10 @@ from .weekly import run as run_weekly
 from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
-from .flights import fetch_flight_route, get_cached_route, refresh_flights
+from .flights import fetch_flight_route, next_route_request, refresh_flights
 from .printer_camera import PrinterCameraWorker
 from .printer_telemetry import PrinterTelemetryWorker
-from .shmu import refresh_alerts, refresh_radar, refresh_satellite
+from .shmu import refresh_alerts, refresh_radar, refresh_satellite, run_precip
 from .spotify import SpotifyWorker
 from .tapo import TapoWorker
 from .media import run_media
@@ -28,6 +28,7 @@ from .cinema import run_details
 from .tonight import run_tonight
 from .orbit import run_orbit
 from .fuel import run_fuel
+from .markets import run_markets
 from .local_info import run_releases
 from .commute import run_traffic
 from .notifications import run_notifications
@@ -62,6 +63,7 @@ class ServiceScheduler:
 
         workers = [
             ("meteo-core", self._meteo_loop),
+            ("precip-1h", lambda: run_precip(self.state)),
             ("linet", lambda: run_lightning(self.state)),
             ("notifications", lambda: run_notifications(self.state)),
             ("traffic", lambda: run_traffic(self.cfg.traffic, self.state, Path(self.cfg.cache_path).with_name(".tomtom-usage.json"))),
@@ -69,7 +71,9 @@ class ServiceScheduler:
             ("releases", lambda: run_releases(self.state)),
             ("orbit", lambda: run_orbit(self.cfg.orbit, self.state)),
             ("fuel", lambda: run_fuel(self.state)),
+            ("markets", lambda: run_markets(self.state)),
             ("flights-adsb", self._flight_loop),
+            ("flight-routes", self._flight_route_loop),
             ("ip-camera", self.camera_worker.run_forever),
             ("printer-camera", self.printer_camera_worker.run_forever),
             ("printer-telemetry", self.printer_telemetry_worker.run_forever),
@@ -211,35 +215,21 @@ class ServiceScheduler:
     def _flight_loop(self) -> None:
         next_poll = 0.0
         while not self.state.stop_event.is_set():
-            # Route lookup request (immediate!)
-            req_call = ""
-            with self.state.lock:
-                if self.state.flights.route_req_call:
-                    req_call = self.state.flights.route_req_call
-                    self.state.flights.route_req_call = ""
-            if req_call:
-                fetch_flight_route(self.state, req_call)
-
             on_view = self.state.viewing(VIEW_FLIGHTS)
             force = self.state.force_flight_refresh.is_set()
             now = time.monotonic()
-
             if force or now >= next_poll:
                 self.state.force_flight_refresh.clear()
                 ok = refresh_flights(self.state)
-                # Auto-fetch route for focused airborne aircraft on Flight view
-                if ok and on_view:
-                    focus_call = ""
-                    with self.state.lock:
-                        fl = self.state.flights
-                        fi = fl.focus_idx if 0 <= fl.focus_idx < len(fl.aircraft) else (0 if fl.aircraft else -1)
-                        if fi >= 0 and not fl.aircraft[fi].on_ground:
-                            cand = fl.aircraft[fi].call
-                            if get_cached_route(self.state, cand) is None:
-                                focus_call = cand
-                    if focus_call:
-                        fetch_flight_route(self.state, focus_call)
                 interval = (12.0 if ok else 20.0) if on_view else (300.0 if ok else 60.0)
                 next_poll = time.monotonic() + interval
-
             self.state.force_flight_refresh.wait(timeout=0.3)
+
+    def _flight_route_loop(self) -> None:
+        # Slow route lookups must not block live ADS-B position refreshes.
+        # At most one request per second and only while a flight view is open.
+        while not self.state.stop_event.is_set():
+            call = next_route_request(self.state) if self.state.viewing(VIEW_FLIGHTS) else ""
+            if call:
+                fetch_flight_route(self.state, call)
+            self.state.stop_event.wait(1.0 if call else 0.5)

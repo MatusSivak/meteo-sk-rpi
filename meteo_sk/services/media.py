@@ -1,7 +1,8 @@
-"""Read only the ordered title metadata from the site's 48-hour video chart."""
+"""Read ordered title and advertised technical metadata, never download or follow release links."""
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 import time
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -37,6 +38,46 @@ def clean_title(raw: str, series: bool) -> MediaTitle:
     return MediaTitle(title, detail)
 
 
+def release_quality(raw):
+    # These are labels from the chart's title, not a measured stream/file.
+    name = raw[:350].replace(".", " ").replace("_", " ")
+    # Prefer the part after a release year / episode. A title such as
+    # "Cam" or "The 4K ..." is not itself a technical label.
+    marker = EPISODE.search(name,1) or YEAR.search(name,1)
+    if marker:
+        name=name[marker.end():]
+    else:
+        marker=QUALITY.search(name,1)
+        if marker:
+            name=name[marker.start():]
+        else:
+            return "", ""
+    def tags(patterns):
+        return " · ".join(label for label,pattern in patterns if re.search(pattern,name,re.I))
+    video = tags([
+        ("2160p / 4K",r"\b(?:2160p|4k|uhd)\b"),("1080p",r"\b1080p\b"),
+        ("1080i",r"\b1080i\b"),("720p",r"\b720p\b"),("480p",r"\b480p\b"),
+        ("WEB-DL",r"\bweb[- ]?dl\b"),("WEBRip",r"\bweb[- ]?rip\b"),("Blu-ray",r"\b(?:blu[- ]?ray|b[dr]rip|b[dr]remux|remux)\b"),
+        ("DVD",r"\b(?:dvd[- ]?rip|dvd)\b"),("HDTV",r"\bhdtv\b"),
+        ("CAM/TS",r"\b(?:hdcam|camrip|cam|hdts|telesync)\b"),
+        ("HEVC",r"\b(?:hevc|[xh][ -]?265)\b"),("H.264",r"\b(?:avc|[xh][ -]?264)\b"),
+        ("AV1",r"\bav1\b"),("HDR10+",r"\bhdr10\+"),("HDR10",r"\bhdr10(?!\+)\b"),
+        ("HDR",r"\bhdr\b"),("Dolby Vision",r"\b(?:dolby[ -]?vision|dovi|dv)\b")])
+    audio = tags([
+        ("Dolby Atmos",r"\batmos\b"),("TrueHD",r"\btrue[ -]?hd\b"),
+        ("DTS-HD MA",r"\bdts[ -]?hd[ -]?ma\b"),("DTS:X",r"\bdts[: -]x\b"),
+        ("DTS-HD",r"\bdts[ -]?hd(?![ -]?ma)\b"),("DTS",r"\bdts(?![ :-]?(?:hd|x))\b"),
+        ("Dolby Digital+",r"\b(?:ddp|e[ -]?ac3|dd\+)"),("Dolby Digital",r"\b(?:ac3|dd)(?![+p])\b"),
+        ("AAC",r"\baac\b"),("FLAC",r"\bflac\b"),("Opus",r"\bopus\b"),
+        ("7.1",r"(?<!\d)7[ .]1(?!\d)"),("5.1",r"(?<!\d)5[ .]1(?!\d)"),
+        ("2.0",r"(?<!\d)2[ .]0(?!\d)")])
+    return video,audio
+
+
+def release_metadata(item):
+    return dict(seeders=item.seeders,leechers=item.leechers,video=item.video_quality,audio=item.audio_quality)
+
+
 class ChartParser(HTMLParser):
     """Use only the category and text of title links. Do not follow any links."""
 
@@ -46,6 +87,8 @@ class ChartParser(HTMLParser):
         self.category = None
         self.in_title = False
         self.title = ""
+        self.cells = []
+        self.in_cell = False
         self.groups = ([], [])
         self.seen = (set(), set())
 
@@ -54,6 +97,10 @@ class ChartParser(HTMLParser):
             self.in_table = dict(attrs).get("id") == "searchResult"
         elif self.in_table and tag == "tr":
             self.category, self.title = None, ""
+            self.cells, self.in_cell = [], False
+        elif self.in_table and tag == "td":
+            self.cells.append("")
+            self.in_cell = True
         elif self.in_table and tag == "a":
             href = dict(attrs).get("href") or ""
             category = re.search(r"/browse/(2\d\d)\b", href)
@@ -64,15 +111,27 @@ class ChartParser(HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title += data[:350 - len(self.title)]
+        if self.in_cell and self.cells:
+            self.cells[-1] += data[:256-len(self.cells[-1])]
 
     def handle_endtag(self, tag):
         if tag == "a":
             self.in_title = False
+        elif tag == "td":
+            self.in_cell = False
         elif tag == "table":
             self.in_table = False
         elif self.in_table and tag == "tr" and self.category in MOVIES | SERIES:
             tab = int(self.category in SERIES)
             item = clean_title(self.title, bool(tab))
+            # The existing chart schema ends with separate SE and LE columns.
+            # Missing/non-numeric cells remain unknown rather than being zero.
+            def count(value):
+                value=value.strip()
+                return int(value) if re.fullmatch(r"[0-9]{1,9}",value) else None
+            se,le = (count(self.cells[-2]),count(self.cells[-1])) if len(self.cells)>=5 else (None,None)
+            video,audio = release_quality(self.title)
+            item = replace(item,seeders=se,leechers=le,video_quality=video,audio_quality=audio)
             key = re.sub(r"[\W_]", "", item.title.casefold())
             if not key or len(self.groups[tab]) >= 10:
                 return

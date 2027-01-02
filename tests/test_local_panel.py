@@ -221,7 +221,7 @@ class DashboardTest(unittest.TestCase):
         self.tap(170, 20)
         self.assertEqual(self.s.release_tab, 1)
         self.tap(77, 84)
-        self.assertIn("cine-max.sk", self.s.info_card.link)
+        self.assertTrue(self.s.info_card.link.startswith(("https://www.cinemacity.sk/cinemas/aupark/1010", "https://www.tulicinema.com/")))
         self.assertEqual(self.ui.render().size, (480, 320))
 
     def test_notice_navigation_and_lightning(self):

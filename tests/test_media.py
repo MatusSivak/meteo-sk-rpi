@@ -30,9 +30,9 @@ class MediaTests(unittest.TestCase):
         films, shows = fetch_chart("https://example.org/")
         self.assertEqual(get.call_count, 1)
         self.assertEqual(get.call_args.args[0].full_url, "https://example.org/top/48h200")
-        self.assertEqual(films, [MediaTitle("Zeta In-Law", "2026"), MediaTitle("A & B", "2011"),
+        self.assertEqual(films, [MediaTitle("Zeta In-Law", "2026",video_quality="2160p / 4K"), MediaTitle("A & B", "2011"),
                                  MediaTitle("Zeta In Law", "1997")])
-        self.assertEqual(shows, [MediaTitle("Two", "S02E06"), MediaTitle("Alpha", "S01E03")])
+        self.assertEqual(shows, [MediaTitle("Two", "S02E06",video_quality="1080p"), MediaTitle("Alpha", "S01E03")])
 
     @patch("meteo_sk.services.media.urlopen")
     def test_limit_and_refresh(self, get):
@@ -44,7 +44,7 @@ class MediaTests(unittest.TestCase):
         get.return_value = response(row(207, "1917.2019.1080p"))
         self.assertTrue(refresh_media(MediaConfig(), state))
         self.assertEqual(state.media_page, 0)
-        self.assertEqual(state.media[0], [MediaTitle("1917", "2019")])
+        self.assertEqual(state.media[0], [MediaTitle("1917", "2019",video_quality="1080p")])
         self.assertEqual(clean_title("Dark S01E02 WEB-DL", True), MediaTitle("Dark", "S01E02"))
 
     @patch("meteo_sk.services.media.urlopen")
@@ -62,3 +62,18 @@ class MediaTests(unittest.TestCase):
         self.assertFalse(refresh_media(MediaConfig(), state))
         self.assertEqual(state.media, ([], []))
         self.assertFalse(state.media_updated)
+
+    @patch("meteo_sk.services.media.urlopen")
+    def test_release_metadata_no_links_no_guessing(self, get):
+        data = ('<tr><td><a href="/browse/201">Video</a></td><td>'
+                '<a href="/torrent/111/">Film.2026.2160p.WEB-DL.HDR10+.H265.DDP5.1.Atmos</a>'
+                '<a href="magnet:?xt=private">Get</a></td><td>Today</td><td>3 GiB</td>'
+                '<td>128</td><td>0</td></tr>')
+        get.return_value=response(data+row(201,"Other.2026"))
+        movie, other = fetch_chart("https://example.org/")[0]
+        self.assertEqual((movie.seeders,movie.leechers),(128,0))
+        self.assertEqual(movie.video_quality,"2160p / 4K · WEB-DL · HEVC · HDR10+")
+        self.assertEqual(movie.audio_quality,"Dolby Atmos · Dolby Digital+ · 5.1")
+        self.assertNotIn("magnet",repr(movie))
+        self.assertIsNone(other.seeders)
+        self.assertEqual(other.audio_quality,"")

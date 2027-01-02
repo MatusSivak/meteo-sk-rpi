@@ -18,7 +18,7 @@ from ...constants import (
     VIEW_SATELLITE,
 )
 from ...services.lightning import nearest
-from ...services.shmu import shmu_src_x, shmu_src_y
+from ...services.shmu import PRECIP_COLORS, shmu_src_x, shmu_src_y
 from ...state import AppState
 from ..charting import empty_chart, readable
 from ..theme import (
@@ -65,18 +65,43 @@ def _composite_radar_echo(canvas: Image.Image, raw_rgba: Image.Image, cx_src: fl
     canvas.alpha_composite(layer, (0, 0))
 
 
+def _precip_legend(canvas: Image.Image, x: int, y: int, scale: int = 1) -> None:
+    """Discrete official SHMÚ hourly accumulation bands, in millimetres."""
+    draw = ImageDraw.Draw(canvas)
+    for i, color in enumerate(PRECIP_COLORS):
+        left = x + i * 7 * scale
+        draw.rectangle((left,y,left+7*scale-1,y+5*scale),fill=(*color,255))
+    for i,label in ((0,"0,1"),(5,"5"),(10,"10"),(13,"25"),(16,"50"),(20,"110+")):
+        draw_text(draw,(x+i*7*scale,y+10*scale),label,8*scale,M_TXT_SUB,"medium","mm")
+    draw_text(draw,(x+177*scale,y+6*scale),"mm / 1h",9*scale,M_TXT_SUB,"semibold","mm")
+
+
+def _radar_product_button(canvas, hits, precip, local):
+    draw_glass_surface(canvas,(7,5,194,44),radius=10,fill=(10,14,24,220),
+                       border=(255,255,255,45),shadow=False)
+    d = ImageDraw.Draw(canvas)
+    label = ("Úhrn zrážok 1h" if precip else ("Radar okolia" if local else "Radar SK"))
+    draw_text(d,(15,15),label,13,M_TXT,"semibold","lm")
+    alternate = "Odrazivosť" if precip else "Úhrn zrážok 1h"
+    draw_text(d,(15,34),f"↔ {alternate}",10,M_MINT,"semibold","lm")
+    draw_text(d,(187,15),"›",15,M_MINT,"bold","rm")
+    hits.append(HitZone(7,5,194,44,"radar_product"))
+
+
 def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], local: bool = False) -> None:
     view_id = VIEW_RADAR_LOCAL if local else VIEW_RADAR_SK
     with state.lock:
         rd = state.radar
-        frames = list(rd.frames)
+        precip = state.radar_product == "precip"
+        frames = list(rd.precip_frames if precip else rd.frames)
+        strikes_by_stamp = {f.stamp:f.strikes for f in rd.frames}
         f_idx = min(state.radar_frame_idx, len(frames) - 1) if frames else 0
         if frames and not state.radar_play and state.radar_selected_stamp is not None:
             f_idx = min(range(len(frames)), key=lambda i: abs(frames[i].stamp-state.radar_selected_stamp))
         playing = state.radar_play
         lightning = state.show_lightning
         rain_near = rd.rain_near
-        err = rd.error
+        err = rd.precip_error if precip else rd.error
         located = state.located
         home_lat, home_lon = state.home_lat, state.home_lon
         place = state.place_name
@@ -100,7 +125,7 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
     if has:
         frame = frames[f_idx]
         newest = frames[0]
-        stale = (time.time() - newest.stamp) > 1200
+        stale = (time.time() - newest.stamp) > 1200 or bool(err)
         hhmm = datetime.datetime.fromtimestamp(frame.stamp).strftime("%H:%M")
         step = len(frames) - f_idx
 
@@ -159,7 +184,7 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
             draw_text(draw, (ix, iy - 11), code, size=9, color=(236, 244, 255), weight="semibold", anchor="mm")
 
         # LINET locations belong to this exact historical CMAX frame.
-        points = frame.strikes
+        points = strikes_by_stamp.get(frame.stamp) if precip else frame.strikes
         text = "Blesky vypnuté"
         color = M_TXT_SUB
         if lightning:
@@ -197,33 +222,33 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
                 draw_aa_circle(canvas, ix, iy, 6, fill=(*M_CORAL, 255), outline=(255, 255, 255, 250), outline_w=2, glow=(*M_CORAL, 120))
 
         portal_map = canvas.info.get("portal_map", False)
-        # Slim title; the timeline uses the remaining width, with actual frame times.
+        # Title toggles the radar product; preserve local/SK navigation and timeline.
+        hits.append(HitZone(0, 0, SCREEN_W, MAP_H, "radar_toggle_play"))
         if not portal_map:
-            draw_glass_surface(canvas, (7, 5, 194, 44), radius=10, fill=(10, 14, 24, 220),
-                               border=(255, 255, 255, 45), shadow=False)
-            label = "Radar okolia" if local else "Radar SK"
-            d = ImageDraw.Draw(canvas)
-            draw_text(d, (15, 17), label, 13, M_TXT, "semibold", "lm")
-            detail = "Neaktuálne" if stale else title
-            if rain_near and local and not stale:
+            _radar_product_button(canvas,hits,precip,local)
+            if stale:
+                detail = "Neaktuálne"
+            elif rain_near and local and not precip:
                 detail = "Zrážky v okolí"
-            readable(d, detail, 15, 34, 171, 11, M_AMBER if stale or (rain_near and local) else M_TXT_SUB)
+            else:
+                detail = title
+            # Status below timeline, not a second touch target.
+            d = ImageDraw.Draw(canvas)
+            readable(d, detail, 15, 54, 170, 10, M_AMBER if stale or (rain_near and local and not precip) else M_TXT_SUB)
 
-        # Floating Glass dBZ Spectrum Pill (bottom-left)
         draw_glass_surface(canvas, (10, MAP_H - 34, 218, MAP_H - 8), radius=12, fill=(10, 14, 24, 178), border=(255, 255, 255, 28), shadow=False)
-        draw_gradient_bar(
-            canvas, 20, MAP_H - 24, 152, MAP_H - 18,
-            [(0.0, (0, 148, 255)), (0.25, M_MINT), (0.5, (238, 242, 42)), (0.75, M_ORANGE), (0.9, M_CORAL), (1.0, M_PURPLE)],
-            radius=3,
-        )
+        if precip:
+            _precip_legend(canvas, 20, MAP_H-29)
+        else:
+            draw_gradient_bar(canvas, 20, MAP_H - 24, 152, MAP_H - 18,
+                [(0.0, (0, 148, 255)), (0.25, M_MINT), (0.5, (238, 242, 42)), (0.75, M_ORANGE), (0.9, M_CORAL), (1.0, M_PURPLE)], radius=3)
+            draw_text(ImageDraw.Draw(canvas),(160,MAP_H-21),"10–60 dBZ",9,M_TXT_SUB,"medium","lm")
 
         draw_glass_surface(canvas,(225,MAP_H-34,470,MAP_H-8),radius=12,fill=(10,14,24,217),border=(*color,125),shadow=False)
         draw = ImageDraw.Draw(canvas)
-        draw_text(draw, (160, MAP_H - 21), "10–60 dBZ", size=9, color=M_TXT_SUB, weight="medium", anchor="lm")
-        draw_text(draw, (345, MAP_H - 21), text, 12, color, "semibold", "mm")
+        draw_text(draw,(345,MAP_H-21),text,12,color,"semibold","mm")
         if not portal_map:
             draw_text(draw, (453, MAP_H - 21), "✓" if lightning else "+", 14, color, "bold", "mm")
-        hits.append(HitZone(0, 0, SCREEN_W, MAP_H, "radar_toggle_play"))
         hits.append(HitZone(222,MAP_H-43,479,MAP_H-1,"lightning"))
 
         if portal_map:
@@ -246,8 +271,11 @@ def render_radar(canvas: Image.Image, state: AppState, hits: list[HitZone], loca
                 d.rounded_rectangle((x0+6, 33, x1-8, 36), radius=1, fill=color)
             hits.append(HitZone(x0, 0, x1-1, 47, "radar_frame", frames[idx].stamp))
     else:
-        empty_chart(canvas, "Radar SHMÚ nie je dostupný" if err else "Načítavam radar SHMÚ…",
+        name = "Úhrn zrážok 1h" if precip else "Radar SHMÚ"
+        empty_chart(canvas, f"{name}: bez dát" if err else f"Načítavam {name}…",
                     err or ("Čakám na polohu" if local and not located else status_msg), bool(err))
+        if not canvas.info.get("portal_map", False):
+            _radar_product_button(canvas,hits,precip,local)
 
     draw_modern_dock(canvas, view_id, auto_cycle, hits, ctx_label="Pauza" if playing else "Prehrať", ctx_action="radar_toggle_play", ctx_color=M_MINT if playing else M_AMBER)
 
@@ -284,18 +312,20 @@ def render_satellite(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
     draw_modern_dock(canvas, VIEW_SATELLITE, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)
 
 
-def render_portal_radar(state: AppState, index: int, lightning: bool, local: bool, scale: int) -> Image.Image:
+def render_portal_radar(state: AppState, index: int, lightning: bool, local: bool, scale: int, product: str = "cmax") -> Image.Image:
     """Render the raw radar product with genuinely higher-resolution map
     geometry, town labels and markers. The meteorological source stays 800x550."""
     scale = max(1, min(3, int(scale)))
     w, h = MAP_W * scale, MAP_H * scale
     with state.lock:
-        frames = list(state.radar.frames)
+        precip = product == "precip"
+        frames = list(state.radar.precip_frames if precip else state.radar.frames)
+        strikes_by_stamp = {f.stamp:f.strikes for f in state.radar.frames}
         located = state.located
         lat, lon = state.home_lat, state.home_lon
     canvas = Image.new("RGBA", (w, h), (10,16,28,255))
     if not frames or (local and not located):
-        draw_text(ImageDraw.Draw(canvas), (w//2,h//2), "Radar SHMÚ nie je dostupný", 15*scale, M_TXT_SUB, "medium", "mm")
+        draw_text(ImageDraw.Draw(canvas), (w//2,h//2), ("Úhrn zrážok 1h: bez dát" if precip else "Radar SHMÚ nie je dostupný"), 15*scale, M_TXT_SUB, "medium", "mm")
         return canvas
     frame = frames[min(max(0,index),len(frames)-1)]
     cx, cy = shmu_src_x(lon if local else 19.65), shmu_src_y(lat if local else 48.72)
@@ -328,9 +358,10 @@ def render_portal_radar(state: AppState, index: int, lightning: bool, local: boo
         r=2*scale;d.ellipse((x-r,y-r,x+r,y+r),fill=(246,248,252,255))
         draw_text(d,(x+scale,y-10*scale),code,9*scale,(6,10,18),"semibold","mm")
         draw_text(d,(x,y-11*scale),code,9*scale,(236,244,255),"semibold","mm")
-    if lightning and frame.strikes is not None:
+    points = strikes_by_stamp.get(frame.stamp) if precip else frame.strikes
+    if lightning and points is not None:
         cells=set()
-        for lo,la in frame.strikes:
+        for lo,la in points:
             x,y=coords(la,lo)
             cell=(int(x/(9*scale)),int(y/(12*scale)))
             if cell in cells or not (4*scale<=x<w-4*scale and 6*scale<=y<h-6*scale):continue
@@ -340,8 +371,12 @@ def render_portal_radar(state: AppState, index: int, lightning: bool, local: boo
     if located and 0<=hx<w and 0<=hy<h:
         r=6*scale;d.ellipse((hx-r,hy-r,hx+r,hy+r),fill=M_CORAL,outline=(255,255,255),width=2*scale)
     # Clean legend; the web UI already owns timeline, freshness and controls.
-    d.rounded_rectangle((10*scale,h-28*scale,188*scale,h-8*scale),radius=6*scale,fill=(12,20,35,255))
-    gradient=[(0,(0,148,255)),(.25,M_MINT),(.5,(238,242,42)),(.75,M_ORANGE),(1,M_CORAL)]
-    draw_gradient_bar(canvas,16*scale,h-21*scale,128*scale,h-15*scale,gradient,radius=2*scale)
-    draw_text(ImageDraw.Draw(canvas),(134*scale,h-18*scale),"10–60 dBZ",9*scale,M_TXT_SUB,"medium","lm")
+    if precip:
+        d.rounded_rectangle((10*scale,h-30*scale,218*scale,h-8*scale),radius=6*scale,fill=(12,20,35,255))
+        _precip_legend(canvas,20*scale,h-25*scale,scale)
+    else:
+        d.rounded_rectangle((10*scale,h-28*scale,188*scale,h-8*scale),radius=6*scale,fill=(12,20,35,255))
+        gradient=[(0,(0,148,255)),(.25,M_MINT),(.5,(238,242,42)),(.75,M_ORANGE),(1,M_CORAL)]
+        draw_gradient_bar(canvas,16*scale,h-21*scale,128*scale,h-15*scale,gradient,radius=2*scale)
+        draw_text(ImageDraw.Draw(canvas),(134*scale,h-18*scale),"10–60 dBZ",9*scale,M_TXT_SUB,"medium","lm")
     return canvas
