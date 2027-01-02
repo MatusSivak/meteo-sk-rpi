@@ -1,6 +1,6 @@
 """Verifies the actual APK bytes and exercises its bundled Python API/HTML.
-The ARM64 runtime itself requires an Android device; host tests use the exact
-bundled source and Python 3.12. Browser rendering uses actual APK resources,
+The Android native runtime itself requires an Android device; host tests use the exact
+bundled source. Browser rendering uses actual APK resources,
 not a separate design mockup and not a Pi server.
 """
 import base64,hashlib,io,json,os,pathlib,subprocess,sys,tempfile,zipfile
@@ -8,8 +8,9 @@ from playwright.sync_api import sync_playwright
 apkfile=pathlib.Path(sys.argv[1]).resolve()
 with zipfile.ZipFile(apkfile) as apk:
     names=apk.namelist()
-    assert "lib/arm64-v8a/libpython3.12.so" in names
-    assert "lib/arm64-v8a/libchaquopy_java.so" in names
+    abis={n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith("/libpython3.11.so")}
+    assert abis and abis<={"armeabi-v7a","arm64-v8a"}
+    for abi in abis: assert f"lib/{abi}/libchaquopy_java.so" in names
     assert "assets/dashboard/portal.html" in names
     assert "assets/dashboard/portal.js" in names
     manifest=json.loads(apk.read("assets/chaquopy/build.json"))

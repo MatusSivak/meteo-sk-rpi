@@ -44,7 +44,8 @@ with sync_playwright() as pw:
    elif u.endswith('/portal.js'):r.fulfill(body=js,content_type='application/javascript')
    else:r.fulfill(body=jpeg,content_type='image/jpeg')
   pg.route('https://dashboard.meteosk.invalid/**',route)
-  pg.add_init_script('window.MeteoNative={displayMode:()=>true,rememberView:()=>{}}')
+  legacy="delete Element.prototype.replaceChildren; delete String.prototype.replaceAll;" if os.getenv("METEO_LEGACY_WEBVIEW") else ""
+  pg.add_init_script(legacy+'window.MeteoNative={displayMode:()=>true,rememberView:()=>{}}')
   pg.goto('https://dashboard.meteosk.invalid/portal');pg.evaluate('(fixture)=>{window.fixture=fixture;menu=fixture.menu;ids=menu.pages.flatMap(p=>p[1]);}',fixture)
   for v in [19,*[i for i in range(31) if i!=19],99]:
    for t in ([0,1] if v in [15,25,30] else [0]):
