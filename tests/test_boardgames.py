@@ -89,6 +89,29 @@ class BoardGamesTest(unittest.TestCase):
         self.assertTrue(b.request(s,42))
         self.assertFalse(s.bgg_pending)
 
+    def test_title_import_snapshot_no_fabricated_bgg_id(self):
+        text, games = b.prepare_import("1. Harbor Town\n2. Evergreen Falls", True)
+        self.assertEqual(text,"title: Harbor Town\ntitle: Evergreen Falls")
+        self.assertEqual([x.title for x in games],["Harbor Town","Evergreen Falls"])
+        self.assertTrue(all(g.local_title and g.id<0 and g.rating is None for g in games))
+        self.assertEqual([g.id for g in b.imports(text)],[g.id for g in games])
+        self.assertIn("q=Harbor+Town",b.game_url(games[0]))
+        self.assertNotIn("/thing/",b.game_url(games[0]))
+        self.assertIn("/thing/42",b.game_url(b.imports("42 | Harbor")[0]))
+        with self.assertRaises(ValueError):b.prepare_import("1. Harbor\n2. harbor",True)
+        with self.assertRaises(ValueError):b.prepare_import("only title",False)
+        s=AppState();cfg=BoardGamesConfig(hotness=text,hotness_imported_at=123,bestsellers="42 | Other",imported_at=456)
+        with patch.object(b,"fetch") as fetch:
+            b.run(cfg,s)
+            fetch.assert_not_called()
+        self.assertEqual(s.bgg_lists[0],[g.id for g in games])
+        self.assertEqual(s.bgg_lists[1],[42])
+        self.assertTrue(s.bgg_hot_manual)
+        self.assertEqual(s.bgg_at,123)
+        s.bgg_configured=True
+        self.assertTrue(b.request(s,games[0].id))
+        self.assertFalse(s.bgg_pending)
+
     def test_worker_simulation(self):
         s=AppState();cfg=BoardGamesConfig(token="private-test-token",bestsellers="42 | Harbor\n17",imported_at=123)
         # One independent service pass against recorded XML fixtures, no fake live claims.

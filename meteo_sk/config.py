@@ -98,6 +98,8 @@ class BoardGamesConfig:
     token: str = ""
     bestsellers: str = ""
     imported_at: float = 0.0
+    hotness: str = ""
+    hotness_imported_at: float = 0.0
 
 
 @dataclass
@@ -301,14 +303,16 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     if not valid_shows(cfg.media.shows):
         cfg.media.shows = []
     from .services.boardgames import imports
-    try:
-        imports(cfg.boardgames.bestsellers)
-    except ValueError:
-        cfg.boardgames.bestsellers = ""
+    for name in ("bestsellers", "hotness"):
+        try:
+            imports(getattr(cfg.boardgames,name))
+        except ValueError:
+            setattr(cfg.boardgames,name,"")
     if not isinstance(cfg.boardgames.token, str) or not cfg.boardgames.token.isprintable():
         cfg.boardgames.token = ""
-    if type(cfg.boardgames.imported_at) not in (float,int):
-        cfg.boardgames.imported_at = 0.
+    for name in ("imported_at", "hotness_imported_at"):
+        if type(getattr(cfg.boardgames,name)) not in (float,int):
+            setattr(cfg.boardgames,name,0.)
     _load_menu(cfg.display)
     for obj, attr, low, high, default in (
         (cfg.traffic, "buffer", 0, 60, 5),

@@ -521,16 +521,67 @@ function games(d){
    <div class="game-metrics">${stats.map(([label,value])=>h`<div><small>${label}</small><b>${value}</b></div>`)}</div>
    ${g.detailed?panel(h`<h2>O hre</h2><p class="game-description">${g.description||'Popis nie je dostupný.'}</p>
    ${g.categories?.length?h`<h3>Kategórie</h3><div class="game-tags">${g.categories.map(x=>h`<span>${x}</span>`)}</div>`:''}
-   ${g.mechanisms?.length?h`<h3>Mechaniky</h3><div class="game-tags">${g.mechanisms.map(x=>h`<span>${x}</span>`)}</div>`:''}`):empty(b.configured?b.status==='OK'?'Načítavam detail…':b.status:'Nastav schválený BGG API token.')}
-   <div class="actions">${external(b.demo?source:'https://boardgamegeek.com/thing/'+g.id,b.demo?'Oficiálny rebríček BGG':'Otvoriť v BoardGameGeek')}</div></div>`;
+   ${g.mechanisms?.length?h`<h3>Mechaniky</h3><div class="game-tags">${g.mechanisms.map(x=>h`<span>${x}</span>`)}</div>`:''}`):empty(g.local_title?'Importovaný názov. Presnú hru vyhľadaj na BGG.':b.configured?b.status==='OK'?'Načítavam detail…':b.status:'Základný údaj z importu. Kompletné informácie sú na BGG.')}
+   <div class="actions">${href(b.demo?source:g.link||'https://boardgamegeek.com/thing/'+g.id,h`<span class="btn primary">${b.demo?'Oficiálny rebríček BGG':g.local_title?'Vyhľadať na BoardGameGeek':'Otvoriť v BoardGameGeek'}</span>`)}</div></div>`;
  }
  const stamp=tab?b.best_at:b.hot_at;
- return h`${tabs(['Hotness','Bestsellers'])}<div class="between"><small>${b.demo?'Ukážkové údaje':tab?'Ručný import · '+(stamp?day(stamp)+' '+date(stamp):'bez importu'):'BGG · '+(stamp?day(stamp)+' '+date(stamp):'bez dát')}</small>${href(source,h`<span class="mint">Oficiálny rebríček ›</span>`)}</div>
- ${!b.demo&&tab?note('Tento zoznam sa importuje ručne v Nastaveniach.'):' '}
+ return h`${tabs(['Hotness','Bestsellers'])}<div class="between"><small>${b.demo?'Ukážkové údaje':(tab||b.hot_manual)?'Ručný import · '+(stamp?day(stamp)+' '+date(stamp):'bez importu'):'BGG · '+(stamp?day(stamp)+' '+date(stamp):'bez dát')}</small>${href(source,h`<span class="mint">Oficiálny rebríček ›</span>`)}</div>
+ ${!b.demo&&!displayMode()&&!standaloneMode()?h`<div class="actions">${action('bgg-import','Vložiť rebríček')}</div>`:''}
  ${list.length?h`<div class="game-list">${list.map((x,i)=>h`<button data-game="${x.id}" class="game-row"><span class="game-rank">${String(i+1).padStart(2,'0')}</span>${gameArt(x)}
- <span class="grow"><strong>${x.title}</strong><small>${[x.year,x.players?x.players+' hráči':'',x.duration].filter(Boolean).join(' · ')||'Detail hry'}</small></span><b class="game-rating">${x.rating?num(x.rating,1):'›'}</b></button>`)}</div>`:empty(tab?'Zatiaľ žiadne importované hry.':b.status)}
- ${!b.demo&&!b.configured?h`<div class="actions">${external('/#nastavenia','Nastaviť BGG token')}</div>`:''}
+ <span class="grow"><strong>${x.title}</strong><small>${[x.year,x.players?x.players+' hráči':'',x.duration].filter(Boolean).join(' · ')||'Detail hry'}</small></span><b class="game-rating">${x.rating?num(x.rating,1):'›'}</b></button>`)}</div>`:empty(!b.configured||tab?'Zatiaľ bez importu. Vlož aktuálny rebríček z BGG.':b.status)}
+ ${!b.demo&&!b.configured?note('API token je voliteľný pre automatický Hotness a úplné detaily.'):''}
  ${!b.demo&&b.configured&&b.status!=='OK'?note(b.status):''}`;
+}
+
+function bggClipboard(raw){
+ if(!raw||raw.length>1000000)return '';
+ const template=document.createElement('template');template.innerHTML=raw;
+ const games=new Map();
+ for(const a of template.content.querySelectorAll('a[href]')){
+  let u;try{u=new URL(a.getAttribute('href'),'https://boardgamegeek.com')}catch{continue}
+  const m=u.pathname.match(/^\/(boardgame|boardgameexpansion|thing)\/([1-9][0-9]{0,8})(?:\/[^/?#]+)?\/?$/);
+  if(u.protocol!=='https:'||!['boardgamegeek.com','www.boardgamegeek.com'].includes(u.host)||u.username||u.password||!m)continue;
+  const title=(a.textContent||'').trim().replace(/\s+/g,' ').replace(/\|/g,'').slice(0,160);
+  if(!games.has(m[2])&&games.size<50)games.set(m[2],{path:u.pathname,title});
+  else if(games.has(m[2])&&!games.get(m[2]).title&&title)games.get(m[2]).title=title;
+ }
+ return [...games.values()].map(g=>'https://boardgamegeek.com'+g.path+(g.title?' | '+g.title:'')).join('\n');
+}
+function bggImport(){
+ if(displayMode()||standaloneMode())return;
+ const target=tab, title=target?'Bestsellers':'Hotness';
+ const source=target?'https://boardgamegeek.com/trends/bestsellers':'https://boardgamegeek.com/hotness';
+ $('article').innerHTML=h`<h2>Vložiť ${title}</h2><p>Otvor ${href(source,'oficiálny rebríček BGG')}, označ a skopíruj iba zoznam hier, potom ho vlož sem.</p>
+ <form id="bgg-import-form"><label>Formát<select id="bgg-format"><option value="links">Odkazy / ID hier</option><option value="titles">Iba názvy – každý na nový riadok</option></select></label>
+ <label>Rebríček<textarea id="bgg-text" rows="6" maxlength="16000" required placeholder="Vlož skopírované hry" style="width:100%;font:inherit;background:#101b2a;color:inherit;border:1px solid #42546a;border-radius:10px;padding:8px"></textarea></label>
+ <button class="primary" type="submit">Skontrolovať zoznam</button></form>
+ <div id="bgg-preview" aria-live="polite"></div><button id="bgg-save" hidden>Uložiť rebríček</button>`.value;
+ const input=$('#bgg-text'),format=$('#bgg-format'),preview=$('#bgg-preview'),save=$('#bgg-save');
+ let prepared=null,serial=0;
+ function invalidate(){prepared=null;serial++;preview.replaceChildren();save.hidden=true}
+ input.addEventListener('input',invalidate);format.addEventListener('change',invalidate);
+ input.addEventListener('paste',e=>{
+  const parsed=bggClipboard(e.clipboardData?.getData('text/html'));
+  if(!parsed)return;
+  e.preventDefault();input.value=parsed;format.value='links';invalidate();
+ });
+ $('#bgg-import-form').onsubmit=async e=>{
+  e.preventDefault();invalidate();const seq=serial;
+  try{
+   const result=await api('portal/25',{action:'import_preview',tab:target,text:input.value,titles:format.value==='titles'});
+   if(seq!==serial||!dialog.open)return;
+   prepared=result.text;
+   preview.innerHTML=h`<p>Skontroluj poradie (${result.games.length} hier). Iba názvy budú mať odkaz na vyhľadanie v BGG.</p><ol>${result.games.map(g=>h`<li>${g.title}</li>`)}</ol>`.value;
+   save.hidden=false;
+  }catch(e){if(seq===serial)preview.textContent=e.message}
+ };
+ save.onclick=async()=>{
+  if(!prepared)return;
+  save.disabled=true;
+  try{await api('portal/25',{action:'import',tab:target,text:prepared});dialog.close();bggFocus=null;await refresh();message(title+' uložený.');}
+  catch(e){preview.textContent=e.message;save.disabled=false}
+ };
+ dialog.showModal();
 }
 
 const chessGlyph={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
@@ -1299,6 +1350,7 @@ content.onclick=e=>{
  else if(a.chess!=null){return chessAction(a.chess,a.value)}
  else if(a.game!=null){bggFocus=+a.game;paint();api('portal/25',{action:'details',id:bggFocus}).then(refresh).catch(e=>message(e.message));return}
  else if(a.action==='bgg-back'){bggFocus=null;paint();return}
+ else if(a.action==='bgg-import'){bggImport();return}
  else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
  else if(a.photo!=null)photo=+a.photo;
  else if(a.index!=null){radarIndex=+a.index;radarStamp=radarFrames(data)[radarIndex];playing=false}

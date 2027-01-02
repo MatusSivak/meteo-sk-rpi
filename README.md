@@ -150,7 +150,7 @@ V menu **Zábava → Stolové hry** na displeji a v portáli: Hotness (až 50), 
 
 1. Získaj schválený token podľa [BGG XML API](https://boardgamegeek.com/using_the_xml_api). V súkromných webových Nastaveniach vlož token do API kľúčov, ulož a reštartuj. Token je iba v lokálnej konfigurácii, nie v portálových odpovediach.
 2. Hotness a vyžiadané detaily sa načítavajú z autorizovaného XML API2 s obmedzenou frekvenciou. Pri zlyhaní sa ukazuje stav.
-3. [BGG Bestsellers](https://boardgamegeek.com/trends/bestsellers) nie je zdokumentovaný XML API2 endpoint. Do Nastavenia → Stolové hry vlož skopírované odkazy v poradí (max. 50; môžeš použiť ID alebo URL, voliteľne `| názov`). Zoznam má označenie ručného importu a čas uloženia. Bez tokenu sa detaily nedoplnia. Nepoužívame neoficiálne BGG JSON endpointy ani automatické sťahovanie HTML.
+3. Bez tokenu použi **Web portál → Stolové hry → Hotness alebo Bestsellers → Vložiť rebríček**. Otvor [Hotness](https://boardgamegeek.com/hotness) alebo [Bestsellers](https://boardgamegeek.com/trends/bestsellers), označ iba aktuálny zoznam, skopíruj a vlož. Podporujeme odkazy/ID alebo názvy (jeden na riadok). Náhľad skontroluj a potvrď uloženie; rebríček sa zobrazí hneď, bez reštartu Pi. Názvy bez ID majú výhradne odkaz na vyhľadávanie v BGG, nie vymyslený detail. Zoznam je označený ako ručný import s dátumom, nie živý rebríček. Bestsellers nemá dokumentovaný XML API2 endpoint; verejné HTML oboch stránok je JavaScriptový obal bez údajov. Nepoužívame neoficiálne JSON endpointy, neobchádzame blokovanie ani nekopírujeme historické rebríčky.
 
 Súkromný nekomerčný dashboard; pri inom použití rešpektuj [licenčné podmienky BGG](https://boardgamegeek.com/wiki/page/XML_API_Terms_of_Use).
 

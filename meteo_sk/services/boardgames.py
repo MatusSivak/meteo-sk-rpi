@@ -1,14 +1,15 @@
-"""Private, token-authorized BGG XML API client and local list import.
+"""Token-authorized BGG XML API and private manual ranking snapshots.
 
-BGG does not document a Bestsellers endpoint in XML API2. That list is
-explicitly a user-imported snapshot of the official Bestsellers page.
-Never scrape undocumented web endpoints or present an import as live.
+Both public ranking pages use browser-rendered data; their raw HTML lacks
+rank rows. Without an approved token, preserve explicitly imported titles
+and links; never use undocumented endpoints or invent a BGG game ID.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 from io import BytesIO
 import html
+import hashlib
 import re
 import time
 from urllib.parse import urlparse, urlencode
@@ -41,6 +42,7 @@ class Game:
     categories: tuple = ()
     mechanisms: tuple = ()
     detailed: bool = False
+    local_title: bool = False  # Local key only, not a BGG ID.
 
 
 def safe_id(value):
@@ -48,12 +50,21 @@ def safe_id(value):
 
 
 def imports(text):
-    """One ID, BGG game URL, or ID/URL | title per line. Order = rank."""
+    """One ID, BGG URL, ID/URL | title or explicit title: name per line."""
     if not isinstance(text, str) or len(text) > 16000:
         raise ValueError("Príliš dlhý zoznam")
     games = []
     for line in text.splitlines():
         if not line.strip():
+            continue
+        if line.startswith("title:"):
+            title = line[6:].strip()
+            if not title or len(title)>160 or not title.isprintable():
+                raise ValueError("Neplatný názov hry")
+            ident = -(int.from_bytes(hashlib.sha256(title.casefold().encode("utf-8")).digest()[:6],"big")+1)
+            if any(g.id==ident for g in games) or len(games)>=MAX_GAMES:
+                raise ValueError("Najviac 50 rôznych hier")
+            games.append(Game(ident,title,local_title=True))
             continue
         item, sep, title = line.partition("|")
         item = item.strip()
@@ -73,6 +84,56 @@ def imports(text):
             raise ValueError("Neplatný názov hry")
         games.append(Game(ident,title or f"Hra #{ident}"))
     return games
+
+
+def prepare_import(text, titles=False):
+    """Convert explicitly chosen one-title-per-line mode into a reviewable snapshot."""
+    if not isinstance(text,str) or len(text)>16000 or type(titles) is not bool:
+        raise ValueError("Neplatný zoznam")
+    if titles:
+        lines=[]
+        for line in text.splitlines():
+            line=line.strip()
+            if not line or re.fullmatch(r"[1-9][0-9]?\s*[.)]",line):
+                continue
+            line=re.sub(r"^[1-9][0-9]?\s*[.)]\s+","",line)
+            line=" ".join(line.split())
+            lines.append("title: "+line)
+        text="\n".join(lines)
+    games=imports(text)
+    if not games:
+        raise ValueError("Zadaj aspoň jednu hru")
+    return text,games
+
+
+def game_url(g):
+    if g.local_title:
+        return "https://boardgamegeek.com/geeksearch.php?"+urlencode(
+            {"action":"search","objecttype":"boardgame","q":g.title})
+    return f"https://boardgamegeek.com/thing/{g.id}"
+
+
+def apply_import(s, tab, games, stamp):
+    """Install a validated private snapshot. Caller holds the state lock."""
+    s.bgg_lists[tab]=[g.id for g in games]
+    for g in games:
+        old=s.bgg_games.get(g.id)
+        if old is None or (not old.detailed and not (g.title.startswith("Hra #") and not old.title.startswith("Hra #"))):
+            s.bgg_games[g.id]=g
+    keep=set(s.bgg_lists[0]+s.bgg_lists[1])
+    s.bgg_games={i:g for i,g in s.bgg_games.items() if i in keep}
+    s.bgg_covers={i:im for i,im in s.bgg_covers.items() if i in keep}
+    s.bgg_pending.intersection_update(keep)
+    if s.bgg_selected not in s.bgg_lists[s.bgg_tab]:
+        s.bgg_selected=None
+    if s.bgg_tab==tab:
+        s.bgg_page=0
+    if tab:
+        s.bgg_imported_at=stamp
+    else:
+        s.bgg_at=stamp
+        s.bgg_hot_manual=bool(games)
+    s.generation+=1
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -193,6 +254,7 @@ def public_game(g, covers):
     data=asdict(g)
     data.pop("thumb",None)
     data["cover"]=g.id in covers
+    data["link"]=game_url(g)
     return data
 
 
@@ -200,7 +262,7 @@ def request(s, ident):
     if ident not in set(s.bgg_lists[0]+s.bgg_lists[1]):
         return False
     game=s.bgg_games.get(ident)
-    if s.bgg_configured and game and (not game.detailed or (game.thumb and ident not in s.bgg_covers)):
+    if s.bgg_configured and game and not game.local_title and (not game.detailed or (game.thumb and ident not in s.bgg_covers)):
         s.bgg_pending.add(ident)
         s.bgg_wake.set()
     return True
@@ -208,13 +270,11 @@ def request(s, ident):
 
 def run(cfg,s):
     token=cfg.token.strip() if isinstance(cfg.token,str) else ""
-    imported=imports(cfg.bestsellers)
     with s.lock:
         s.bgg_configured=bool(token)
-        s.bgg_lists[1]=[g.id for g in imported]
-        s.bgg_games.update({g.id:g for g in imported})
-        s.bgg_imported_at=cfg.imported_at
-        s.bgg_status="Načítavam BGG…" if token else "Nastav BGG token"
+        apply_import(s,0,imports(cfg.hotness),cfg.hotness_imported_at)
+        apply_import(s,1,imports(cfg.bestsellers),cfg.imported_at)
+        s.bgg_status="Načítavam BGG…" if token else "Ručný import"
         s.generation+=1
     if not token:
         return
@@ -228,7 +288,7 @@ def run(cfg,s):
     def enrich(ids):
         if not ids: return
         with s.lock:
-            missing=[i for i in ids if i in s.bgg_games and not s.bgg_games[i].detailed]
+            missing=[i for i in ids if i in s.bgg_games and not s.bgg_games[i].local_title and not s.bgg_games[i].detailed]
         if not missing:return
         result=throttled(details,missing) or {}
         with s.lock:
@@ -270,6 +330,7 @@ def run(cfg,s):
                     retry={i:t for i,t in retry.items() if i in valid};cover_retry={i:t for i,t in cover_retry.items() if i in valid}
                     s.bgg_covers={i:im for i,im in s.bgg_covers.items() if i in valid}
                     s.bgg_at=time.time()
+                    s.bgg_hot_manual=False
                     s.bgg_status="OK"
                     s.generation+=1
                 # Prioritize actual names and detail of imports; remaining details load on demand.

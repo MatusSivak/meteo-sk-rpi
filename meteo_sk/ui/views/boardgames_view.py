@@ -7,7 +7,7 @@ from PIL import Image,ImageDraw,ImageOps
 import qrcode
 
 from ...constants import VIEW_BGG
-from ...services.boardgames import BEST_URL,HOT_URL,API_DOC
+from ...services.boardgames import BEST_URL,HOT_URL,game_url
 from ..theme import (HitZone, M_TXT, M_TXT_SUB, M_MINT, M_AMBER, M_PURPLE, M_ACCENT,
                      draw_text, draw_glass_surface, draw_modern_dock, make_ambient_bg)
 from .media_view import _lines
@@ -60,7 +60,7 @@ def render_boardgames(canvas,s,hits):
     with s.lock:
         tab=s.bgg_tab;ids=list(s.bgg_lists[tab]);games=dict(s.bgg_games);covers=dict(s.bgg_covers)
         selected=s.bgg_selected;page=s.bgg_page;status=s.bgg_status;configured=s.bgg_configured
-        at=s.bgg_at if tab==0 else s.bgg_imported_at;detail_page=s.bgg_detail_page;demo=s.demo
+        at=s.bgg_at if tab==0 else s.bgg_imported_at;detail_page=s.bgg_detail_page;demo=s.demo;hot_manual=s.bgg_hot_manual
         cycle=s.auto_cycle
     color=M_AMBER if tab==0 else M_MINT
     if selected in games and selected in ids:
@@ -74,8 +74,8 @@ def render_boardgames(canvas,s,hits):
         button(canvas,hits,(410,6,470,47),"BGG","bgg_qr",desc_pages,color,detail_page==desc_pages)
         if detail_page==desc_pages:
             card(canvas,(10,54,470,279),color,True)
-            qr(canvas,(HOT_URL if tab==0 else BEST_URL) if demo else f"https://boardgamegeek.com/thing/{g.id}",20,73,170)
-            text(d,203,75,"Ukážka · BGG" if demo else "Otvoriť v BGG",255,20,color,"bold")
+            qr(canvas,(HOT_URL if tab==0 else BEST_URL) if demo else game_url(g),20,73,170)
+            text(d,203,75,"Ukážka · BGG" if demo else "Vyhľadať v BGG" if g.local_title else "Otvoriť v BGG",255,20,color,"bold")
             text(d,203,102,f"#{ids.index(g.id)+1} v rebríčku",255,13,M_TXT_SUB)
             text(d,203,134,"Kategórie",255,12,color)
             for i,line in enumerate(_lines(" · ".join(g.categories) or "—",13,250,2)):
@@ -98,8 +98,8 @@ def render_boardgames(canvas,s,hits):
                 text(d,x+9,y+35,value,133,19,color if k==0 else M_TXT,"bold")
             text(d,151,177," • ".join(filter(None,[str(g.year or ""),f"{g.age}+" if g.age else "",f"BGG #{g.rank}" if g.rank else ""])),310,13,M_TXT_SUB)
         else:
-            text(d,155,83,"Načítavam detail…" if configured else "Vyžaduje BGG API token",310,16,color)
-            text(d,155,110,status,310,13,M_TXT_SUB)
+            text(d,155,83,"Názov z importu" if g.local_title else "Načítavam detail…" if configured else "Základné údaje",310,16,color)
+            text(d,155,110,"QR otvorí vyhľadávanie BGG" if g.local_title else status if configured else "QR otvorí detail na BGG",310,13,M_TXT_SUB)
         card(canvas,(10,196,470,279),M_PURPLE)
         if desc_lines:
             for i,line in enumerate(desc_lines[detail_page*3:detail_page*3+3]):
@@ -122,11 +122,10 @@ def render_boardgames(canvas,s,hits):
         text(d,463,26,"BGG",90,13,M_TXT_SUB,"bold","rm")
     if not ids:
         card(canvas,(10,58,470,233),color,True)
-        qr(canvas,API_DOC if tab==0 else BEST_URL,24,80,124)
+        qr(canvas,HOT_URL if tab==0 else BEST_URL,24,80,124)
         text(d,163,91,"Hotness" if tab==0 else "Bestsellers",290,24,color,"bold")
-        messages=(["Nastav schválený API token","Nastavenia → API kľúče","Potom reštartuj aplikáciu."] if tab==0 and not configured else
-                  ["Načítavam rebríček…",status] if tab==0 else
-                  ["Ručný import odkazov na hry","Nastavenia → Stolové hry","QR otvorí oficiálny rebríček."])
+        messages=(["Načítavam rebríček…",status,"Alebo importuj z portálu"] if tab==0 and configured else
+                  ["Importuj rebríček z mobilu","Web portál → Stolové hry","QR otvorí oficiálny rebríček."])
         for i,msg in enumerate(messages):text(d,163,130+24*i,msg,290,13,M_TXT_SUB)
     else:
         for i,ident in enumerate(ids[page*4:page*4+4]):
@@ -145,8 +144,8 @@ def render_boardgames(canvas,s,hits):
                 text(d,431,y+36,"BGG",55,10,M_TXT_SUB,"medium","rm")
             text(d,458,y+23,"›",15,19,M_TXT_SUB,"bold","rm")
             hits.append(HitZone(10,y,470,y+47,"bgg_open",ident))
-    src="Ukážka" if demo else "BGG · "+(age(at) if at else "bez dát") if tab==0 else "Ručný import · "+age(at)
+    src="Ukážka" if demo else "Ručný import · "+age(at) if tab or hot_manual else "BGG · "+(age(at) if at else "bez dát")
     text(d,12,270,src,277,12,color,"medium")
-    if not demo and (status!="OK" and tab==0):
+    if not demo and configured and (status!="OK" and tab==0):
         text(d,468,270,status,225,11,M_AMBER,"medium","rm")
     draw_modern_dock(canvas,VIEW_BGG,cycle,hits)

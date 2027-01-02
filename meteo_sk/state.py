@@ -336,6 +336,7 @@ class AppState:
         self.bgg_configured = False
         self.bgg_status = "Nastav BGG token"
         self.bgg_at = 0.
+        self.bgg_hot_manual = False
         self.bgg_imported_at = 0.
         self.bgg_tab = self.bgg_page = 0
         self.bgg_selected = None

@@ -177,7 +177,7 @@ def overview(s, view, enabled, hours=24):
         data["chess"] = dict(s.chess.snapshot(),demo=s.demo)
     if view == c.VIEW_BGG:
         data["boardgames"] = [[boardgames.public_game(s.bgg_games[i],s.bgg_covers) for i in ids if i in s.bgg_games] for ids in s.bgg_lists]
-        data["bgg"] = dict(configured=s.bgg_configured,status=s.bgg_status,hot_at=s.bgg_at,best_at=s.bgg_imported_at,demo=s.demo)
+        data["bgg"] = dict(configured=s.bgg_configured,status=s.bgg_status,hot_at=s.bgg_at,best_at=s.bgg_imported_at,hot_manual=s.bgg_hot_manual,demo=s.demo)
     if view == c.VIEW_MEDIA:
         data["chart"] = [[asdict(x) for x in group] for group in s.media]
         data["previous"] = s.previous_chart
@@ -400,6 +400,28 @@ def register(routes, state, display, path, body):
     async def action(req):
         view = view_id(req)
         data = await body(req)
+        if view==c.VIEW_BGG and data.get("action") in ("import_preview","import"):
+            if req.get("display_session"):
+                raise web.HTTPForbidden()
+            tab=data.get("tab")
+            if type(tab) is not int or tab not in (0,1):
+                raise web.HTTPBadRequest()
+            try:
+                text,games=boardgames.prepare_import(data.get("text"),data.get("titles",False) if data["action"]=="import_preview" else False)
+            except ValueError as exc:
+                raise web.HTTPBadRequest(text=str(exc))
+            if data["action"]=="import_preview":
+                return web.json_response({"text":text,"games":[boardgames.public_game(g,{}) for g in games]})
+            stamp=time.time()
+            fields={"boardgames.bestsellers":text,"boardgames.imported_at":stamp} if tab else {
+                "boardgames.hotness":text,"boardgames.hotness_imported_at":stamp}
+            with state.lock:
+                try:
+                    merge(path,fields)
+                except OSError:
+                    raise web.HTTPServiceUnavailable()
+                boardgames.apply_import(state,tab,games,stamp)
+            return web.json_response({"count":len(games)})
         with state.lock:
             if view==c.VIEW_LAN and data.get("action")=="enable":
                 enabled=data.get("enabled")

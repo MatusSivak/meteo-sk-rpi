@@ -215,6 +215,41 @@ class PortalTest(AioHTTPTestCase):
         self.assertEqual(self.s.view_id,c.VIEW_HOME)
         self.assertIsNone(self.s.bgg_selected)
 
+    async def test_private_bgg_import_preview_and_persistence(self):
+        self.s.demo=False
+        self.s.bgg_configured=False
+        base="/api/portal/25"
+        preview={"action":"import_preview","tab":0,"titles":True,"text":"1. Alpha Bay\n2. Beta Park"}
+        self.assertIn((await self.client.post(base,json=preview)).status,(401,403))
+        h=await self.login()
+        old=list(self.s.bgg_lists[0])
+        r=await self.client.post(base,headers=h,json=preview)
+        self.assertEqual(r.status,200)
+        result=await r.json()
+        self.assertEqual(self.s.bgg_lists[0],old)
+        self.assertEqual(load_config(self.config_path).boardgames.hotness,"")
+        self.assertTrue(result["games"][0]["local_title"])
+        self.assertIn("q=Alpha+Bay",result["games"][0]["link"])
+        r=await self.client.post(base,headers=h,json={"action":"import","tab":0,"text":result["text"]})
+        self.assertEqual(r.status,200)
+        self.assertEqual(load_config(self.config_path).boardgames.hotness,result["text"])
+        self.assertTrue(load_config(self.config_path).boardgames.hotness_imported_at>0)
+        data=await (await self.client.get(base,headers=h)).json()
+        self.assertTrue(data["bgg"]["hot_manual"])
+        self.assertEqual([g["title"] for g in data["boardgames"][0]],["Alpha Bay","Beta Park"])
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"details","id":data["boardgames"][0][0]["id"]})).status,200)
+        r=await self.client.post(base,headers=h,json={"action":"import","tab":1,"text":"42 | Harbor"})
+        self.assertEqual(r.status,200)
+        self.assertEqual(load_config(self.config_path).boardgames.bestsellers,"42 | Harbor")
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"import","tab":2,"text":"1"})).status,400)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"import","tab":0,"text":"https://evil.test/boardgame/42"})).status,400)
+        # Scoped display pairing has no permission to persist imports.
+        headers={"X-Meteo":"1","Origin":f"https://127.0.0.1:{self.server.port}"}
+        r=await self.client.post("/api/login",headers=headers,json={"password":"example-test-password","display":True})
+        headers["Cookie"]=admin.COOKIE+"="+r.cookies[admin.COOKIE].value
+        self.assertEqual((await self.client.post(base,headers=headers,json=preview)).status,403)
+        self.assertEqual((await self.client.post(base,headers=headers,json={"action":"import","tab":0,"text":"42"})).status,403)
+
     async def test_chess_portal(self):
         h=await self.login()
         response=await self.client.get("/api/portal/26",headers=h)
