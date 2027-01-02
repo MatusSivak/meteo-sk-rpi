@@ -69,8 +69,10 @@ class FlightRoutesTest(unittest.TestCase):
                     (48.1702,17.2127),(48.1103,16.5697))
         self.state.flights.route_cache[self.plane.call]=r
         data=portal.overview(self.state,c.VIEW_FLIGHTS,c.DEFAULT_ORDER)["planes"][0]["route"]
-        self.assertTrue(data["origin_leg"][0]>0)
-        self.assertTrue(data["dest_leg"][0]<0)
+        self.assertEqual(data["origin"],"BTS")
+        self.assertEqual(data["dest"],"VIE")
+        self.assertNotIn("origin_leg",data)
+        self.assertNotIn("dest_leg",data)
         a,b=[Image.new("RGBA",(480,320)) for _ in range(2)]
         render_flights(a,self.state,[])
         # Old route must not be exposed; picture still renders.

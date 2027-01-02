@@ -1,7 +1,9 @@
 """Bounded ISAPI NAS #1 endpoint, not a generic camera proxy.
 
-Hikvision's RaCM ISAPI guide documents GET/PUT of an individual NAS <nas>
-resource and marks status/capacity/freeSpace read-only. Modern cameras also
+Hikvision's RaCM ISAPI guide §§20.5–20.6 documents GET/PUT of a <nasList>
+and an individual <nas> resource, marking status/capacity/freeSpace read-only.
+The list-write fallback is restricted to exactly one existing NAS #1, only
+when an authenticated individual GET returns the observed format error. Modern cameras also
 return mountType: preserve it exactly as observed in the GET representation.
 Refuse unknown schemas rather than guessing firmware-specific fields.
 """
@@ -27,6 +29,10 @@ REQUIRED = WRITE - {'group','userName'}
 
 class NasError(Exception):
     """Only a fixed safe, localised message; never include a remote body."""
+
+
+class _UnsupportedItem(NasError):
+    """The specific authenticated legacy firmware per-item format error."""
 
 
 def private_ipv4(raw):
@@ -105,19 +111,24 @@ class NasItem:
     def configuration(self):
         return self.namespace,self.version,tuple(sorted(self.values))
 
-    def update_xml(self, new_ip, password):
+    def _updated_element(self, new_ip, password, namespace=True):
         new_ip=private_ipv4(new_ip)
         smb=self.fields['mountType']=='SMB/CIFS'
         if smb and not _text(password,256):
             raise NasError('Pri SMB/CIFS zadaj existujúce heslo zdieľania NAS.')
         if not smb and password:
             raise NasError('NFS nevyžaduje SMB heslo.')
-        element=ET.Element('nas',{'xmlns':self.namespace,'version':self.version})
+        attributes={'version':self.version}
+        if namespace:attributes['xmlns']=self.namespace
+        element=ET.Element('nas',attributes)
         for name,value in self.values:
             ET.SubElement(element,name).text=new_ip if name=='ipAddress' else value
             if smb and name=='userName':
                 ET.SubElement(element,'password').text=password
-        return ET.tostring(element,encoding='utf-8',xml_declaration=True)
+        return element
+
+    def update_xml(self,new_ip,password):
+        return ET.tostring(self._updated_element(new_ip,password),encoding='utf-8',xml_declaration=True)
 
 
 def _parse_item(element):
@@ -143,26 +154,137 @@ def _parse_item(element):
         raise NasError('Tento typ konfigurácie NAS nepodporujem; nič nemením.')
     if seen['mountType']=='SMB/CIFS' and not seen.get('userName'):
         raise NasError('SMB/CIFS zdieľanie nemá známe používateľské meno; nič nemením.')
-    return NasItem(ns,version,tuple(values),seen.get('status') or 'neznámy')
+    status=seen.get('status')
+    known_status=('ok','unformatted','error','idle','mismatch','offline','smartFailed','reparing','formating','notexist')
+    return NasItem(ns,version,tuple(values),status if status in known_status else 'neznámy')
 
 
-def parse_list(raw):
-    root=_root(raw);ns,_=_ns(root,'nasList');prefix='{'+ns+'}'
-    found=[]
+@dataclass(frozen=True)
+class _Collection:
+    namespace: str
+    version: str
+    item: NasItem
+    count: int
+    strict: bool
+
+    def single(self):
+        if self.count!=1 or not self.strict:
+            raise NasError('Starší režim vyžaduje presne jeden existujúci NAS č. 1 a známy formát zoznamu. Nič nemením.')
+        return NasRead(self.item,'list',self.namespace,self.version)
+
+
+@dataclass(frozen=True)
+class NasRead:
+    item: NasItem
+    mode: str
+    list_namespace: str = ''
+    list_version: str = ''
+
+    @property
+    def fields(self):return self.item.fields
+
+    @property
+    def configuration(self):
+        # Binds the exact supported endpoint/schema to the preview token.
+        return self.mode,self.list_namespace,self.list_version,self.item.configuration
+
+    def preview(self):return {**self.item.preview(),'access_mode':self.mode}
+
+    def update_xml(self,new_ip,password):
+        if self.mode=='item':return self.item.update_xml(new_ip,password)
+        if self.mode!='list' or self.item.namespace!=self.list_namespace:
+            raise NasError('Neznámy režim zápisu NAS.')
+        root=ET.Element('nasList',{'xmlns':self.list_namespace,'version':self.list_version})
+        root.append(self.item._updated_element(new_ip,password,namespace=False))
+        return ET.tostring(root,encoding='utf-8',xml_declaration=True)
+
+
+def _whitespace(value):return not value or not value.strip()
+
+
+def _strict_item(item,prefix):
+    if set(item.attrib)!={'version'} or not _whitespace(item.text) or not _whitespace(item.tail):return False
+    for field in item:
+        name=field.tag[len(prefix):] if isinstance(field.tag,str) and field.tag.startswith(prefix) else ''
+        if not name or not _whitespace(field.tail) or len(field):return False
+        if name in ('supportMountType','authentication'):
+            if set(field.attrib)-{'opt'}:return False
+        elif field.attrib:return False
+    return True
+
+
+def _parse_collection(raw):
+    root=_root(raw);ns,version=_ns(root,'nasList');prefix='{'+ns+'}'
+    found=[];count=0;capabilities=set()
+    strict=set(root.attrib)=={'version'} and _whitespace(root.text) and _whitespace(root.tail)
     for item in root:
         if item.tag == prefix+'nas':
+            count+=1
             ids=item.findall(prefix+'id')
             if len(ids)==1 and ids[0].text=='1':
                 found.append(_parse_item(item))
-        elif item.tag not in (prefix+'supportMountType',prefix+'authentication'):
+                strict=strict and _strict_item(item,prefix)
+        elif item.tag in (prefix+'supportMountType',prefix+'authentication'):
+            # Firmware capabilities are read-only; never echo them in a PUT.
+            strict=(strict and item.tag not in capabilities and not len(item)
+                    and not (set(item.attrib)-{'opt'}) and _whitespace(item.text) and _whitespace(item.tail))
+            capabilities.add(item.tag)
+        else:
             raise NasError('Kamera vrátila neznámy zoznam NAS.')
     if len(found)!=1:
         raise NasError('Existujúci NAS č. 1 sa nepodarilo jednoznačne nájsť.')
-    return found[0]
+    return _Collection(ns,version,found[0],count,strict)
+
+
+def parse_list(raw):return _parse_collection(raw).item
 
 
 def parse_item(raw):
     return _parse_item(_root(raw))
+
+
+# Deliberately allowlist known standard codes and the single observed legacy
+# error. Neither a remote response body nor arbitrary remote strings are shown.
+_STATUS_CODES=frozenset(str(n) for n in range(1,8))
+_SUBSTATUS=frozenset(('ok','badXmlFormat','badXmlContent','invalidOperation','notSupport','noPermission','deviceBusy','deviceError'))
+_FORMAT_HTTP=frozenset((400,404,405,422,500,501))
+
+
+def _response_status(raw):
+    try:
+        root=_root(raw);ns,_=_ns(root,'ResponseStatus');prefix='{'+ns+'}'
+    except NasError:return None
+    keys=('statusCode','statusString','subStatusCode','requestURL')
+    out={}
+    for key in keys:
+        fields=root.findall(prefix+key)
+        if len(fields)>1 or (fields and len(fields[0])):return None
+        out[key]=(fields[0].text or '') if fields else ''
+    return out
+
+
+def _unsupported_item(status,raw):
+    if status!=200 and status not in _FORMAT_HTTP:return False
+    code=_response_status(raw)
+    if not code or code['statusCode']!='5' or code['subStatusCode']!='badXmlFormat':return False
+    if status==200:
+        # Some legacy firmware reports its application-layer error with HTTP
+        # 200. Require the exact reported string and item URL, not a generic
+        # success/error payload or an omitted request URL.
+        return code['statusString']=='Invalid Format' and code['requestURL']==ITEM
+    return code['statusString'] in ('Invalid Format','Invalid XML Format') and code['requestURL'] in ('',ITEM)
+
+
+def _endpoint(path):return 'zoznam NAS' if path==NAS else 'detail NAS č. 1'
+
+
+def _diagnostic(method,path,status,raw):
+    code=_response_status(raw)
+    label=f'{method} {_endpoint(path)}: HTTP {status}'
+    if code and code['statusCode'] in _STATUS_CODES:
+        label+=' · ISAPI '+code['statusCode']
+        if code['subStatusCode'] in _SUBSTATUS:label+=' ('+code['subStatusCode']+')'
+    return label
 
 
 def _quoted(value):
@@ -225,16 +347,18 @@ class NasClient:
             raise NasError('Neplatný lokálny port kamery.')
         self.port=port
         self.auth=Digest(user,password)
+        self._write_authorized=None
 
     def _exchange(self,method,path,body=None):
         # No proxy, redirects, DNS, ad-hoc URL, or user-controlled method.
-        if (method,path) not in (('GET',NAS),('GET',ITEM),('PUT',ITEM)):
+        if (method,path) not in (('GET',NAS),('GET',ITEM),('PUT',ITEM),('PUT',NAS)):
             raise NasError('Nepovolená operácia NAS.')
         headers={'Connection':'close','Accept':'application/xml','User-Agent':'MeteoSK-NAS/1'}
         auth=self.auth.header(method,path)
         if auth:headers['Authorization']=auth
         if method=='PUT':
-            if not auth or body is None:raise NasError('Zmena NAS vyžaduje overený Digest prístup.')
+            if not auth or body is None or self._write_authorized!=path:
+                raise NasError('Zmena NAS vyžaduje overený prístup a potvrdenú konfiguráciu.')
             headers['Content-Type']='application/xml; charset=utf-8'
         conn=(http.client.HTTPSConnection(self.ip,self.port,timeout=4,context=ssl.create_default_context())
               if self.scheme=="https" else http.client.HTTPConnection(self.ip,self.port,timeout=4))
@@ -250,45 +374,77 @@ class NasClient:
         finally:conn.close()
 
     def _get(self,path):
-        status,headers,data=self._exchange('GET',path)
-        if status==401:
-            self.auth.challenge(headers)
+        try:
             status,headers,data=self._exchange('GET',path)
-        if status!=200:
-            raise NasError('Kamera odmietla čítanie NAS. Skontroluj Digest heslo a podporu ISAPI.')
+            if status==401:
+                self.auth.challenge(headers)
+                status,headers,data=self._exchange('GET',path)
+        except NasError as e:
+            raise NasError(f'GET {_endpoint(path)}: {e}') from None
+        if status in (401,403,407):
+            raise NasError(_diagnostic('GET',path,status,data)+'. Skontroluj Digest heslo a oprávnenia kamery.')
         if self.auth.params is None:
             raise NasError('Kamera nevyžiadala Digest overenie; zmenu neumožním.')
+        if status!=200:
+            if path==ITEM and _unsupported_item(status,data):
+                raise _UnsupportedItem(_diagnostic('GET',path,status,data))
+            raise NasError(_diagnostic('GET',path,status,data)+'. Kamera odmietla čítanie NAS.')
+        if _response_status(data) is not None:
+            if path==ITEM and _unsupported_item(status,data):
+                raise _UnsupportedItem(_diagnostic('GET',path,status,data))
+            raise NasError(_diagnostic('GET',path,status,data)+'. Chýba požadovaná konfigurácia NAS.')
         return data
 
+    def _read_list(self):
+        raw=self._get(NAS)
+        try:return _parse_collection(raw)
+        except NasError as e:raise NasError(f'GET {_endpoint(NAS)}: {e}') from None
+
     def read(self):
-        listed=parse_list(self._get(NAS))
-        detail=parse_item(self._get(ITEM))
-        if listed.configuration!=detail.configuration:
+        listed=self._read_list()
+        try:
+            raw=self._get(ITEM)
+        except _UnsupportedItem as e:
+            try:return listed.single()
+            except NasError as reject:raise NasError(f'{e}. {reject}') from None
+        try:detail=parse_item(raw)
+        except NasError as e:raise NasError(f'GET {_endpoint(ITEM)}: {e}') from None
+        if listed.item.configuration!=detail.configuration:
             raise NasError('Zoznam a detail NAS sa nezhodujú. Nič nemením.')
-        return detail
+        return NasRead(detail,'item')
 
     def apply(self,before,new_ip,password):
-        # Re-read immediately before the sole write, never overwrite a stale preview.
+        # Re-read immediately before the sole write, including the endpoint
+        # mode. A changed firmware response never upgrades the preview to a
+        # collection-wide write behind the user's back.
         current=self.read()
         if current.configuration!=before:
-            raise NasError('Konfigurácia sa od náhľadu zmenila; načítaj nový náhľad.')
+            raise NasError('Konfigurácia alebo spôsob prístupu sa od náhľadu zmenili; načítaj nový náhľad.')
         if current.fields['ipAddress']==new_ip:
             raise NasError('NAS už má zadanú IP adresu; nič nemením.')
         xml=current.update_xml(new_ip,password)
-        acknowledged=False
+        path=NAS if current.mode=='list' else ITEM
+        acknowledged=False;write_issue=''
+        self._write_authorized=path
         try:
-            status,_,raw=self._exchange('PUT',ITEM,xml)
-            if status==200:
-                root=_root(raw);ns,_=_ns(root,'ResponseStatus')
-                acknowledged=root.findtext('{'+ns+'}statusCode')=='1'
-        except NasError:
-            pass # A timeout may happen after a write. Read back; never retry the PUT.
+            status,_,raw=self._exchange('PUT',path,xml)
+            code=_response_status(raw)
+            acknowledged=status==200 and bool(code and code['statusCode']=='1')
+            if not acknowledged:write_issue=_diagnostic('PUT',path,status,raw)
+        except NasError as e:
+            write_issue=f'PUT {_endpoint(path)}: {e}'
+        finally:self._write_authorized=None
+        # A timeout may happen after a write. Read back; never retry the PUT.
         try:
-            after=self.read()
-        except NasError:
-            return {'verified':False,'acknowledged':acknowledged,'message':'Zmenu neviem overiť. Pred ďalším pokusom načítaj aktuálny stav NAS.'}
+            after=self._read_list().single() if current.mode=='list' else self.read()
+        except NasError as e:
+            return {'verified':False,'acknowledged':acknowledged,'message':
+                    ((write_issue+'. ') if write_issue else '')+f'Zmenu neviem overiť. {e} Pred ďalším pokusom načítaj aktuálny stav NAS.'}
         expected=current.fields;expected['ipAddress']=new_ip
-        verified=after.fields==expected and after.namespace==current.namespace and after.version==current.version
-        return {'verified':verified,'acknowledged':acknowledged,'current':after.preview(),
-                'message':('IP uložená a overená; stav úložiska over ešte po pripojení.' if verified else
-                           'Po zápise sa konfigurácia nezhoduje s náhľadom. Nič ďalšie nemením; skontroluj aktuálny stav.')}
+        verified=(after.fields==expected and after.mode==current.mode
+                  and after.item.namespace==current.item.namespace and after.item.version==current.item.version
+                  and after.list_namespace==current.list_namespace and after.list_version==current.list_version)
+        message=('IP uložená a overená; stav úložiska over ešte po pripojení.' if verified else
+                 'Po zápise sa konfigurácia nezhoduje s náhľadom. Nič ďalšie nemením; skontroluj aktuálny stav.')
+        if write_issue and not verified:message=write_issue+'. '+message
+        return {'verified':verified,'acknowledged':acknowledged,'current':after.preview(),'message':message}

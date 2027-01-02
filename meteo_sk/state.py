@@ -117,7 +117,7 @@ class Flight:
     lon: float = 0.0
     alt_m: int = 0
     speed_kmh: int = 0
-    heading: int = 0
+    heading: int | None = None
     vrate_ms: float = 0.0
     dist_km: float = 0.0
     squawk: int = 0
@@ -125,6 +125,10 @@ class Flight:
     emergency: bool = False
     # True only for actual ADS-B flight identifiers, not registration/hex fallbacks.
     route_callsign: str = ""
+    heading_source: str = "track"  # track or true_heading; None heading = unavailable
+    icao: str = ""
+    position_at: float | None = None  # monotonic observation timestamp (not app render time)
+    position_age_known: bool = False
 
 
 @dataclass
@@ -151,6 +155,8 @@ class FlightData:
     focus_idx: int = -1
     route_cache: dict[str, RouteInfo] = field(default_factory=dict)
     route_req_call: str = ""
+    # Actual ADS-B position samples, keyed by ICAO transponder address.
+    tracks: dict[str, list[tuple[float, float, float]]] = field(default_factory=dict)
     sweep_deg: int = 42
     error: str = ""
 

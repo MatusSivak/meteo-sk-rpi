@@ -578,19 +578,29 @@ def draw_flight_jet(canvas: Image.Image, cx: int, cy: int, heading_deg: float, c
     def pt(fwd: float, side: float) -> tuple[float, float]:
         return (c + (vx * fwd + px * side) * scale * s, c + (vy * fwd + py * side) * scale * s)
 
+    # Nose extends farther than the tail, contrasting nose tip and swept wings
+    # make clockwise true-north rotation unmistakable even at 20px on the Pi.
+    # Dark edge prevents route lines of the same colour from merging into the icon.
+    edge = (9, 18, 30, 240)
+    nose = tuple(round(v * 0.20 + 255 * 0.80) for v in color)
     if is_prop:
-        d.line((pt(6, 0), pt(-5, 0)), fill=(*color, 255), width=4)
-        d.line((pt(1, -6.5), pt(1, 6.5)), fill=(*color, 255), width=3)
-        d.line((pt(-4, -3), pt(-4, 3)), fill=(*color, 230), width=2)
+        poly = [
+            pt(12, 0), pt(6, 1.5), pt(1, 1.5), pt(0, 7),
+            pt(-2, 7), pt(-2, 1.5), pt(-6, 1.0), pt(-7, 3.5),
+            pt(-8, 3.5), pt(-7, 0), pt(-8, -3.5), pt(-7, -3.5),
+            pt(-6, -1.0), pt(-2, -1.5), pt(-2, -7), pt(0, -7),
+            pt(1, -1.5), pt(6, -1.5),
+        ]
     else:
         poly = [
-            pt(8.5, 0), pt(3, 1.5), pt(-1.5, 8.5), pt(-3.5, 8.5),
-            pt(-1.5, 1.8), pt(-5.5, 1.2), pt(-7.5, 4.2), pt(-8.5, 4.2),
-            pt(-7.2, 0),
-            pt(-8.5, -4.2), pt(-7.5, -4.2), pt(-5.5, -1.2),
-            pt(-1.5, -1.8), pt(-3.5, -8.5), pt(-1.5, -8.5), pt(3, -1.5),
+            pt(12, 0), pt(5, 1.8), pt(2, 1.8), pt(-3, 8),
+            pt(-5, 8), pt(-3, 1.7), pt(-6, 1.1), pt(-7, 3.5),
+            pt(-8, 3.5), pt(-7, 0), pt(-8, -3.5), pt(-7, -3.5),
+            pt(-6, -1.1), pt(-3, -1.7), pt(-5, -8), pt(-3, -8),
+            pt(2, -1.8), pt(5, -1.8),
         ]
-        d.polygon(poly, fill=(*color, 255))
+    d.polygon(poly, fill=(*color, 255), outline=edge, width=max(1, round(scale*s*.65)))
+    d.polygon([pt(11.5, 0), pt(5.5, 1.3), pt(5.5, -1.3)], fill=(*nose, 255))
     canvas.alpha_composite(hi.resize((sz, sz), Image.Resampling.LANCZOS), (cx - sz // 2, cy - sz // 2))
 
 

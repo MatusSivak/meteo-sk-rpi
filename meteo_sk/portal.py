@@ -23,7 +23,7 @@ from .services.media import release_metadata
 from .services.local_info import upcoming_week
 from .services.frame import STORAGE_ERRORS
 from .services.waste import yard_hours
-from .services.flights import get_cached_route, route_legs
+from .services.flights import get_cached_route, observed_track, prediction
 from .services import markets
 
 
@@ -194,11 +194,12 @@ def overview(s, view, enabled, hours=24):
         data["center"] = (s.home_lat, s.home_lon) if s.located else (48.1486, 17.1077)
         data["age"] = round(time.monotonic() - f.updated_at) if f.valid else None
         data["planes"] = []
+        measured_now = time.monotonic()
         for plane in f.aircraft:
             route = get_cached_route(s, plane.call)
-            data["planes"].append(dict(**asdict(plane), route=dict(
-                **fields(route, "origin dest airline via_airport"),
-                **route_legs(plane, route)) if route and route.found else None))
+            data["planes"].append(dict(**asdict(plane),
+                route=fields(route, "origin dest airline via_airport") if route and route.found else None,
+                observed=observed_track(s, plane, measured_now), predicted=prediction(plane, measured_now)))
     if view == c.VIEW_TAPO:
         data["plugs"] = [dict(id=plug_id(p), name=p.name, model=p.model, online=p.online,
                               on=p.target_on if p.pending_cmd else p.is_on, pending=p.pending_cmd)

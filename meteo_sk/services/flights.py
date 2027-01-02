@@ -12,6 +12,12 @@ from ..constants import FLIGHT_RANGES_KM, FLIGHT_RANGES_NM, MAX_FLIGHTS
 from ..state import AppState, Flight, RouteInfo
 
 USER_AGENT = "MeteoSK-RPi/8.0"
+TRACK_WINDOW = 300.0
+PREDICT_SECONDS = 120.0
+MAX_POSITION_AGE = 30.0
+MAX_TRACK_GAP = 60.0
+MAX_TRACKS = 128
+MAX_TRACK_POINTS = 64
 
 
 def _http_get_json(url: str, timeout: float = 10.0):
@@ -24,7 +30,8 @@ def _flight_sort_key(f: Flight):
     return (0 if f.emergency else 1, 1 if f.on_ground else 0, f.dist_km)
 
 
-def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple[list[Flight], int]:
+def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float, now: float | None = None) -> tuple[list[Flight], int]:
+    now = time.monotonic() if now is None else now
     ac_list = raw.get("aircraft") or raw.get("ac") or []
     cos_lat = math.cos(math.radians(lat0))
     out: list[Flight] = []
@@ -75,8 +82,14 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple
         if not on_ground and alt_m == 0 and speed_kmh < 65:
             on_ground = True
 
-        trk = item.get("track") if item.get("track") is not None else item.get("true_heading")
-        heading = int(round(float(trk))) % 360 if isinstance(trk, (int, float)) else 0
+        # True-north track is direction of motion. A genuine 0° is north;
+        # absent/invalid data is unknown, never silently replaced with 0°.
+        heading, heading_source = None, ""
+        for key in ("track", "true_heading"):
+            value = item.get(key)
+            if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 360:
+                heading, heading_source = int(round(value)) % 360, key
+                break
 
         vr = item.get("baro_rate") if item.get("baro_rate") is not None else item.get("geom_rate")
         vrate_ms = float(vr) * 0.00508 if isinstance(vr, (int, float)) else 0.0
@@ -86,6 +99,13 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple
         emergency = squawk in (7500, 7600, 7700)
 
         seen += 1
+        # ICAO address identifies the airframe even if its callsign changes.
+        # Non-ICAO/anonymous or missing IDs cannot safely link observations.
+        icao = str(item.get("hex") or "").strip().lower()
+        icao = icao if re.fullmatch(r"[a-f0-9]{6}", icao) else ""
+        age = item.get("seen_pos")
+        age_known = type(age) in (int, float) and math.isfinite(age) and age >= 0
+        stamp = now - age if age_known else now
         out.append(
             Flight(
                 call=call,
@@ -101,6 +121,8 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple
                 on_ground=on_ground,
                 emergency=emergency,
                 route_callsign=callsign,
+                heading_source=heading_source,
+                icao=icao, position_at=stamp, position_age_known=age_known,
             )
         )
 
@@ -124,10 +146,12 @@ def refresh_flights(state: AppState) -> bool:
     for url in urls:
         try:
             raw = _http_get_json(url, timeout=10.0)
-            aircraft, total_seen = _parse_aircraft(raw, lat0, lon0, max_km)
+            now = time.monotonic()
+            aircraft, total_seen = _parse_aircraft(raw, lat0, lon0, max_km, now)
             with state.lock:
+                remember_tracks(state, aircraft, now)
                 state.flights.valid = True
-                state.flights.updated_at = time.monotonic()
+                state.flights.updated_at = now
                 state.flights.total_seen = total_seen
                 state.flights.aircraft = aircraft
                 state.flights.error = ""
@@ -140,6 +164,71 @@ def refresh_flights(state: AppState) -> bool:
         state.flights.error = last_err or "ADS-B nedostupné"
         state.generation += 1
     return False
+
+
+def remember_tracks(state: AppState, aircraft: list[Flight], now: float) -> None:
+    """Store real samples only; caller holds state.lock. No backfill or route guess."""
+    tracks = state.flights.tracks
+    for key in list(tracks):
+        tracks[key] = [p for p in tracks[key] if 0 <= now-p[0] <= TRACK_WINDOW]
+        if not tracks[key]:
+            del tracks[key]
+    # One sample per address per poll, favor newest reported position.
+    by_id = {}
+    for plane in aircraft:
+        if not plane.icao or plane.position_at is None:
+            continue
+        if plane.icao not in by_id or plane.position_at > by_id[plane.icao].position_at:
+            by_id[plane.icao] = plane
+    for key, plane in by_id.items():
+        if plane.on_ground:
+            tracks.pop(key, None)
+            continue
+        stamp = plane.position_at
+        if not 0 <= now-stamp <= MAX_POSITION_AGE:
+            continue
+        p = (stamp, plane.lat, plane.lon)
+        old = tracks.get(key, [])
+        if old:
+            prev = old[-1]
+            dt = stamp-prev[0]
+            if dt <= 0:
+                continue
+            offset = airport_offset_km(prev[1], prev[2], (plane.lat, plane.lon))
+            # Discontinuous reception or impossible position jump: restart here,
+            # do not paint a connecting segment across the gap.
+            if dt > MAX_TRACK_GAP or offset is None or math.hypot(*offset) > 2.0 + dt*2500.0/3600.0:
+                old = []
+            elif prev[1:] == p[1:]:
+                # Duplicate location refreshes observation age, not geometry.
+                old[-1] = p
+                continue
+        tracks[key] = (old + [p])[-MAX_TRACK_POINTS:]
+    if len(tracks) > MAX_TRACKS:
+        for key in sorted(tracks, key=lambda k: tracks[k][-1][0])[:len(tracks)-MAX_TRACKS]:
+            del tracks[key]
+
+
+def observed_track(state: AppState, plane: Flight, now: float) -> list[tuple[float, float]]:
+    """Only samples in the preceding 5 min, ending at the reported aircraft."""
+    if plane.on_ground or not plane.icao or plane.position_at is None:
+        return []
+    track = state.flights.tracks.get(plane.icao, [])
+    # No line into a stale/out-of-order current report or a new/discontinuous point.
+    if not track or track[-1][1:] != (plane.lat, plane.lon):
+        return []
+    return [(lat, lon) for stamp, lat, lon in track if 0 <= now-stamp <= TRACK_WINDOW]
+
+
+def prediction(plane: Flight, now: float) -> tuple[float, float] | None:
+    """Two-minute linear estimate (east/north km) from fresh actual ground track."""
+    if (plane.on_ground or plane.heading is None or plane.heading_source != "track"
+            or plane.speed_kmh <= 0 or not plane.position_age_known or plane.position_at is None
+            or not 0 <= now-plane.position_at <= MAX_POSITION_AGE):
+        return None
+    radians = math.radians(plane.heading)
+    distance = plane.speed_kmh * PREDICT_SECONDS / 3600.0
+    return distance*math.sin(radians), distance*math.cos(radians)
 
 
 def get_cached_route(state: AppState, call: str) -> RouteInfo | None:

@@ -657,7 +657,7 @@ function nasData(){
  return {saved,camera_ip:$('nasCameraIP').value.trim(),scheme:$('nasScheme').value,camera_user:saved?'':$('nasUser').value.trim(),camera_password:saved?'':$('nasCameraPassword').value,new_ip:$('nasNewIP').value.trim()};
 }
 function nasDescribe(d,newIP){
- return 'NAS č. '+d.id+' · '+d.status+'\nServer: '+d.ip+(newIP&&newIP!==d.ip?' → '+newIP:'')+'\nCesta: '+d.path+'\nTyp: '+d.nas_type+' · '+d.mount_type+(d.username?' · používateľ '+d.username:'');
+ return 'NAS č. '+d.id+' · '+d.status+'\nServer: '+d.ip+(newIP&&newIP!==d.ip?' → '+newIP:'')+'\nCesta: '+d.path+'\nTyp: '+d.nas_type+' · '+d.mount_type+(d.username?' · používateľ '+d.username:'')+(d.access_mode==='list'?'\nStarší režim kamery: zápis jediného NAS cez zoznam.':'');
 }
 async function nasRequest(action,data){
  const res=await fetch('/api/nas/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(data),cache:'no-store'});

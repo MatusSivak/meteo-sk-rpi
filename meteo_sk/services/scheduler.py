@@ -221,7 +221,10 @@ class ServiceScheduler:
             if force or now >= next_poll:
                 self.state.force_flight_refresh.clear()
                 ok = refresh_flights(self.state)
-                interval = (12.0 if ok else 20.0) if on_view else (300.0 if ok else 60.0)
+                # Keep a rolling observed trail ready while flight radar is enabled.
+                # 45s cadence stays below the 60s discontinuity cutoff.
+                enabled = VIEW_FLIGHTS in (self.cfg.display.views or DEFAULT_ORDER)
+                interval = (12.0 if ok else 20.0) if on_view else ((45.0 if enabled else 300.0) if ok else 60.0)
                 next_poll = time.monotonic() + interval
             self.state.force_flight_refresh.wait(timeout=0.3)
 

@@ -13,7 +13,7 @@ from ...constants import (
     SLOVAKIA_EDGE,
     VIEW_FLIGHTS,
 )
-from ...services.flights import get_cached_route, route_legs
+from ...services.flights import get_cached_route, observed_track, prediction
 from ...state import AppState, Flight
 from ..theme import (
     HitZone,
@@ -99,6 +99,25 @@ def _clip_route_leg(sx: float, sy: float, ex: float, ey: float,
     t = (-b + math.sqrt(max(0.0, b*b - length2*c))) / length2
     t = min(1.0, max(0.0, t))
     return sx + dx*t, sy + dy*t
+
+
+def _clip_track_segment(sx, sy, ex, ey, cx, cy, r):
+    """Clip an observed segment even if both endpoints lie outside the scope."""
+    dx, dy = ex-sx, ey-sy
+    length2 = dx*dx+dy*dy
+    if length2 < .01:
+        return None
+    x, y = sx-cx, sy-cy
+    b = x*dx+y*dy
+    c = x*x+y*y-r*r
+    disc = b*b-length2*c
+    if disc < 0:
+        return None
+    a = max(0.,(-b-math.sqrt(disc))/length2)
+    z = min(1.,(-b+math.sqrt(disc))/length2)
+    if a >= z:
+        return None
+    return (sx+dx*a,sy+dy*a, sx+dx*z,sy+dy*z)
 
 
 def _draw_route_leg(draw, sx, sy, ex, ey, color, dashed, width):
@@ -200,22 +219,19 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
     # Home dot
     draw_aa_circle(canvas, scx, scy, 4, fill=(*M_MINT, 255), outline=(255, 255, 255, 220), glow=(*M_MINT, 90))
 
-    # Dead-reckoning positions
-    dt_sec = min(24.0, max(0.0, time.monotonic() - updated_at)) if (valid and updated_at > 0) else 0.0
+    # Plot last received positions, never silently move a marker into the forecast.
+    now = time.monotonic()
+    def project(lat, lon):
+        return (scx + (lon - lon0)*111.320*cos_lat*px_per_km,
+                scy - (lat - lat0)*111.132*px_per_km)
     screen_pts: list[tuple[int, int, int, float, tuple[int, int, int]]] = []
     in_scope_indices: list[int] = []
     focus_idx = -1
     auto_focus = -1
 
     for idx, f in enumerate(aircraft):
-        h_rad = math.radians(f.heading)
-        vx, vy = math.sin(h_rad), -math.cos(h_rad)
         de = (f.lon - lon0) * 111.320 * cos_lat
         dn = (f.lat - lat0) * 111.132
-        if not f.on_ground and f.speed_kmh > 60 and dt_sec > 0:
-            move_km = (f.speed_kmh / 3600.0) * dt_sec
-            de += move_km * vx
-            dn += move_km * (-vy)
         dist = math.hypot(de, dn)
         sx = int(round(scx + de * px_per_km))
         sy = int(round(scy - dn * px_per_km))
@@ -241,26 +257,29 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
     with state.lock:
         state.flight_screen_pts = [(idx, sx, sy) for idx, sx, sy, _, _ in screen_pts]
 
-    # Schematic airport legs, clipped within the scope; draw selected route last.
-    # These are airport directions, not actual historical/forecast tracks.
-    route_overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    rd = ImageDraw.Draw(route_overlay)
+    # Last five minutes of actual received positions; dashed two-minute heading
+    # estimate generated separately and never used as observed history.
+    track_overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(track_overlay)
     for idx, sx, sy, _, col in sorted(screen_pts, key=lambda p: p[0] == focus_idx):
         f = aircraft[idx]
-        rt = get_cached_route(state, f.call)
-        legs = route_legs(f, rt)
-        for key, dashed in (("origin_leg", False), ("dest_leg", True)):
-            offset = legs[key]
-            if offset is None:
-                continue
+        with state.lock:
+            observed = observed_track(state, f, now)
+        color = M_SUN if idx == focus_idx else col
+        alpha = 220 if idx == focus_idx else 110
+        width = 2 if idx == focus_idx else 1
+        coords = [project(lat, lon) for lat, lon in observed]
+        for (x0,y0),(x1,y1) in zip(coords,coords[1:]):
+            leg = _clip_track_segment(x0,y0,x1,y1,scx,scy,scope_r-2)
+            if leg:
+                _draw_route_leg(rd, *leg, (*color,alpha), False, width)
+        offset = prediction(f, now)
+        if offset is not None:
             end = _clip_route_leg(sx, sy, sx + offset[0]*px_per_km,
                                   sy - offset[1]*px_per_km, scx, scy, scope_r-2)
             if end is not None:
-                alpha = 220 if idx == focus_idx else 82
-                color = M_SUN if idx == focus_idx else col
-                _draw_route_leg(rd, sx, sy, *end, (*color, alpha), dashed,
-                                2 if idx == focus_idx else 1)
-    canvas.alpha_composite(route_overlay)
+                _draw_route_leg(rd, sx, sy, *end, (*color,alpha), True, width)
+    canvas.alpha_composite(track_overlay)
 
     # Focus ring and crisp 2x AA silhouettes
     for idx, sx, sy, _, col in reversed(screen_pts):
@@ -271,7 +290,11 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         if idx == focus_idx:
             fc_col = M_CORAL if f.emergency else (M_SUN if locked_call else M_TXT)
             draw_aa_circle(canvas, sx, sy, 14, fill=(*fc_col, 26), outline=(*fc_col, 185), outline_w=1)
-        draw_flight_jet(canvas, sx, sy, f.heading, col, is_prop=(0 < f.speed_kmh < 230), scale=1.0)
+        if f.heading is None:
+            # Unknown ADS-B direction: no north-facing guess.
+            draw_aa_circle(canvas, sx, sy, 5, fill=(*col, 230), outline=(9, 18, 30, 255))
+        else:
+            draw_flight_jet(canvas, sx, sy, f.heading, col, is_prop=(0 < f.speed_kmh < 230), scale=1.0)
 
     # Clean collision-checked callsigns
     draw = ImageDraw.Draw(canvas)
@@ -283,7 +306,8 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
             continue
         lw = len(f.call) * 6 + 6
         lh = 12
-        for ox, oy in ((0, -18), (0, 14), (lw // 2 + 10, -4), (-(lw // 2 + 10), -4)):
+        # Keep callsign labels clear of the distinctive nose even on northbound jets.
+        for ox, oy in ((0, -25), (0, 16), (lw // 2 + 16, -4), (-(lw // 2 + 16), -4)):
             bx0, by0 = sx + ox - lw // 2, sy + oy
             bx1, by1 = bx0 + lw, by0 + lh
             if (bx0 - scx) ** 2 + (by0 - scy) ** 2 > (scope_r - 8) ** 2 or (bx1 - scx) ** 2 + (by1 - scy) ** 2 > (scope_r - 8) ** 2:
@@ -363,17 +387,17 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         draw_text(draw, (rx0 + 14, 169), "Rýchlosť", size=11, color=M_TXT_MUTED)
         draw_text(draw, (rx1 - 12, 168), f"{f.speed_kmh} km/h", size=13, color=M_TXT, weight="semibold", anchor="ra")
 
-        draw_text(draw, (rx0 + 14, 190), "Kurz / Vzd.", size=11, color=M_TXT_MUTED)
-        draw_text(draw, (rx1 - 12, 189), f"{f.heading:03d}°  •  {f.dist_km:.1f} km", size=12, color=M_ACCENT, weight="medium", anchor="ra")
+        draw_text(draw, (rx0 + 14, 190), "Smer / Vzd." if f.heading_source == "true_heading" else "Kurz / Vzd.", size=11, color=M_TXT_MUTED)
+        course = "—" if f.heading is None else f"{f.heading:03d}°"
+        draw_text(draw, (rx1 - 12, 189), f"{course}  •  {f.dist_km:.1f} km", size=12, color=M_ACCENT, weight="medium", anchor="ra")
 
     draw_text(draw, (rx0 + 44, 249), "Ďalšie", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
     draw_text(draw, (rx0 + 140, 249), f"{int(range_km)} km", size=12, color=M_MINT, weight="semibold", anchor="mm")
 
-    # Small legend under the scope instead of guessed historical trails.
-    draw.line((22, 275, 38, 275), fill=(*M_SUN, 255), width=2)
-    draw_text(draw, (42, 275), "Odlet", size=9, color=M_TXT_SUB, anchor="lm")
-    for x in (82, 91):
+    draw.line((17, 275, 33, 275), fill=(*M_SUN, 255), width=2)
+    draw_text(draw, (37, 275), "Stopa 5 min", size=9, color=M_TXT_SUB, anchor="lm")
+    for x in (100, 109):
         draw.line((x, 275, x+5, 275), fill=(*M_SUN, 255), width=2)
-    draw_text(draw, (101, 275), "Cieľ · orientačne", size=9, color=M_TXT_SUB, anchor="lm")
+    draw_text(draw, (118, 275), "Predpoklad 2 min", size=9, color=M_TXT_SUB, anchor="lm")
 
     draw_modern_dock(canvas, VIEW_FLIGHTS, auto_cycle, hits, ctx_label=f"{int(range_km)} km", ctx_action="flight_range", ctx_color=M_MINT)

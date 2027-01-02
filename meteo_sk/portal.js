@@ -423,38 +423,46 @@ function fuel(d){
 function flights(d){
  const planes=d.planes;
  const focus=planes.find(x=>x.call===selectedFlight)||planes[0];
- const point=p=>[160+(p.lon-d.center[1])*111*Math.cos(d.center[0]*Math.PI/180)*130/d.range,142-(p.lat-d.center[0])*111*130/d.range];
+ const point=p=>[160+(p.lon-d.center[1])*111.320*Math.cos(d.center[0]*Math.PI/180)*130/d.range,142-(p.lat-d.center[0])*111.132*130/d.range];
  const inScope=p=>{const [x,y]=point(p);return (x-160)**2+(y-142)**2<=130**2};
- const leg=(p,offset,dashed)=>{
-  if(!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite)||!inScope(p))return '';
-  const [x,y]=point(p),dx=offset[0]*130/d.range,dy=-offset[1]*130/d.range;
-  const length2=dx*dx+dy*dy;if(length2<0.01)return '';
-  const b=(x-160)*dx+(y-142)*dy,c=(x-160)**2+(y-142)**2-130**2;
-  const t=Math.min(1,Math.max(0,(-b+Math.sqrt(Math.max(0,b*b-length2*c)))/length2));
-  if(t===0)return '';
-  const ex=x+dx*t,ey=y+dy*t;
-  const col=focus===p?'#ffcd76':'#72cbff',opacity=focus===p?0.9:0.35;
-  return h`<line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="${focus===p?2:1}" stroke-dasharray="${dashed?'5 5':'none'}" stroke-linecap="round" data-route-leg="${dashed?'destination':'origin'}"/>`;
+ const leg=(p,start,end,dashed)=>{
+  if(!start.every(Number.isFinite)||!end.every(Number.isFinite))return '';
+  const [x,y]=start,dx=end[0]-x,dy=end[1]-y,length2=dx*dx+dy*dy;
+  if(length2<0.01)return '';
+  const b=(x-160)*dx+(y-142)*dy,c=(x-160)**2+(y-142)**2-130**2,disc=b*b-length2*c;
+  if(disc<0)return '';
+  const a=Math.max(0,(-b-Math.sqrt(disc))/length2),t=Math.min(1,(-b+Math.sqrt(disc))/length2);
+  if(a>=t)return '';
+  const col=focus===p?'#ffcd76':'#72cbff',opacity=focus===p?0.9:0.45;
+  return h`<line x1="${x+dx*a}" y1="${y+dy*a}" x2="${x+dx*t}" y2="${y+dy*t}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="${focus===p?2:1}" stroke-dasharray="${dashed?'5 5':'none'}" stroke-linecap="round" data-track-leg="${dashed?'prediction':'observed'}"/>`;
+ };
+ const trail=p=>{
+  if(p.on_ground||!inScope(p))return '';
+  const points=(Array.isArray(p.observed)?p.observed:[]).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(Number.isFinite)).map(pair=>point({lat:pair[0],lon:pair[1]}));
+  const history=points.slice(1).map((end,i)=>leg(p,points[i],end,false));
+  const start=point(p),offset=p.predicted;
+  const future=Array.isArray(offset)&&offset.length===2&&offset.every(Number.isFinite)?leg(p,start,[start[0]+offset[0]*130/d.range,start[1]-offset[1]*130/d.range],true):'';
+  return [history,future];
  };
  const ordered=planes.filter(p=>p!==focus).concat(focus?[focus]:[]);
- const scope=h`<svg viewBox="0 0 320 286" class="chart" aria-label="Lety v okolí, orientačné trasy">
+ const scope=h`<svg viewBox="0 0 320 286" class="chart" aria-label="Lety v okolí, stopa 5 minút a predpoklad 2 minúty">
  <defs><clipPath id="flight-scope-clip"><circle cx="160" cy="142" r="130"/></clipPath></defs>
  <circle cx="160" cy="142" r="130" fill="#0c1a2a"/>
  <g stroke="#315371" fill="none">${[43,87,130].map(r=>h`<circle cx="160" cy="142" r="${r}"/>`)}
  <path d="M30 142h260M160 12v260M68 50l184 184M68 234L252 50"/></g>
  <circle cx="160" cy="142" r="4" fill="#6ce8cf"/>
  <g fill="#a2c2d7" font-size="10" text-anchor="middle"><text x="160" y="10">N</text><text x="160" y="284">S</text><text x="22" y="145">W</text><text x="298" y="145">E</text></g>
- <g clip-path="url(#flight-scope-clip)" pointer-events="none">${ordered.map(p=>p.route&&!p.on_ground&&!p.route.via_airport?[leg(p,p.route.origin_leg,false),leg(p,p.route.dest_leg,true)]:[])}</g>
+ <g clip-path="url(#flight-scope-clip)" pointer-events="none">${ordered.map(trail)}</g>
  <g clip-path="url(#flight-scope-clip)">${planes.map((p,i)=>{
  const [x,y]=point(p);
  if(!inScope(p))return '';
  return h`<g data-flight="${i}" style="cursor:pointer" transform="translate(${x} ${y})" fill="${focus===p?'#ffcd76':'#72cbff'}"><circle r="13" fill="transparent"/>
- <path transform="rotate(${p.heading})" d="M0-10l2 7 8 5v2l-8-2v5l3 2v1h-10V9l3-2V2l-8 2V2l8-5z"/>
+ ${!p.on_ground&&Number.isFinite(p.heading)?h`<g transform="rotate(${p.heading})" data-flight-heading="${p.heading}" stroke-linejoin="round"><path stroke="#09121e" stroke-width="1" d="M0-12L1.8-5 1.8-2 8 3 8 5 1.7 3 1.1 6 3.5 7 3.5 8 0 7 -3.5 8 -3.5 7 -1.1 6 -1.7 3 -8 5 -8 3 -1.8-2 -1.8-5Z"/><path fill="#f3f6fb" d="M0-11.5L1.3-5.5 -1.3-5.5Z"/></g>`:h`<circle r="${p.on_ground?3:5}" stroke="#09121e" stroke-width="1"/>`}
  <text text-anchor="middle" font-size="9" y="21">${p.call}</text></g>`;
  })}</g></svg>`;
  return h`${panel(h`<div class="between"><strong>${'Lietadlá · '+planes.length}</strong><small>Okruh ${d.range} km</small></div>${scope}
- <div class="between"><small><span style="color:#ffcd76">━</span> Odlet · <span style="color:#ffcd76">- - -</span> Cieľ</small><small>Orientačná trasa</small></div>
- ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+(focus.route.via_airport?'medzipristátie, trasa nejasná':focus.route.airline):focus.aircraft_type,num(focus.dist_km)+' km',4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
+ <div class="between"><small><span style="color:#ffcd76">━</span> Stopa 5 min</small><small><span style="color:#ffcd76">- - -</span> Predpoklad 2 min</small></div>
+ ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+(focus.route.via_airport?'medzipristátie, trasa nejasná':focus.route.airline):focus.aircraft_type,h`<strong>${num(focus.dist_km)} km</strong><small>${focus.heading_source==='true_heading'?'Smer':'Kurz'} ${Number.isFinite(focus.heading)?String(focus.heading).padStart(3,'0')+'°':'—'}</small>`,4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
  ${d.age!=null?note('Aktualizácia pred '+d.age+' s · trasy: ADSBDB'):note('Čakám na údaje ADS-B.')}
  ${planes.length?panel(planes.map((p,i)=>h`<button class="row" data-flight="${i}"><div class="grow"><b>${p.call} · ${p.aircraft_type}</b><small>${num(p.alt_m)} m · ${num(p.speed_kmh)} km/h</small></div><b>${num(p.dist_km)} km</b></button>`)):''}`;
 }
@@ -547,15 +555,106 @@ function bggClipboard(raw){
  }
  return [...games.values()].map(g=>'https://boardgamegeek.com'+g.path+(g.title?' | '+g.title:'')).join('\n');
 }
+
+// Read only the saved HTML part. No archive bytes, scripts, cookies, user
+// profile information, or linked images are sent to Pi or rendered.
+const BGG_ARCHIVE_MAX=8*1024*1024;
+function bggSourceTab(value){
+ let u;try{u=new URL(value)}catch{return -1}
+ if(u.protocol!=='https:'||!['boardgamegeek.com','www.boardgamegeek.com'].includes(u.host)||u.username||u.password)return -1;
+ const path=u.pathname.replace(/\/$/,'');
+ return path==='/hotness'?0:path==='/trends/bestsellers'?1:-1;
+}
+function bggMimeHeaders(block){
+ const fields=Object.create(null);
+ for(const line of block.replace(/\n[ \t]+/g,' ').split('\n')){
+  const colon=line.indexOf(':');if(colon<1)continue;
+  const name=line.slice(0,colon).trim().toLowerCase();
+  if(Object.prototype.hasOwnProperty.call(fields,name))throw Error('Súbor obsahuje nejednoznačné MIME hlavičky.');
+  fields[name]=line.slice(colon+1).trim();
+ }
+ return fields;
+}
+function bggArchive(raw,target){
+ if(typeof raw!=='string'||raw.length>BGG_ARCHIVE_MAX)throw Error('Súbor MHT je príliš veľký (max. 8 MB).');
+ const normalized=raw.replace(/\r\n/g,'\n');
+ const end=normalized.indexOf('\n\n');
+ if(end<0||end>16384)throw Error('Neplatný súbor MHT.');
+ const headers=bggMimeHeaders(normalized.slice(0,end));
+ const source=bggSourceTab(headers['snapshot-content-location']);
+ if(source===-1)throw Error('Uložená stránka nie je rebríček BGG Hotness ani Bestsellers.');
+ if(source!==target)throw Error('Tento súbor patrí do rebríčka '+(source?'Bestsellers.':'Hotness.'));
+ const mt=headers['content-type']||'', boundaryMatch=mt.match(/(?:^|;)[ \t]*boundary[ \t]*=[ \t]*(?:"([^"\r\n]+)"|([^;\s]+))/i);
+ const boundary=boundaryMatch&&(boundaryMatch[1]||boundaryMatch[2]);
+ if(!/^multipart\/related\b/i.test(mt)||!boundary||boundary.length>150||!/^[ -~]+$/.test(boundary))throw Error('Neplatná MIME hranica MHT.');
+ const marker='\n--'+boundary;
+ let html=null, cursor=end;
+ while(cursor<normalized.length){
+  const at=normalized.indexOf(marker,cursor);
+  if(at<0)break;
+  const partStart=at+marker.length;
+  if(normalized.slice(partStart,partStart+2)==='--')break;
+  if(normalized[partStart]!=='\n'){cursor=partStart;continue}
+  const headEnd=normalized.indexOf('\n\n',partStart+1);
+  if(headEnd<0||headEnd-partStart>16384)throw Error('Neplatná časť MHT.');
+  const part=bggMimeHeaders(normalized.slice(partStart+1,headEnd));
+  const next=normalized.indexOf(marker,headEnd+2);
+  if(next<0)throw Error('MHT je neúplný.');
+  if(/^text\/html\b/i.test(part['content-type']||'')&&bggSourceTab(part['content-location'])===source){
+   if(html!==null)throw Error('MHT obsahuje viac stránok rebríčka.');
+   let payload=normalized.slice(headEnd+2,next);
+   if(payload.length>2*1024*1024)throw Error('HTML časť je príliš veľká.');
+   const encoding=(part['content-transfer-encoding']||'8bit').toLowerCase();
+   if(encoding==='quoted-printable'||encoding==='base64'){
+    let bytes;
+    try{
+     if(encoding==='base64')bytes=atob(payload.replace(/\s/g,''));
+     else bytes=payload.replace(/=\n/g,'').replace(/=([0-9a-f]{2})/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
+     if([...bytes].some(c=>c.charCodeAt(0)>255))throw Error('MIME');
+     payload=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)));
+    }catch{throw Error('HTML časť MHT má neplatné kódovanie.')}
+   }else if(!['binary','8bit','7bit'].includes(encoding))throw Error('Nepodporované kódovanie MHT.');
+   if(payload.length>1000000)throw Error('HTML časť je príliš veľká.');
+   html=payload;
+  }
+  cursor=next;
+ }
+ if(html===null)throw Error('V súbore chýba uložená HTML stránka rebríčka.');
+ // A template stays inert. Do not mount any imported nodes, images, forms or scripts.
+ const template=document.createElement('template');template.innerHTML=html;
+ const lists=template.content.querySelectorAll('ol.numbered-game-list');
+ if(lists.length!==1)throw Error('V uloženej stránke chýba jednoznačný rebríček.');
+ const items=Array.from(lists[0].children).filter(el=>el.matches('li.numbered-game-list__item'));
+ if(!items.length||items.length>(target?25:50))throw Error('Uložený rebríček nemá platný počet hier.');
+ const seen=new Set(),rows=[];
+ for(let i=0;i<items.length;i++){
+  const position=items[i].querySelector('.numbered-game-list__position');
+  const rank=position?.textContent.match(/^\s*Position\s+(\d+)\b/i);
+  const links=items[i].querySelectorAll('h3 a.stretched-link[href]');
+  if(!rank||Number(rank[1])!==i+1||links.length!==1)throw Error('Rebríček neobsahuje súvislé poradie hier.');
+  let u;try{u=new URL(links[0].getAttribute('href'),'https://boardgamegeek.com')}catch{throw Error('Neplatný odkaz hry.')}
+  const m=u.pathname.match(/^\/(boardgame|boardgameexpansion)\/([1-9][0-9]{0,8})(?:\/[^/?#]+)?\/?$/);
+  const title=(links[0].textContent||'').trim().replace(/\s+/g,' ').replace(/\|/g,'').slice(0,160);
+  if(u.protocol!=='https:'||!['boardgamegeek.com','www.boardgamegeek.com'].includes(u.host)||u.username||u.password||!m||!title||seen.has(m[2]))throw Error('Rebríček obsahuje neplatnú alebo duplicitnú hru.');
+  seen.add(m[2]);rows.push(m[2]+' | '+title);
+ }
+ return rows.join('\n');
+}
+async function bggFileText(file){
+ if(!file||file.size>BGG_ARCHIVE_MAX)throw Error('Vyber uloženú stránku MHT (max. 8 MB).');
+ if(typeof file.text==='function')return file.text();
+ return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Súbor sa nepodarilo načítať.'));reader.readAsText(file,'utf-8')});
+}
 function bggImport(){
  if(displayMode()||standaloneMode())return;
  const target=tab, title=target?'Bestsellers':'Hotness';
  const source=target?'https://boardgamegeek.com/trends/bestsellers':'https://boardgamegeek.com/hotness';
- $('article').innerHTML=h`<h2>Vložiť ${title}</h2><p>Otvor ${href(source,'oficiálny rebríček BGG')}, označ a skopíruj iba zoznam hier, potom ho vlož sem.</p>
- <form id="bgg-import-form"><label>Formát<select id="bgg-format"><option value="links">Odkazy / ID hier</option><option value="titles">Iba názvy – každý na nový riadok</option></select></label>
+ $('article').innerHTML=h`<h2>Vložiť ${title}</h2><p>Otvor ${href(source,'oficiálny rebríček BGG')}. Ulož stránku do telefónu ako MHT/MHTML a vyber súbor, alebo skopíruj zoznam.</p>
+ <div class="panel"><label for="bgg-file">Uložená webstránka (.mht, .mhtml)</label><input id="bgg-file" type="file" style="width:100%;margin-top:8px"><small>Čítam iba poradie hier v prehliadači; súbor sa neposiela na Pi.</small><p id="bgg-file-status" aria-live="polite"></p></div>
+ <details id="bgg-manual" open><summary>Ručné vloženie</summary><form id="bgg-import-form"><label>Formát<select id="bgg-format"><option value="links">Odkazy / ID hier</option><option value="titles">Iba názvy – každý na nový riadok</option></select></label>
  <label>Rebríček<textarea id="bgg-text" rows="6" maxlength="16000" required placeholder="Vlož skopírované hry" style="width:100%;font:inherit;background:#101b2a;color:inherit;border:1px solid #42546a;border-radius:10px;padding:8px"></textarea></label>
- <button class="primary" type="submit">Skontrolovať zoznam</button></form>
- <div id="bgg-preview" aria-live="polite"></div><button id="bgg-save" hidden>Uložiť rebríček</button>`.value;
+ <button class="primary" type="submit">Skontrolovať zoznam</button></form></details>
+ <button id="bgg-save" class="primary" hidden>Uložiť rebríček</button><div id="bgg-preview" aria-live="polite"></div>`.value;
  const input=$('#bgg-text'),format=$('#bgg-format'),preview=$('#bgg-preview'),save=$('#bgg-save');
  let prepared=null,serial=0;
  function invalidate(){prepared=null;serial++;preview.replaceChildren();save.hidden=true}
@@ -565,8 +664,8 @@ function bggImport(){
   if(!parsed)return;
   e.preventDefault();input.value=parsed;format.value='links';invalidate();
  });
- $('#bgg-import-form').onsubmit=async e=>{
-  e.preventDefault();invalidate();const seq=serial;
+ async function previewImport(){
+  invalidate();const seq=serial;
   try{
    const result=await api('portal/25',{action:'import_preview',tab:target,text:input.value,titles:format.value==='titles'});
    if(seq!==serial||!dialog.open)return;
@@ -574,6 +673,21 @@ function bggImport(){
    preview.innerHTML=h`<p>Skontroluj poradie (${result.games.length} hier). Iba názvy budú mať odkaz na vyhľadanie v BGG.</p><ol>${result.games.map(g=>h`<li>${g.title}</li>`)}</ol>`.value;
    save.hidden=false;
   }catch(e){if(seq===serial)preview.textContent=e.message}
+ }
+ $('#bgg-import-form').onsubmit=e=>{e.preventDefault();previewImport()};
+ const chooser=$('#bgg-file'),fileStatus=$('#bgg-file-status');
+ chooser.onchange=async()=>{
+  const selected=chooser.files?.[0];if(!selected)return;
+  invalidate();const seq=serial;
+  fileStatus.textContent='Načítavam uloženú stránku…';
+  try{
+   const extracted=bggArchive(await bggFileText(selected),target);
+   if(seq!==serial||!dialog.open)return;
+   input.value=extracted;format.value='links';$('#bgg-manual').open=false;
+   fileStatus.textContent='Načítané hry: '+extracted.split('\n').length+'. Skontroluj poradie.';
+   await previewImport();
+  }catch(e){if(seq===serial&&dialog.open)fileStatus.textContent=e.message}
+  finally{chooser.value=''}
  };
  save.onclick=async()=>{
   if(!prepared)return;
