@@ -24,6 +24,7 @@ from .services.tonight import search, GENRES
 from .services.local_info import ERRORS
 from .services.commute import LIMIT
 from .updates import update_status, request_update
+from .display_session import DisplaySession, display_route
 from .constants import DEFAULT_ORDER, MENU_VERSION, SCREEN_H, SCREEN_W, VIEW_NAMES, VIEW_FRAME, VIEW_CLOCK, VIEW_HOME, app_pages, favorite_views
 from .services.frame import MAX_UPLOAD, STORAGE_ERRORS, PhotoFrame
 
@@ -41,7 +42,7 @@ LIMITS = {
     "internet.upload_mib": (0, 16),
     "display.start_view": (0, len(VIEW_NAMES) - 1),
 }
-PREFERENCES = ("boardgames.bestsellers", "media.shows", "media.genre", "traffic.destination", "traffic.arrival")
+PREFERENCES = ("display.backend", "boardgames.bestsellers", "media.shows", "media.genre", "traffic.destination", "traffic.arrival")
 FLAGS = (
     "display.dynamic_home",
     "display.start_apps",
@@ -121,6 +122,7 @@ def setup(path):
     )
     salt = secrets.token_bytes(16)
     write_private(folder / "password", salt + digest(password, salt))
+    (folder / "display-session.json").unlink(missing_ok=True)
     merge(path, {"admin.enabled": True})
     print(f"https://{host}:{load_config(path).admin.port}/")
     print("Odtlačok certifikátu SHA-256", cert.fingerprint(hashes.SHA256()).hex(":"))
@@ -140,6 +142,14 @@ def pairing_fingerprint(path):
         return ""
 
 
+def display_paired(path):
+    try:
+        stored = (path.parent / ".meteo-admin" / "password").read_bytes()
+        return DisplaySession(path, stored).paired()
+    except OSError:
+        return False
+
+
 def settings(path):
     cfg = load_config(path)
 
@@ -149,6 +159,7 @@ def settings(path):
 
     return dict(
         android_pairing=pairing_fingerprint(path),
+        android_display_paired=display_paired(path),
         values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views", "display.favorites"]},
         genres=GENRES,
         configured=[k for k in KEYS if value(k)],
@@ -162,6 +173,8 @@ def settings(path):
 
 def validate(data):
     for k, v in data.items():
+        if k == "display.backend" and v in ("auto", "fbdev", "pygame", "headless"):
+            continue
         if k == "boardgames.bestsellers":
             from .services.boardgames import imports
             imports(v)
@@ -240,6 +253,7 @@ def application(path, state, display=None):
     if state.frame.path is None:
         state.frame = PhotoFrame(path.parent)
     sessions = {}
+    display_session = DisplaySession(path, stored)
     attempts = []
 
     @web.middleware
@@ -256,13 +270,14 @@ def application(path, state, display=None):
             elif (not same_origin or req.headers.get("X-Meteo") != "1"
                   or req.content_type != ("image/jpeg" if req.path == "/api/photos/upload" else "application/json")):
                 raise web.HTTPForbidden()
-        if (
-            req.path not in ("/", "/api/login", "/login")
-            and sessions.get(req.cookies.get(COOKIE), 0) <= time.monotonic()
-        ):
-            if req.path == "/portal":
+        token = req.cookies.get(COOKIE)
+        if req.path not in ("/", "/api/login", "/login") and sessions.get(token, 0) <= time.monotonic():
+            if display_route(req.method, req.path) and display_session.valid(token):
+                req["display_session"] = True
+            elif req.path == "/portal":
                 raise web.HTTPFound("/?portal=1")
-            raise web.HTTPUnauthorized()
+            else:
+                raise web.HTTPUnauthorized()
         response = await handler(req)
         scripts = "'self'" if req.path in ("/portal", "/portal.js") else "'unsafe-inline'"
         response.headers.update(
@@ -321,13 +336,23 @@ def application(path, state, display=None):
         sessions[token] = now + 3600
         return token
 
-    def session_cookie(res, token):
-        res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="Strict", max_age=3600, path="/")
+    def session_cookie(res, token, max_age=3600):
+        res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="Strict", max_age=max_age, path="/")
         return res
 
     @routes.post("/api/login")
     async def login(req):
-        token = await authenticate((await body(req)).get("password"))
+        data = await body(req)
+        token = await authenticate(data.get("password"))
+        if data.get("display") is True:
+            # Successful administrator authentication permits one dedicated
+            # display credential. Ordinary browser sessions remain one hour.
+            sessions.pop(token, None)
+            try:
+                token = display_session.issue()
+            except OSError:
+                raise web.HTTPServiceUnavailable()
+            return session_cookie(web.json_response({"display": True}), token, max_age=90*86400)
         return session_cookie(web.json_response({}), token)
 
     @routes.post("/login")
@@ -352,10 +377,24 @@ def application(path, state, display=None):
 
     @routes.post("/api/logout")
     async def logout(req):
-        sessions.pop(req.cookies.get(COOKIE), None)
+        if req.get("display_session"):
+            try:
+                display_session.revoke()
+            except OSError:
+                raise web.HTTPServiceUnavailable()
+        else:
+            sessions.pop(req.cookies.get(COOKIE), None)
         res = web.json_response({})
         res.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Strict", path="/")
         return res
+
+    @routes.post("/api/display/revoke")
+    async def revoke_display(req):
+        try:
+            display_session.revoke()
+        except OSError:
+            raise web.HTTPServiceUnavailable()
+        return web.json_response({"android_display_paired": False})
 
     @routes.get("/api/settings")
     async def read_settings(req):

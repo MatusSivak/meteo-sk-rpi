@@ -32,12 +32,14 @@ public final class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback videoCallback;
     private String pendingDownload;
     private boolean busy;
-    private long epoch;
+    private final Handler reconnect=new Handler(Looper.getMainLooper());
+    private volatile long epoch;
     private EditText address, fingerprint, password;
     private TextView status;
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs=getSharedPreferences("paired-pi",MODE_PRIVATE);vault=new SessionVault(prefs);
         root=new FrameLayout(this);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -95,13 +97,13 @@ public final class MainActivity extends Activity {
         if(web!=null){root.removeView(web);web.removeJavascriptInterface("MeteoNative");web.destroy();web=null;}
     }
     private void showSetup(String error){
-        epoch++;busy=false;closeWeb();root.removeAllViews();
+        epoch++;reconnect.removeCallbacksAndMessages(null);busy=false;closeWeb();root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(24),dp(30),dp(24),dp(28));scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_meteo);LinearLayout.LayoutParams m=new LinearLayout.LayoutParams(dp(82),dp(82));page.addView(mark,m);
         add(page,label("Meteo SK",34,TEXT,true),17);
-        add(page,label("Tvoj domáci dashboard",17,MINT,true),2);
-        add(page,label("Počasie, radar, kamery a všetky aplikácie Pi, priamo vo vysokom rozlíšení mobilu.",15,MUTED,false),9);
+        add(page,label("Stály domáci displej",17,MINT,true),2);
+        add(page,label("Na šírku, bez uspávania. Pri spárovaní sa uloží iba odvolateľný prístup k displeju, nie heslo správy.",15,MUTED,false),9);
         add(page,label("ADRESA RASPBERRY PI",12,MINT,true),25);
         address=input("https://192.168.x.x:8080",prefs.getString("origin",""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);add(page,address,8);
         add(page,label("OVERENIE PI · SHA-256",12,MINT,true),20);
@@ -116,13 +118,21 @@ public final class MainActivity extends Activity {
         password.setOnEditorActionListener((v,a,event)->{login(connect);return true;});
         add(page,label("Iba domáca sieť · šifrované spojenie · žiadny cloud",12,MUTED,false),28);
     }
+    private void retry(PinnedClient p,long id){
+        reconnect.removeCallbacksAndMessages(null);
+        reconnect.postDelayed(()->{if(id==epoch&&!busy&&!p.session.isEmpty())resumeSession(p);},10000L);
+    }
+    private void reconnectDashboard(PinnedClient p,String message,boolean retry){
+        showSetup(message);
+        if(retry)retry(p,epoch);
+    }
     private void resumeSession(PinnedClient p){
         long id=epoch;busy=true;status.setText("Overujem uložené prihlásenie…");
         io.execute(()->{
             try{
                 HttpsURLConnection c=p.connect("GET","/api/portal",null,null);int code=c.getResponseCode();c.disconnect();
-                runOnUiThread(()->{if(id!=epoch)return;busy=false;if(code==200){client=p;showDashboard();}else if(code==401||code==302){vault.clear();status.setText("Prihlás sa znova.");}else status.setText("Pi vrátil chybu HTTP "+code+". Skús pripojiť znova.");});
-            }catch(Exception e){runOnUiThread(()->{if(id==epoch){busy=false;status.setText(p.message(e));}});}
+                runOnUiThread(()->{if(id!=epoch)return;busy=false;if(code==200){client=p;showDashboard();}else if(code==401||code==302){vault.clear();status.setText("Prihlás sa znova.");}else {status.setText("Pi vrátil chybu HTTP "+code+". Obnovujem…");retry(p,id);}});
+            }catch(Exception e){runOnUiThread(()->{if(id==epoch){busy=false;status.setText(p.message(e)+(e instanceof javax.net.ssl.SSLException?"":" Obnovujem…"));if(!(e instanceof javax.net.ssl.SSLException))retry(p,id);}});}
         });
     }
     private void login(Button button){
@@ -130,10 +140,10 @@ public final class MainActivity extends Activity {
         final PinnedClient p;final String pass=password.getText().toString();final String fp=fingerprint.getText().toString().trim();
         try{p=new PinnedClient(address.getText().toString(),fp);}catch(Exception e){status.setText(e.getMessage());return;}
         if(pass.length()<12||pass.length()>256){status.setText("Zadaj platné heslo správy.");return;}
-        busy=true;button.setEnabled(false);status.setText("Overujem Pi a prihlasujem…");long id=epoch;
+        reconnect.removeCallbacksAndMessages(null);busy=true;button.setEnabled(false);status.setText("Overujem Pi a prihlasujem…");long id=++epoch;
         io.execute(()->{
             try{
-                byte[] body=new JSONObject().put("password",pass).toString().getBytes(StandardCharsets.UTF_8);
+                byte[] body=new JSONObject().put("password",pass).put("display",true).toString().getBytes(StandardCharsets.UTF_8);
                 HttpsURLConnection con=p.connect("POST","/api/login",body,null);
                 int code=con.getResponseCode();con.disconnect();
                 runOnUiThread(()->{
@@ -148,7 +158,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void showDashboard(){
-        epoch++;closeWeb();root.removeAllViews();web=new WebView(this);web.setBackgroundColor(BG);
+        epoch++;reconnect.removeCallbacksAndMessages(null);closeWeb();root.removeAllViews();web=new WebView(this);web.setBackgroundColor(BG);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(false);
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setMediaPlaybackRequiresUserGesture(true);
@@ -169,7 +179,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError e){
-                if(req.isForMainFrame()&&id==epoch)showSetup("Dashboard sa nepodarilo načítať. Skús pripojiť znova.");
+                if(req.isForMainFrame()&&id==epoch)reconnectDashboard(p,"Dashboard sa nepodarilo načítať. Obnovujem…",true);
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
@@ -181,8 +191,10 @@ public final class MainActivity extends Activity {
             @Override public void onHideCustomView(){hideVideo();}
         });
         web.setDownloadListener((url,ua,disposition,mime,length)->startDownload(url,mime));
-        root.addView(web,new FrameLayout.LayoutParams(-1,-1));immersive();web.loadUrl(LOCAL+"/portal");
+        root.addView(web,new FrameLayout.LayoutParams(-1,-1));immersive();String hash=prefs.getString("display-view","");
+        web.loadUrl(LOCAL+"/portal"+(validView(hash)?hash:""));
     }
+    private static boolean validView(String hash){return hash!=null&&hash.matches("#(?:[0-9]{1,2}|30/[0-4]/[a-f0-9]{20})");}
     private boolean isLocal(Uri u){return "https".equals(u.getScheme())&&"dashboard.meteosk.invalid".equals(u.getHost())&&u.getPort()==-1&&u.getUserInfo()==null;}
     private String path(Uri u){return (u.getEncodedPath()==null?"/":u.getEncodedPath())+(u.getEncodedQuery()==null?"":"?"+u.getEncodedQuery());}
     private WebResourceResponse blocked(int status,String text){
@@ -206,7 +218,7 @@ public final class MainActivity extends Activity {
                 @Override public void close()throws IOException{try{super.close();}finally{c.disconnect();}}
             };
             return new WebResourceResponse(mime,mime.startsWith("text/")||mime.contains("json")||mime.contains("javascript")?"UTF-8":null,code,code==206?"Partial Content":"OK",headers,stream);
-        }catch(Exception e){if(con!=null)con.disconnect();if(request.isForMainFrame())runOnUiThread(()->{if(id==epoch)showSetup(p.message(e));});return blocked(503,"Pi neodpovedá");}
+        }catch(Exception e){if(con!=null)con.disconnect();if(request.isForMainFrame())runOnUiThread(()->{if(id==epoch)reconnectDashboard(p,p.message(e)+(e instanceof javax.net.ssl.SSLException?"":" Obnovujem…"),!(e instanceof javax.net.ssl.SSLException));});return blocked(503,"Pi neodpovedá");}
     }
     private void expired(long id){runOnUiThread(()->{if(id==epoch){vault.clear();client=null;showSetup("Prihlásenie vypršalo. Zadaj heslo.");}});}
     private final class Bridge{
@@ -242,6 +254,8 @@ public final class MainActivity extends Activity {
                 });
             });
         }
+        @JavascriptInterface public boolean displayMode(){return true;}
+        @JavascriptInterface public void rememberView(String hash){if(id==epoch&&validView(hash))prefs.edit().putString("display-view",hash).apply();}
         @JavascriptInterface public void reload(){runOnUiThread(()->{if(id==epoch)showDashboard();});}
         @JavascriptInterface public void settings(){runOnUiThread(()->{if(id==epoch)openSettings();});}
         @JavascriptInterface public void openExternal(String url){runOnUiThread(()->{if(id!=epoch||url==null)return;if(url.startsWith("/")&&!url.startsWith("//"))openUrl(p.origin+url);else if(url.startsWith("https://"))openUrl(url);});}
@@ -251,7 +265,10 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Meteo SK").setItems(new String[]{"Obnoviť dashboard","Webová správa Pi","Zmeniť pripojenie","Odhlásiť"},(d,i)->{
             if(i==0&&web!=null)showDashboard();
             if(i==1&&client!=null)openUrl(client.origin+"/#nastavenia");
-            if(i==2){vault.clear();client=null;showSetup("Zadaj pripojenie k Pi.");}
+            if(i==2){new AlertDialog.Builder(this).setTitle("Zmeniť Pi?")
+                .setMessage("Pôvodné párovanie môžeš odvolať vo webovej správe Pi.")
+                .setPositiveButton("Zmeniť",(dialog,which)->{vault.clear();client=null;prefs.edit().remove("display-view").apply();showSetup("Zadaj pripojenie k Pi.");})
+                .setNegativeButton("Zrušiť",null).show();}
             if(i==3&&client!=null){PinnedClient p=client;vault.clear();client=null;showSetup("Odhlásené.");io.execute(()->{try{p.connect("POST","/api/logout","{}".getBytes(StandardCharsets.UTF_8),null).disconnect();}catch(Exception ignored){}});}
         }).show();
     }
@@ -282,6 +299,6 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(video!=null){hideVideo();return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
     @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
-    @Override protected void onResume(){super.onResume();immersive();if(web!=null)web.onResume();}
-    @Override protected void onDestroy(){epoch++;closeWeb();io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();immersive();if(web!=null){web.onResume();web.evaluateJavascript("if(typeof window.meteoResume==='function')window.meteoResume()",null);}}
+    @Override protected void onDestroy(){epoch++;reconnect.removeCallbacksAndMessages(null);closeWeb();io.shutdownNow();super.onDestroy();}
 }
