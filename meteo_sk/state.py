@@ -232,6 +232,7 @@ class CameraState:
     frame_count: int = 0
     last_frame_ts: float = 0.0
     frame_img: Image.Image | None = None
+    portal_frame_img: Image.Image | None = None # Original mobile frame, bounded to actual Full HD
     raw_size: tuple[int, int] = (0, 0)
 
 

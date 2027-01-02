@@ -37,3 +37,10 @@ snapshot.json
 # Local comic publication cursor
 .comic-notices.json
 .comic-notices-*
+
+# Local Android build outputs and signing material (never commit).
+android/build/
+*.apk
+*.idsig
+*.p12
+*.jks

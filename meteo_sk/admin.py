@@ -127,6 +127,19 @@ def setup(path):
     print("Po reštarte aplikácie porovnaj odtlačok pred prihlásením.")
 
 
+def pairing_fingerprint(path):
+    """Fingerprint of the public certificate, never the private key."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    try:
+        # tls.pem contains both the public certificate and private key. Return
+        # only a SHA-256 hash of the parsed public certificate.
+        cert = x509.load_pem_x509_certificate((path.parent / ".meteo-admin" / "tls.pem").read_bytes())
+        return cert.fingerprint(hashes.SHA256()).hex(":").upper()
+    except (OSError, ValueError):
+        return ""
+
+
 def settings(path):
     cfg = load_config(path)
 
@@ -135,6 +148,7 @@ def settings(path):
         return getattr(getattr(cfg, section), name)
 
     return dict(
+        android_pairing=pairing_fingerprint(path),
         values={k: value(k) for k in [*LIMITS, *FLAGS, *PREFERENCES, "display.views", "display.favorites"]},
         genres=GENRES,
         configured=[k for k in KEYS if value(k)],
