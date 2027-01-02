@@ -6,6 +6,8 @@ from dataclasses import asdict
 import datetime as dt
 import hashlib
 import io
+import json
+import math
 from pathlib import Path
 import re
 import time
@@ -18,6 +20,20 @@ from .config import load_config, merge
 from .presentation import home_priorities, view_freshness, freshness
 from .services import cinema, commute, weather, boardgames, weekly
 from .services.frame import STORAGE_ERRORS
+
+
+def strict_json(value):
+    """JSON parsers on phones reject Python NaN and Infinity. Missing
+    telemetry is null, never a made-up replacement number."""
+    def clean(item):
+        if isinstance(item, float) and not math.isfinite(item):
+            return None
+        if isinstance(item, dict):
+            return {k: clean(v) for k, v in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [clean(v) for v in item]
+        return item
+    return json.dumps(clean(value), allow_nan=False)
 
 
 def fields(obj, names):
@@ -360,7 +376,7 @@ def register(routes, state, display, path, body):
         with state.lock:
             watch(state, view)
             result = overview(state, view, allowed, int(hours))
-        return web.json_response(result)
+        return web.json_response(result, dumps=strict_json)
 
     @routes.post("/api/portal/{view}")
     async def action(req):
@@ -469,4 +485,4 @@ def register(routes, state, display, path, body):
                                                 "source", "rating", "trailer", "imdb_url")}
             if info.get("cover"):
                 result["cover"] = base64.b64encode(jpeg(info["cover"])).decode()
-        return web.json_response(result)
+        return web.json_response(result, dumps=strict_json)

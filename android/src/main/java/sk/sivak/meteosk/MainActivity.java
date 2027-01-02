@@ -42,12 +42,20 @@ public final class MainActivity extends Activity {
         root=new FrameLayout(this);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30){
-                android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                v.setPadding(a.left,a.top,a.right,a.bottom);
-            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+                // Hide system bars while keeping the display cutout and keyboard safe.
+                android.graphics.Insets aSafe=insets.getInsets(WindowInsets.Type.displayCutout());
+                android.graphics.Insets keyboard=insets.getInsets(WindowInsets.Type.ime());
+                v.setPadding(aSafe.left,aSafe.top,aSafe.right,Math.max(aSafe.bottom,keyboard.bottom));
+            }else {
+                DisplayCutout cut=Build.VERSION.SDK_INT>=28?insets.getDisplayCutout():null;
+                v.setPadding(cut==null?0:cut.getSafeInsetLeft(),cut==null?0:cut.getSafeInsetTop(),
+                    cut==null?0:cut.getSafeInsetRight(),cut==null?0:cut.getSafeInsetBottom());
+            }
             return insets;
         });
-        setContentView(root);root.requestApplyInsets();
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        setContentView(root);immersive();root.requestApplyInsets();
         showSetup("");
         String origin=prefs.getString("origin",""),pin=prefs.getString("fingerprint","");
         if(!origin.isEmpty()&&!pin.isEmpty()){
@@ -56,6 +64,18 @@ public final class MainActivity extends Activity {
                 if(!p.session.isEmpty())resumeSession(p);
             }catch(Exception ignored){}
         }
+    }
+    private void immersive(){
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}
+        }else getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        if(root!=null)root.requestApplyInsets();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);if(focused)immersive();
     }
     private int dp(float n){return Math.round(getResources().getDisplayMetrics().density*n);}
     private GradientDrawable box(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -101,7 +121,7 @@ public final class MainActivity extends Activity {
         io.execute(()->{
             try{
                 HttpsURLConnection c=p.connect("GET","/api/portal",null,null);int code=c.getResponseCode();c.disconnect();
-                runOnUiThread(()->{if(id!=epoch)return;busy=false;if(code==200){client=p;showDashboard();}else{vault.clear();status.setText("Prihlás sa znova.");}});
+                runOnUiThread(()->{if(id!=epoch)return;busy=false;if(code==200){client=p;showDashboard();}else if(code==401||code==302){vault.clear();status.setText("Prihlás sa znova.");}else status.setText("Pi vrátil chybu HTTP "+code+". Skús pripojiť znova.");});
             }catch(Exception e){runOnUiThread(()->{if(id==epoch){busy=false;status.setText(p.message(e));}});}
         });
     }
@@ -120,6 +140,7 @@ public final class MainActivity extends Activity {
                     if(id!=epoch)return;busy=false;button.setEnabled(true);
                     if(code==200&&!p.session.isEmpty()){
                         try{AutofillManager manager=getSystemService(AutofillManager.class);if(manager!=null)manager.commit();}catch(Exception ignored){}
+                        ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(password.getWindowToken(),0);
                         prefs.edit().putString("origin",p.origin).putString("fingerprint",fp).apply();vault.save(p);password.setText("");client=p;showDashboard();
                     }else status.setText(code==429?"Priveľa pokusov. Počkaj minútu.":code==401?"Nesprávne heslo.":"Prihlásenie neprešlo. Skontroluj webovú verziu Pi.");
                 });
@@ -155,12 +176,12 @@ public final class MainActivity extends Activity {
             @Override public void onShowCustomView(View view,CustomViewCallback cb){
                 if(video!=null){cb.onCustomViewHidden();return;}
                 video=view;videoCallback=cb;web.setVisibility(View.GONE);root.addView(video,new FrameLayout.LayoutParams(-1,-1));
-                if(Build.VERSION.SDK_INT>=30)getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());else root.setSystemUiVisibility(5894);
+                immersive();
             }
             @Override public void onHideCustomView(){hideVideo();}
         });
         web.setDownloadListener((url,ua,disposition,mime,length)->startDownload(url,mime));
-        root.addView(web,new FrameLayout.LayoutParams(-1,-1));web.loadUrl(LOCAL+"/portal");
+        root.addView(web,new FrameLayout.LayoutParams(-1,-1));immersive();web.loadUrl(LOCAL+"/portal");
     }
     private boolean isLocal(Uri u){return "https".equals(u.getScheme())&&"dashboard.meteosk.invalid".equals(u.getHost())&&u.getPort()==-1&&u.getUserInfo()==null;}
     private String path(Uri u){return (u.getEncodedPath()==null?"/":u.getEncodedPath())+(u.getEncodedQuery()==null?"":"?"+u.getEncodedQuery());}
@@ -191,15 +212,27 @@ public final class MainActivity extends Activity {
     private final class Bridge{
         final WebView target;final PinnedClient p;final long id;
         Bridge(WebView target,PinnedClient p,long id){this.target=target;this.p=p;this.id=id;}
+        @JavascriptInterface public void get(String seq,String path){
+            if(!validSeq(seq)||path==null||path.length()>512||!PinnedClient.jsonGetAllowed(path))return;
+            json(seq,"GET",path,null);
+        }
         @JavascriptInterface public void post(String seq,String path,String body){
-            if(seq==null||!seq.matches("[0-9]{1,12}")||path==null||!PinnedClient.postAllowed(path)||path.equals("/api/login")||body==null||body.length()>24576)return;
+            if(!validSeq(seq)||path==null||!PinnedClient.postAllowed(path)||path.equals("/api/login")||body==null||body.length()>24576)return;
+            json(seq,"POST",path,body);
+        }
+        private boolean validSeq(String seq){return seq!=null&&seq.matches("[0-9]{1,12}");}
+        private void json(String seq,String method,String path,String body){
             io.execute(()->{
                 int code=503;String result="{}";
                 HttpsURLConnection c=null;
-                try{c=p.connect("POST",path,body.getBytes(StandardCharsets.UTF_8),null);code=c.getResponseCode();
-                    result=new String(PinnedClient.read(code>=400?c.getErrorStream():c.getInputStream(),131072),StandardCharsets.UTF_8);
+                try{
+                    c=p.connect(method,path,body==null?null:body.getBytes(StandardCharsets.UTF_8),null);code=c.getResponseCode();
+                    result=new String(PinnedClient.read(code>=400?c.getErrorStream():c.getInputStream(),2097152),StandardCharsets.UTF_8);
                     if(path.equals("/api/logout")&&code==200)vault.clear();
-                }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+                }catch(Exception e){
+                    code=503;result="{}";
+                    try{result=new JSONObject().put("error",p.message(e)).toString();}catch(Exception ignored){}
+                }finally{if(c!=null)c.disconnect();}
                 final int response=code;final String data=result;
                 runOnUiThread(()->{
                     if(id!=epoch||web!=target)return;
@@ -209,13 +242,14 @@ public final class MainActivity extends Activity {
                 });
             });
         }
+        @JavascriptInterface public void reload(){runOnUiThread(()->{if(id==epoch)showDashboard();});}
         @JavascriptInterface public void settings(){runOnUiThread(()->{if(id==epoch)openSettings();});}
         @JavascriptInterface public void openExternal(String url){runOnUiThread(()->{if(id!=epoch||url==null)return;if(url.startsWith("/")&&!url.startsWith("//"))openUrl(p.origin+url);else if(url.startsWith("https://"))openUrl(url);});}
         @JavascriptInterface public void download(String url,String mime){runOnUiThread(()->{if(id==epoch)startDownload(url,mime);});}
     }
     private void openSettings(){
         new AlertDialog.Builder(this).setTitle("Meteo SK").setItems(new String[]{"Obnoviť dashboard","Webová správa Pi","Zmeniť pripojenie","Odhlásiť"},(d,i)->{
-            if(i==0&&web!=null)web.reload();
+            if(i==0&&web!=null)showDashboard();
             if(i==1&&client!=null)openUrl(client.origin+"/#nastavenia");
             if(i==2){vault.clear();client=null;showSetup("Zadaj pripojenie k Pi.");}
             if(i==3&&client!=null){PinnedClient p=client;vault.clear();client=null;showSetup("Odhlásené.");io.execute(()->{try{p.connect("POST","/api/logout","{}".getBytes(StandardCharsets.UTF_8),null).disconnect();}catch(Exception ignored){}});}
@@ -243,11 +277,11 @@ public final class MainActivity extends Activity {
     }
     private void hideVideo(){
         if(video==null)return;root.removeView(video);video=null;
-        if(Build.VERSION.SDK_INT>=30)getWindow().getInsetsController().show(WindowInsets.Type.systemBars());else root.setSystemUiVisibility(0);
+        immersive();
         if(web!=null)web.setVisibility(View.VISIBLE);if(videoCallback!=null){videoCallback.onCustomViewHidden();videoCallback=null;}
     }
     @Override public void onBackPressed(){if(video!=null){hideVideo();return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
     @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override protected void onResume(){super.onResume();immersive();if(web!=null)web.onResume();}
     @Override protected void onDestroy(){epoch++;closeWeb();io.shutdownNow();super.onDestroy();}
 }
