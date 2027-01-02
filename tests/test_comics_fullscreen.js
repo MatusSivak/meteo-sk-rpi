@@ -29,5 +29,17 @@ openComicFull();handlers.keydown({key:'Escape',preventDefault(){}});assert(!comi
 // A native fullscreen exit (Android Back/Esc) restores the app controls.
 openComicFull();document.fullscreenElement=stage;handlers.fullscreenchange();
 document.fullscreenElement=null;handlers.fullscreenchange();assert(!comicReading&&stage.hidden);
+ids=[20,30];view=20;
+const alert={target:30,comic_source:3,comic_id:'a'.repeat(20),title:'Nový komiks',body:'<script>',at:10,unread:true};
+let inbox=render({notices:[alert]}).value;
+assert(inbox.includes('href="#30/3/'+'a'.repeat(20)+'"'));
+assert(inbox.includes('data-comic-notice'));
+assert(!inbox.includes('<script>'));
+assert(!render({notices:[{...alert,comic_id:'invalid'}]}).value.includes('data-comic-notice'));
+globalThis.location={hash:'#30/3/'+'a'.repeat(20)};
+window.scrollTo=()=>{};menu={names:{30:'Komiksy'},place:'Test'};
+refresh=()=>{};
+navigate();assert(view===30&&tab===3&&comicId==='a'.repeat(20));
+console.log('Comic notice link, escaping and source/issue selection passed.');
 console.log('Fullscreen fallback, swipes, scrolling, tap, Escape and external exit passed.');
 `,ctx);

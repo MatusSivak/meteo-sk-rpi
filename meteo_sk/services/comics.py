@@ -7,6 +7,11 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 import hashlib
 import io
+import json
+import math
+import os
+from pathlib import Path
+import tempfile
 import re
 import threading
 import time
@@ -135,6 +140,68 @@ def image_data(raw):
         preview=Image.new("RGB",im.size,"white");preview.paste(im,mask=im.getchannel("A"))
     return raw,mime,preview
 
+class PublicationCursor:
+    """Track each publisher independently, including across service restarts.
+
+    The first successful feed is a silent baseline. Older backfill, edited
+    articles and reordered/replayed feeds must not generate new notices.
+    """
+    def __init__(self, path=None):
+        self.path = Path(path) if path is not None else None
+        self.sources = {}
+        if self.path is not None:
+            try:
+                with self.path.open("rb") as f:
+                    data = json.loads(f.read(65537))
+                for src in SOURCES:
+                    row = data.get(src.feed, {})
+                    stamp, ids = row.get("at"), row.get("ids")
+                    if (type(stamp) in (int, float) and math.isfinite(stamp)
+                            and 0 < stamp <= time.time()+86400
+                            and isinstance(ids, list) and 0 < len(ids) <= 128
+                            and all(isinstance(x, str) and re.fullmatch(r"[a-f0-9]{20}", x) for x in ids)):
+                        self.sources[src.feed] = {"at": stamp, "ids": ids}
+            except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+                pass
+
+    def observe(self, index, entries, now):
+        if not entries:
+            return []
+        key = SOURCES[index].feed
+        old = self.sources.get(key)
+        known = set(old["ids"]) if old else set()
+        # Notify recent actual publications only, not a feed's initial history.
+        # Equal-second issues are distinct, and old known IDs cannot re-alert
+        # even if a publisher edits its date.
+        new = [e for e in entries if old and e.id not in known
+               and e.at >= old["at"] and now-86400 <= e.at <= now+86400]
+        ids = list(dict.fromkeys([e.id for e in sorted(entries, key=lambda e:e.at, reverse=True)]
+                                 + (old["ids"] if old else [])))[:128]
+        row = {"at": max([e.at for e in entries] + ([old["at"]] if old else [])), "ids": ids}
+        if row != old:
+            self.sources[key] = row
+            self.save()
+        return new
+
+    def save(self):
+        if self.path is None:
+            return
+        tmp = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".comic-notices-", dir=self.path.parent)
+            with os.fdopen(fd, "w") as f:
+                json.dump(self.sources, f, separators=(",", ":"))
+            os.replace(tmp, self.path)
+        except OSError:
+            # Keep the in-session cursor even when storage is unavailable.
+            pass
+        finally:
+            if tmp and os.path.exists(tmp):
+                try: os.unlink(tmp)
+                except OSError: pass
+
+
 class Reader:
     def __init__(self):
         self.lock=threading.RLock();self.wake=threading.Event()
@@ -200,7 +267,9 @@ class Reader:
                                   for x in self.lists[i]])
                     for i,src in enumerate(SOURCES)]
 
-def run(state):
+def run(state, cursor_path=None):
+    from .notifications import publish_comics
+    cursor=PublicationCursor(cursor_path)
     reader=state.comics;due=0.
     while not state.stop_event.is_set():
         reader.wake.clear()
@@ -209,7 +278,11 @@ def run(state):
                 reader.refresh=False;reader.last_refresh=time.monotonic()
             for i,src in enumerate(SOURCES):
                 if state.stop_event.is_set():return
-                try:reader.update(i,parse(i,download(src.feed,page_hosts(src),MAX_FEED)))
+                try:
+                    entries=parse(i,download(src.feed,page_hosts(src),MAX_FEED))
+                    reader.update(i,entries)
+                    now=time.time()
+                    publish_comics(state,i,cursor.observe(i,entries,now),now)
                 except Exception:
                     with reader.lock:reader.errors[i]=True
                 state.bump()

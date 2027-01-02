@@ -725,6 +725,10 @@ class UIController:
                     if payload.target == VIEW_INTERNET:
                         s.net_page = 2
                     self.switch_to_view(payload.target)
+                    if payload.target == VIEW_COMICS and payload.comic_source is not None:
+                        s.comic_source = payload.comic_source
+                        s.comic_id = payload.comic_id
+                        s.comic_qr = False
                 elif action == "read_all":
                     for notice in s.notices:
                         notice.unread = False

@@ -33,3 +33,7 @@ snapshot.json
 # Private LAN inventory and history
 .lan-radar.json
 .lan-*
+
+# Local comic publication cursor
+.comic-notices.json
+.comic-notices-*

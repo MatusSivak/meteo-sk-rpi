@@ -140,6 +140,17 @@ class PortalTest(AioHTTPTestCase):
         self.assertEqual((await self.client.post("/api/portal/30",headers=h,json={"action":"refresh"})).status,200)
         self.assertTrue(self.s.comics.refresh)
 
+        from meteo_sk.services.notifications import publish_comics
+        publish_comics(self.s,3,[comic],now)
+        inbox="/api/portal/20"
+        data=await (await self.client.get(inbox,headers=h)).json()
+        item=data["notices"][0]
+        self.assertEqual((item["target"],item["comic_source"],item["comic_id"],item["unread"]),(30,3,comic.id,True))
+        self.assertEqual((await self.client.post(inbox,headers=h,json={"action":"read_comic","id":"b"*20})).status,404)
+        self.assertEqual((await self.client.post(inbox,json={"action":"read_comic","id":comic.id})).status,403)
+        self.assertEqual((await self.client.post(inbox,headers=h,json={"action":"read_comic","id":comic.id})).status,200)
+        self.assertFalse(self.s.notices[0].unread)
+
     async def test_lan_portal(self):
         self.s.lan.attach(self.config_path.parent/"lan.json", False)
         base="/api/portal/29"

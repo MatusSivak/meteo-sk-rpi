@@ -109,3 +109,97 @@ class ComicsTest(unittest.TestCase):
             p=Path(root)/"config.json";merge(p,{"display.views":[v for v in constants.DEFAULT_ORDER if v!=30],"display.menu_version":10})
             self.assertEqual(load_config(p).display.views,constants.DEFAULT_ORDER)
             merge(p,{"display.views":[19,8],"display.menu_version":10});self.assertEqual(load_config(p).display.views,[19,8])
+
+class ComicNoticeTest(unittest.TestCase):
+    def issue(self, key, stamp):
+        return c.Comic(key*20, "Test "+key, "https://xkcd.com/"+key+"/", "", stamp)
+
+    def test_baseline_changes_restart_and_backfill(self):
+        now=time.time()
+        a,b,d,e=[self.issue(k,now+offset) for k,offset in (("a",-300),("b",-600),("d",-20),("e",-20))]
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/".comic-notices.json"
+            cursor=c.PublicationCursor(path)
+            self.assertEqual(cursor.observe(3,[a,b],now),[])
+            self.assertEqual(cursor.observe(2,[a],now),[]) # independent publisher
+            self.assertTrue(path.exists())
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            cursor=c.PublicationCursor(path)
+            self.assertEqual(cursor.observe(3,[b,a],now),[])
+            self.assertEqual(cursor.observe(3,[d,a,b],now),[d])
+            self.assertEqual(cursor.observe(3,[e,d,a],now),[e]) # same publication second
+            cursor=c.PublicationCursor(path)
+            self.assertEqual(cursor.observe(3,[d,e,a],now),[])
+            old=self.issue("c",now-1200)
+            edited=self.issue("a",now-1)
+            self.assertEqual(cursor.observe(3,[old,d,edited],now),[])
+            self.assertEqual(cursor.observe(3,[e,d],now),[])
+            self.assertEqual(cursor.observe(2,[d,a],now),[d])
+            late=self.issue("f",now+1)
+            self.assertEqual(cursor.observe(3,[late],now+90000),[]) # no old notice spam
+            path.write_text("invalid json")
+            self.assertEqual(c.PublicationCursor(path).observe(3,[late],now),[])
+
+    def test_inbox_and_click_exact_publisher(self):
+        from meteo_sk.services.notifications import publish_comics,Monitor,Notice
+        s=AppState(start_view=constants.VIEW_INBOX)
+        now=time.time()
+        a=self.issue("a",now-30);b=self.issue("b",now-10)
+        s.comics.update(3,[b,a])
+        s.notices=[Notice(now-60,"Test","Other",constants.VIEW_WASTE)]
+        publish_comics(s,3,[a,b],now)
+        publish_comics(s,3,[a,b],now+1)
+        self.assertEqual(len(s.notices),3)
+        self.assertEqual(s.notices[0].comic_id,b.id)
+        self.assertEqual(s.notices[1].comic_id,a.id)
+        self.assertTrue(s.notices[0].unread)
+        all_notices=portal.overview(s,constants.VIEW_INBOX,constants.DEFAULT_ORDER)["notices"]
+        self.assertEqual(all_notices[0]["comic_source"],3)
+        ui=UIController(DisplayConfig(start_view=constants.VIEW_INBOX),s)
+        s.launcher_open=False
+        s.comic_qr=True
+        ui.render()
+        hit=next(h for h in ui.hits if h.action=="notice" and h.payload.comic_id==a.id)
+        ui.handle_event(TouchEvent("tap",(hit.x0+hit.x1)//2,(hit.y0+hit.y1)//2))
+        self.assertEqual(s.view_id,constants.VIEW_COMICS)
+        self.assertEqual(s.comic_source,3)
+        self.assertEqual(s.comic_id,a.id)
+        self.assertFalse(s.comic_qr)
+        self.assertFalse(s.notices[1].unread)
+        self.assertTrue(s.notices[0].unread)
+        Monitor().update(s,now+86402)
+        self.assertFalse(any(n.target==constants.VIEW_COMICS for n in s.notices))
+
+    def test_silent_initial_failure_and_worker_refresh(self):
+        from meteo_sk.services.notifications import publish_comics
+        now=time.time()
+        s=AppState()
+        cursor=c.PublicationCursor()
+        a=self.issue("a",now-100);b=self.issue("b",now-10)
+        self.assertFalse(cursor.observe(0,[],now))
+        publish_comics(s,0,cursor.observe(0,[a],now),now)
+        self.assertEqual(s.notices,[])
+        publish_comics(s,0,cursor.observe(0,[b,a],now),now)
+        self.assertEqual(len(s.notices),1)
+        self.assertEqual(s.notices[0].title,"Nový komiks · Shooty")
+
+    def test_worker_emits_new_notices_on_next_fetch(self):
+        s=AppState();cycles=0
+        def download(url,hosts,limit):
+            i=next(i for i,src in enumerate(c.SOURCES) if src.feed==url)
+            if cycles==0 and i==1:
+                raise OSError("Temporary feed failure")
+            # A different publisher URL simulates a genuinely new issue.
+            url=c.SOURCES[i].page.rstrip("/") + ("/new" if cycles else "/baseline")
+            return feed(i,url=url,count=1)
+        def advance(_):
+            nonlocal cycles
+            cycles+=1
+            if cycles==1:s.comics.refresh=True
+            else:s.stop_event.set()
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(c,"download",side_effect=download), patch.object(s.comics,"fetch_next",return_value=False), patch.object(s.comics.wake,"wait",side_effect=advance):
+                c.run(s,Path(root)/"cursor.json")
+        self.assertEqual(len(s.notices),4)
+        self.assertEqual({n.comic_source for n in s.notices},{0,2,3,4})
+        self.assertTrue(all(n.unread for n in s.notices))
