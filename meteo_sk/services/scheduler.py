@@ -8,7 +8,7 @@ import time
 
 from ..config import AppConfig, LocalCache
 from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, DEFAULT_ORDER
-from .boardgames import run as run_bgg
+from .ihrysko import run as run_ihrysko
 from .chess_puzzle import run as run_chess
 from .timelapse import run as run_timelapse, run_encoder
 from .lan import run as run_lan
@@ -18,6 +18,7 @@ from ..state import AppState
 from .camera import CameraWorker
 from .calendar import refresh_calendar
 from .flights import fetch_flight_route, next_route_request, refresh_flights
+from .flight_photos import run as run_flight_photos
 from .printer_camera import PrinterCameraWorker
 from .printer_telemetry import PrinterTelemetryWorker
 from .shmu import refresh_alerts, refresh_radar, refresh_satellite, run_precip
@@ -74,6 +75,7 @@ class ServiceScheduler:
             ("markets", lambda: run_markets(self.state)),
             ("flights-adsb", self._flight_loop),
             ("flight-routes", self._flight_route_loop),
+            ("flight-photo", lambda: run_flight_photos(self.state)),
             ("ip-camera", self.camera_worker.run_forever),
             ("printer-camera", self.printer_camera_worker.run_forever),
             ("printer-telemetry", self.printer_telemetry_worker.run_forever),
@@ -94,7 +96,7 @@ class ServiceScheduler:
         if VIEW_CHESS in (self.cfg.display.views or DEFAULT_ORDER):
             workers.append(("daily-chess", lambda: run_chess(self.state, Path(self.cfg.cache_path).with_name(".chess-daily.json"))))
         if VIEW_BGG in (self.cfg.display.views or DEFAULT_ORDER):
-            workers.append(("boardgames", lambda: run_bgg(self.cfg.boardgames, self.state)))
+            workers.append(("ihrysko-news", lambda: run_ihrysko(self.state)))
         if self.cfg.internet.enabled is True:
             self.state.internet_enabled = True
             self.state.upload_enabled = bool(self.cfg.internet.upload_mib)

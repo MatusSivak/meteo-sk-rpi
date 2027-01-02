@@ -16,6 +16,7 @@ const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscreen');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
 let radarProduct="cmax";
+let marketFocus=null,marketDays=90;
 let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
 const displayMode=()=>document.body?.dataset?.packagedDisplay==='1'||(typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode());
@@ -163,13 +164,13 @@ function hero(w){
 function chart(points,color='#68e3cb',mini=false,opts=null){
  const vals=points.filter(v=>v!=null&&Number.isFinite(v));
  if(!vals.length)return '';
- const high=Math.max(...vals),low=Math.min(...vals),height=mini?34:95,width=mini?105:340;
+ const high=Math.max(...vals),low=Math.min(...vals),height=mini?34:opts?.height||95,width=mini?105:opts?.width||340;
  const positions=opts?.positions||points.map((_,i)=>i/Math.max(1,points.length-1));
  const yOf=y=>high===low?height/2:height-5-(height-10)*(y-low)/(high-low);
  let start=true;
  const path=points.map((y,i)=>{
   if(y==null||!Number.isFinite(y)){start=true;return ''}
-  const op=start?'M':'L';start=false;
+  const op=start||opts?.breaks?.[i]?'M':'L';start=false;
   return op+(width*positions[i]).toFixed(1)+' '+yOf(y).toFixed(1);
  }).join(' ');
  let selected=null;
@@ -178,9 +179,10 @@ function chart(points,color='#68e3cb',mini=false,opts=null){
   selected=positions.reduce((best,p,i)=>Math.abs(p-fraction)<Math.abs(positions[best]-fraction)?i:best,0);
  }
  const px=selected==null?null:width*positions[selected],value=selected==null?null:points[selected];
- const graph=h`<svg class="chart ${opts?'interactive-chart':''}" viewBox="0 0 ${width} ${height}" role="img"
+ const graph=h`<svg class="chart ${opts?'interactive-chart':''}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="${opts?.stretch?'none':'xMidYMid meet'}" role="img"
  ${opts?h`data-chart="${opts.key}"`:''} aria-label="Minimum ${num(low)}, maximum ${num(high)}">
  <path d="M0 5H${width}M0 ${height/2}H${width}M0 ${height-5}H${width}" stroke="#3b5068" fill="none"/>
+ ${opts?.axis?[high,(high+low)/2,low].map((v,i)=>h`<text x="${width-4}" y="${[13,height/2-3,height-8][i]}" font-size="9" fill="#b5c3d6" text-anchor="end">${num(v,v>500?0:1)}</text>`):''}
  <path d="${path}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
  ${points.length===1&&points[0]!=null?h`<circle cx="0" cy="${yOf(points[0])}" r="3" fill="${color}"/>`:''}
  ${selected!=null?h`<path d="M${px} 0V${height}" stroke="#dceeff" stroke-dasharray="4 3" fill="none"/>
@@ -407,11 +409,29 @@ function internet(d){
  ${panel([row('Odozva','Ping',num(s.ping)+' ms'),row('Kolísanie','Jitter',num(s.jitter)+' ms'),row('Strata paketov','',num(s.loss)+' %'),row('Dostupnosť','Za posledných 24 hodín',num(s.uptime,2)+' %'),row('Výpadky','',s.outages??'—')])}
  <div class="actions">${d.measuring?note('Prebieha meranie…'):action('measure','Zmerať teraz')}</div>`;
 }
+
+function marketDetail(d){
+ const q=d.markets.find(x=>x.id===marketFocus),m=d.marketHistory?.[marketFocus];
+ if(!q||!m)return h`<button data-market-back>‹ Palivá</button>${empty('História sa načítava…')}`;
+ const cutoff=(Math.floor(d.at/86400)-marketDays)*86400000;
+ const pts=m.points.filter(p=>Date.parse(p[0]+'T00:00:00Z')>=cutoff);
+ const key='market-'+marketFocus, stamps=pts.map(p=>Date.parse(p[0]+'T00:00:00Z'));
+ const positions=stamps.map(t=>(t-stamps[0])/Math.max(1,stamps[stamps.length-1]-stamps[0]));
+ const selected=pts.length?(chartSelection[key]==null?pts.length-1:positions.reduce((best,p,i)=>Math.abs(p-chartSelection[key])<Math.abs(positions[best]-chartSelection[key])?i:best,0)):null;
+ const value=selected==null?null:pts[selected][1];
+ const plotWidth=Math.max(240,window.innerWidth-48),plotHeight=Math.max(100,window.innerHeight-210);
+ return h`<section class="market-detail-stage"><div class="market-chart-head"><button data-market-back aria-label="Späť na palivá">‹ Palivá</button><div class="grow"><h2>${q.name}</h2><small>${m.label}</small></div>
+ <div class="right"><strong>${num(value,2)} ${q.unit}</strong><small>${selected==null?'—':short(pts[selected][0])}</small></div></div>
+ <div class="tab market-ranges">${[30,90,365].map(n=>h`<button data-market-range="${n}" aria-pressed="${marketDays===n}" class="${marketDays===n?'on':''}">${n===365?'1 rok':n+' dní'}</button>`)}</div>
+ ${pts.length?panel(h`${chart(pts.map(p=>p[1]),marketFocus==='brent'?colors[16]:'#ffce73',false,{key,labels:pts.map(p=>p[0]),unit:q.unit,decimals:2,positions,width:plotWidth,height:plotHeight,stretch:true,axis:true,breaks:stamps.map((t,i)=>i>0&&t-stamps[i-1]>7*86400000)})}
+ <div class="between note"><time>${pts[0][0]}</time><span>${pts.length} údajov</span><time>${pts[pts.length-1][0]}</time></div>`):empty(m.status==='Načítavam…'?m.status:'V tomto období zatiaľ nie sú údaje.')}
+ ${note(h`${href(m.source_url,m.source)} · ${m.status} · Orientačné ceny`)}</section>`;
+}
 function fuel(d){
- const markets=!standaloneMode()&&(d.markets||[]).length?panel(h`<h2>Komodity</h2>
- ${d.markets.map(q=>row(q.name,h`${q.source} · ${q.stamp||q.status}${q.stamp?' · '+q.status:''}`,
- h`<strong>${num(q.value,2)}</strong><small>${q.unit}</small>`))}
- ${note('Brent: denný spot (nie živý kurz). Zlato: spot za trójsku uncu (31,1 g).')}`):'';
+ if(marketFocus&&!standaloneMode())return marketDetail(d);
+ const markets=!standaloneMode()&&(d.markets||[]).length?h`<div class="market-summary stats">
+ ${d.markets.map(q=>h`<button class="stat market-mini" data-market-focus="${q.id}" aria-label="Graf: ${q.name}"><span class="label">${q.name} ›</span><b>${num(q.value,2)} <small>${q.unit}</small></b><small>${q.source} · ${q.stamp||q.status}${q.stale?' · Staršie údaje':''}</small></button>`)}
+ </div>`:'';
  if(!d.fuel.length)return h`${markets}${empty('Ceny palív zatiaľ nie sú dostupné.')}`;
  const rows=d.fuel.slice(tab?-52:-12),last=rows[rows.length-1],prev=rows[rows.length-2];
  return h`${markets}${tabs(['12 týždňov','52 týždňov'])}
@@ -420,9 +440,22 @@ function fuel(d){
  ${row('50 litrov',prev?'Týždenná zmena '+num((last[i]-prev[i])*100,2)+' centov/l':'',num(last[i]*50,2)+' €')}`))}
  ${note('Slovenský priemer · '+short(last[0])+' · Oil Bulletin / fuel-prices.eu')}`;
 }
+function flightPhoto(p){
+ if(!p||standaloneMode())return '';
+ const f=p.photo;
+ if(!p.photo_key)return note('Foto lietadla nie je dostupná.');
+ if(!f)return note('Klikni na lietadlo, aby sa načítala fotografia.');
+ if(f.status==='pending')return note('Hľadám fotografiu lietadla…');
+ if(f.status!=='ok')return note('Fotografia momentálne nie je dostupná.');
+ if(!/^[a-f0-9]{20}$/.test(f.id))return '';
+ return h`<div class="flight-photo" style="margin-top:8px">
+ ${href(f.source,h`<img src="/api/flight-photo/${f.id}" alt="${f.label}" loading="lazy" style="width:100%;max-height:230px;object-fit:contain;display:block;border-radius:8px;background:#0b1522">`)}
+ <div class="between"><strong>${f.label}</strong><small>Wikimedia Commons</small></div>
+ <small>${f.artist} · ${href(f.licence_url,f.licence)} · ${href(f.source,'Zdroj ↗')}</small></div>`;
+}
 function flights(d){
  const planes=d.planes;
- const focus=planes.find(x=>x.call===selectedFlight)||planes[0];
+ const focus=planes.find(x=>(x.icao||x.call)===selectedFlight)||planes[0];
  const point=p=>[160+(p.lon-d.center[1])*111.320*Math.cos(d.center[0]*Math.PI/180)*130/d.range,142-(p.lat-d.center[0])*111.132*130/d.range];
  const inScope=p=>{const [x,y]=point(p);return (x-160)**2+(y-142)**2<=130**2};
  const leg=(p,start,end,dashed)=>{
@@ -462,7 +495,8 @@ function flights(d){
  })}</g></svg>`;
  return h`${panel(h`<div class="between"><strong>${'Lietadlá · '+planes.length}</strong><small>Okruh ${d.range} km</small></div>${scope}
  <div class="between"><small><span style="color:#ffcd76">━</span> Stopa 5 min</small><small><span style="color:#ffcd76">- - -</span> Predpoklad 2 min</small></div>
- ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+(focus.route.via_airport?'medzipristátie, trasa nejasná':focus.route.airline):focus.aircraft_type,h`<strong>${num(focus.dist_km)} km</strong><small>${focus.heading_source==='true_heading'?'Smer':'Kurz'} ${Number.isFinite(focus.heading)?String(focus.heading).padStart(3,'0')+'°':'—'}</small>`,4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
+ ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+(focus.route.via_airport?'medzipristátie, trasa nejasná':focus.route.airline):[focus.aircraft_type,focus.registration].filter(Boolean).join(' · '),h`<strong>${num(focus.dist_km)} km</strong><small>${focus.heading_source==='true_heading'?'Smer':'Kurz'} ${Number.isFinite(focus.heading)?String(focus.heading).padStart(3,'0')+'°':'—'}</small>`,4):note('V okruhu zatiaľ nie sú žiadne lety.')}
+ ${focus&&selectedFlight===(focus.icao||focus.call)?flightPhoto(focus):''}`)}
  ${d.age!=null?note('Aktualizácia pred '+d.age+' s · trasy: ADSBDB'):note('Čakám na údaje ADS-B.')}
  ${planes.length?panel(planes.map((p,i)=>h`<button class="row" data-flight="${i}"><div class="grow"><b>${p.call} · ${p.aircraft_type}</b><small>${num(p.alt_m)} m · ${num(p.speed_kmh)} km/h</small></div><b>${num(p.dist_km)} km</b></button>`)):''}`;
 }
@@ -519,6 +553,14 @@ function photos(d){
 function gameArt(g,cls='game-cover'){
  return g.cover?h`<img class="${cls}" loading="lazy" src="${image(25,g.id)}" alt="Obal ${g.title}">`:h`<span class="${cls} game-placeholder">${icon(25,34,colors[25])}</span>`;
 }
+function shopNews(d){
+ const s=d.ihrysko||{items:[],at:0,status:'Načítavam novinky…',source:'https://www.ihrysko.sk/novinky'}, stale=s.status==='Zdroj nedostupný', partial=s.status==='Iba prvá strana';
+ const source='https://www.ihrysko.sk/novinky';
+ return h`<section class="bgg-chart-header bgg-best"><div><small>iHRYsko · Novinky</small><h2>Nové hry skladom</h2><p>Novinky podľa ponuky obchodu</p></div><div class="bgg-chart-meta"><strong>${s.at?'Overené '+day(s.at)+' '+date(s.at):s.status}</strong>${href(source,h`<span class="bgg-source-link">Všetky novinky ↗</span>`)}</div></section>
+ ${stale&&s.at?panel(h`<small>Zdroj nedostupný. Zobrazené sú posledné overené ceny a dostupnosť.</small>`):partial?note('Ďalšia strana katalógu nedostupná, zobrazená je prvá.'):''}
+ ${s.items.length?h`<div class="game-list shop-list">${s.items.map(x=>href(x.url,h`<div class="game-row shop-row"><div class="game-art-wrap">${x.cover?h`<img class="game-cover" loading="lazy" src="/api/portal/25/ihrysko-cover?id=${x.id}" alt="Obal ${x.title}">`:h`<span class="game-cover game-placeholder">${icon(25,34,colors[25])}</span>`}</div><span class="grow"><strong>${x.title}</strong><small>${[x.players?x.players+' hráči':'',x.duration,x.age].filter(Boolean).join(' · ')}</small><span class="shop-price">${x.price}</span><small class="mint">${stale?'Pri poslednej kontrole: ':''}${x.stock}</small></span><span class="game-arrow" aria-hidden="true">›</span></div>`))}</div>`:empty(s.status!=='OK'&&!partial?s.status:'Medzi skontrolovanými novinkami nie je položka skladom.')}
+ ${note('Cena a dostupnosť z verejného katalógu iHRYsko. Overenie každé 3 hodiny. Stlač hru pre detail obchodu.')}`;
+}
 function games(d){
  const b=d.bgg, list=d.boardgames[tab]||[],g=list.find(x=>x.id===bggFocus);
  const source=tab?'https://boardgamegeek.com/trends/bestsellers':'https://boardgamegeek.com/hotness';
@@ -532,13 +574,17 @@ function games(d){
    ${g.mechanisms?.length?h`<h3>Mechaniky</h3><div class="game-tags">${g.mechanisms.map(x=>h`<span>${x}</span>`)}</div>`:''}`):empty(g.local_title?'Importovaný názov. Presnú hru vyhľadaj na BGG.':b.configured?b.status==='OK'?'Načítavam detail…':b.status:'Základný údaj z importu. Kompletné informácie sú na BGG.')}
    <div class="actions">${href(b.demo?source:g.link||'https://boardgamegeek.com/thing/'+g.id,h`<span class="btn primary">${b.demo?'Oficiálny rebríček BGG':g.local_title?'Vyhľadať na BoardGameGeek':'Otvoriť v BoardGameGeek'}</span>`)}</div></div>`;
  }
- const stamp=tab?b.best_at:b.hot_at;
- return h`${tabs(['Hotness','Bestsellers'])}<div class="between"><small>${b.demo?'Ukážkové údaje':(tab||b.hot_manual)?'Ručný import · '+(stamp?day(stamp)+' '+date(stamp):'bez importu'):'BGG · '+(stamp?day(stamp)+' '+date(stamp):'bez dát')}</small>${href(source,h`<span class="mint">Oficiálny rebríček ›</span>`)}</div>
- ${!b.demo&&!displayMode()&&!standaloneMode()?h`<div class="actions">${action('bgg-import','Vložiť rebríček')}</div>`:''}
- ${list.length?h`<div class="game-list">${list.map((x,i)=>h`<button data-game="${x.id}" class="game-row"><span class="game-rank">${String(i+1).padStart(2,'0')}</span>${gameArt(x)}
- <span class="grow"><strong>${x.title}</strong><small>${[x.year,x.players?x.players+' hráči':'',x.duration].filter(Boolean).join(' · ')||'Detail hry'}</small></span><b class="game-rating">${x.rating?num(x.rating,1):'›'}</b></button>`)}</div>`:empty(!b.configured||tab?'Zatiaľ bez importu. Vlož aktuálny rebríček z BGG.':b.status)}
- ${!b.demo&&!b.configured?note('API token je voliteľný pre automatický Hotness a úplné detaily.'):''}
- ${!b.demo&&b.configured&&b.status!=='OK'?note(b.status):''}`;
+ const stamp=tab?b.best_at:b.hot_at, snapshot=tab||b.hot_manual;
+ const heading=tab?'Bestsellers':'The Hotness';
+ const provenance=b.demo?'Ukážkové údaje':snapshot?(stamp?'Uložený rebríček · '+day(stamp)+' '+date(stamp):'Bez uloženého rebríčka'):stamp?'BGG XML · '+day(stamp)+' '+date(stamp):'Bez dát';
+ const sourceLink=href(source,h`<span class="bgg-source-link">Živý rebríček na BGG ↗</span>`);
+ return h`${tabs(['Hotness','Bestsellers'])}<section class="bgg-chart-header ${tab?'bgg-best':''}"><div><small>BoardGameGeek · Trends</small><h2>${heading}</h2><p>${tab?'Týždenný rebríček podľa BGG':'Hry podľa aktuálnej aktivity na BGG'}</p></div><div class="bgg-chart-meta"><strong>${provenance}</strong>${sourceLink}</div></section>
+ ${list.length?h`<div class="game-list">${list.map((x,i)=>h`<button data-game="${x.id}" class="game-row"><div class="game-art-wrap">${gameArt(x)}<span class="game-rank">#${i+1}</span></div>
+ <span class="grow"><strong>${x.title}</strong><small>${[x.year,x.players?x.players+' hráči':'',x.duration].filter(Boolean).join(' · ')||'Podrobnosti na BGG'}</small>${x.rating?h`<span class="game-rating">★ ${num(x.rating,1)} <small>BGG</small></span>`:''}${x.description?h`<span class="game-snippet">${x.description}</span>`:''}</span><span class="game-arrow" aria-hidden="true">›</span></button>`)}</div>`:panel(h`<div class="bgg-unavailable"><h3>Automatický rebríček nie je dostupný</h3><p>${tab?'BGG Bestsellers nemá dokumentované API.':b.configured?b.status:'BGG Hotness vyžaduje schválený API token.'}</p>${href(source,h`<span class="btn primary">Otvoriť aktuálny rebríček na BGG ↗</span>`)}</div>`)}
+ ${!b.demo&&!b.configured&&!tab?note(h`Pre automatický Hotness ${href('https://boardgamegeek.com/applications',h`<span class="mint">požiadaj BGG o token</span>`)}, potom ho vlož do nastavení.`):''}
+ ${!b.demo&&snapshot&&list.length?note('Uložené údaje sa neaktualizujú automaticky a nemusia zodpovedať dnešnému poradiu.'):''}
+ ${!b.demo&&b.configured&&b.status!=='OK'&&!tab?note(b.status):''}
+ ${!b.demo&&!displayMode()&&!standaloneMode()?h`<div class="actions bgg-archive-action">${action('bgg-import','Voliteľne uložiť snímku')}</div>`:''}`;
 }
 
 function bggClipboard(raw){
@@ -982,7 +1028,7 @@ function render(d){
  case 23:return h`${tabs(['Filmy na večer','Moje seriály'])}${cards(d.tonight[tab],d.notes[tab])}
  ${tab?external('/#vecer','Spravovať sledované seriály'):note('Slovenské predplatné · TMDB a JustWatch')}`;
  case 24:return quietDisplay()?quietPhotos(d):photos(d);
- case 25:return games(d);
+ case 25:return standaloneMode()?games(d):shopNews(d);
  case 26:return chess(d);
  case 27:return sokoban(d);
  case 28:return h`${timelapse(d)}${d.localHint?note(d.localHint):''}`;
@@ -1040,7 +1086,7 @@ function connectionStatus(text=''){
  // pages, not an overflowing web page. Keep DOM nodes (including form handlers)
  // rather than duplicating controls; only the selected page is mounted.
 let displayPages=[],displayPage=0,displayPageKey='',detailPages=[],detailPage=0;
-const pageKey=()=>[view,tab,mediaWeek,bggFocus,photo].join(':');
+const pageKey=()=>[view,tab,mediaWeek,bggFocus,photo,marketFocus,marketDays].join(':');
 function exceeds(root){return root.scrollHeight>root.clientHeight+1||root.scrollWidth>root.clientWidth+1}
 function pager(id,index,total){
  const el=$('#'+id);if(!el)return;
@@ -1236,7 +1282,7 @@ function paint(){
   content.classList.toggle('display-radar',!quietDisplay()&&(view===12||view===13)&&Boolean(radarFrames(data).length));
   content.classList.toggle('display-printer-camera',!quietDisplay()&&view===1&&Boolean(data.camera));
  }
- const cast=ids.includes(view)&&!displayMode()?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)&&!displayMode()&&!(view===18&&marketFocus)?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${!displayMode()&&view!==0&&view!==1&&effectiveFreshness?h`<div class="source-status">${statusChip(effectiveFreshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===30){
   const [,item]=currentComic(data);
@@ -1297,7 +1343,7 @@ function navigate(){
  view=has(target)?target:APPS;
  if(displayMode()&&typeof window.MeteoNative?.rememberView==='function')window.MeteoNative.rememberView(issue?location.hash:'#'+view);
  cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=standaloneMode()&&view===15;
- data=null;displayPages=[];displayPage=0;displayPageKey='';tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
+ data=null;marketFocus=null;displayPages=[];displayPage=0;displayPageKey='';tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);content.scrollTop=0;
  if(view===APPS){data={};connectionStatus();paint();return}
  content.innerHTML=note('Načítavam…').value;
@@ -1445,6 +1491,9 @@ content.onclick=e=>{
  if(!el)return;
  const a=el.dataset;
  if(a.tab!=null){tab=+a.tab;chartSelection={};bggFocus=null;comicId=null;if(view===16)return refresh()}
+ else if(a.marketFocus!=null){marketFocus=a.marketFocus;delete chartSelection['market-'+marketFocus];paint();return}
+ else if(a.marketBack!=null){marketFocus=null;paint();return}
+ else if(a.marketRange!=null){marketDays=+a.marketRange;delete chartSelection['market-'+marketFocus];paint();return}
  else if(a.mediaPeriod!=null){mediaWeek=a.mediaPeriod==='week';paint();return}
  else if(a.comicFull!=null){openComicFull();return}
  else if(a.comicId!=null){if(a.comicId)comicId=a.comicId;paint();if(quietDisplay())quietChrome(true);return}
@@ -1465,7 +1514,14 @@ content.onclick=e=>{
  else if(a.game!=null){bggFocus=+a.game;paint();api('portal/25',{action:'details',id:bggFocus}).then(refresh).catch(e=>message(e.message));return}
  else if(a.action==='bgg-back'){bggFocus=null;paint();return}
  else if(a.action==='bgg-import'){bggImport();return}
- else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
+ else if(a.flight!=null){
+  const plane=data.planes[+a.flight];if(!plane)return;
+  selectedFlight=plane.icao||plane.call;
+  if(!standaloneMode()&&plane.photo_key&&!plane.photo)plane.photo={id:plane.photo_key,status:'pending'};
+  paint();
+  if(!standaloneMode()&&plane.photo_key)api('portal/4',{action:'aircraft_photo',id:plane.photo_key}).then(refresh).catch(e=>{message(e.message);refresh()});
+  return;
+ }
  else if(a.photo!=null)photo=+a.photo;
  else if(a.index!=null){radarIndex=+a.index;radarStamp=radarFrames(data)[radarIndex];playing=false}
  else if(a.film!=null)return detail(+a.film,a.tmdb);

@@ -68,8 +68,9 @@ def display_route(method, path):
     This credential cannot read settings, secrets, or run updates/restarts."""
     if method == "GET":
         return (path in ("/portal", "/portal.js", "/api/portal")
-                or re.fullmatch(r"/api/portal/[0-9]{1,2}(?:/(?:image|detail|tmdb-logo))?", path)
+                or re.fullmatch(r"/api/portal/[0-9]{1,2}(?:/(?:image|detail|tmdb-logo|ihrysko-cover))?", path)
                 or re.fullmatch(r"/api/comics/[a-f0-9]{20}", path)
+                or re.fullmatch(r"/api/flight-photo/[a-f0-9]{20}", path)
                 or re.fullmatch(r"/api/timelapse/[a-f0-9]{32}/(?:poster|clip)", path))
     if method == "POST":
         return path == "/api/logout" or re.fullmatch(r"/api/portal/[0-9]{1,2}", path)

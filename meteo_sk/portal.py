@@ -18,12 +18,13 @@ from PIL import Image
 from . import constants as c
 from .config import load_config, merge
 from .presentation import home_priorities, view_freshness, freshness
-from .services import cinema, commute, weather, boardgames, weekly
+from .services import cinema, commute, weather, boardgames, weekly, ihrysko
 from .services.media import release_metadata
 from .services.local_info import upcoming_week
 from .services.frame import STORAGE_ERRORS
 from .services.waste import yard_hours
 from .services.flights import get_cached_route, observed_track, prediction
+from .services import flight_photos
 from .services import markets
 
 
@@ -176,6 +177,7 @@ def overview(s, view, enabled, hours=24):
     if view == c.VIEW_CHESS:
         data["chess"] = dict(s.chess.snapshot(),demo=s.demo)
     if view == c.VIEW_BGG:
+        data["ihrysko"] = ihrysko.public(s)
         data["boardgames"] = [[boardgames.public_game(s.bgg_games[i],s.bgg_covers) for i in ids if i in s.bgg_games] for ids in s.bgg_lists]
         data["bgg"] = dict(configured=s.bgg_configured,status=s.bgg_status,hot_at=s.bgg_at,best_at=s.bgg_imported_at,hot_manual=s.bgg_hot_manual,demo=s.demo)
     if view == c.VIEW_MEDIA:
@@ -188,6 +190,7 @@ def overview(s, view, enabled, hours=24):
     if view == c.VIEW_FUEL:
         data["fuel"] = [(day.isoformat(), petrol, diesel) for day, petrol, diesel in s.fuel_data]
         data["markets"] = markets.snapshot(s.market_prices, s.market_errors, s.demo, now)
+        data["marketHistory"] = markets.historical_snapshot(s.market_history,s.market_history_errors,s.demo,now)
     if view == c.VIEW_FLIGHTS:
         f = s.flights
         data["range"] = c.FLIGHT_RANGES_KM[f.range_idx % 3]
@@ -199,7 +202,8 @@ def overview(s, view, enabled, hours=24):
             route = get_cached_route(s, plane.call)
             data["planes"].append(dict(**asdict(plane),
                 route=fields(route, "origin dest airline via_airport") if route and route.found else None,
-                observed=observed_track(s, plane, measured_now), predicted=prediction(plane, measured_now)))
+                observed=observed_track(s, plane, measured_now), predicted=prediction(plane, measured_now),
+                photo_key=flight_photos.photo_key(plane),photo=flight_photos.public(f.photos.get(flight_photos.photo_key(plane)))))
     if view == c.VIEW_TAPO:
         data["plugs"] = [dict(id=plug_id(p), name=p.name, model=p.model, online=p.online,
                               on=p.target_on if p.pending_cmd else p.is_on, pending=p.pending_cmd)
@@ -274,7 +278,12 @@ def picture(s, view, index, lightning, hd=1, product="cmax"):
 
 def command(s, view, data):
     action = data.get("action")
-    if view == c.VIEW_MEDIA and action == "weekly_refresh":
+    if view == c.VIEW_FLIGHTS and action == "aircraft_photo":
+        key=data.get("id","")
+        plane=next((p for p in s.flights.aircraft if key and key==flight_photos.photo_key(p)),None)
+        if plane is None or s.demo or not flight_photos.request(s,plane):
+            raise web.HTTPBadRequest()
+    elif view == c.VIEW_MEDIA and action == "weekly_refresh":
         weekly.request(s)
     elif view == c.VIEW_COMICS and action == "refresh":
         s.comics.refresh_request()
@@ -454,6 +463,17 @@ def register(routes, state, display, path, body):
         if view_id(req)!=c.VIEW_MEDIA:raise web.HTTPNotFound()
         return web.FileResponse(Path(__file__).with_name("assets")/"tmdb-logo.png")
 
+    @routes.get("/api/flight-photo/{ident}")
+    async def flight_photo(req):
+        ident=req.match_info["ident"]
+        if c.VIEW_FLIGHTS not in allowed or not re.fullmatch("[0-9a-f]{20}",ident):
+            raise web.HTTPNotFound()
+        with state.lock:
+            photo=state.flights.photos.get(ident)
+            raw=photo.raw if photo and photo.status=="ok" else b""
+        if not raw:raise web.HTTPNotFound()
+        return web.Response(body=raw,content_type="image/jpeg")
+
     @routes.get("/api/comics/{ident}")
     async def comic_image(req):
         ident=req.match_info["ident"]
@@ -475,6 +495,17 @@ def register(routes, state, display, path, body):
         if req.query.get("download")=="1" and req.match_info["kind"]=="clip":
             headers["Content-Disposition"]=f'attachment; filename="timelapse-{req.match_info["ident"][:8]}{media.suffix}"'
         return web.FileResponse(media,headers=headers)
+
+    @routes.get("/api/portal/{view}/ihrysko-cover")
+    async def ihrysko_cover(req):
+        if view_id(req)!=c.VIEW_BGG:raise web.HTTPNotFound()
+        value=req.query.get("id","")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}",value):raise web.HTTPBadRequest()
+        ident=int(value)
+        with state.lock:
+            pic=state.ihrysko_covers.get(ident) if ident in {g.id for g in state.ihrysko_items} else None
+        if pic is None:raise web.HTTPNotFound()
+        return web.Response(body=await asyncio.to_thread(jpeg,pic),content_type="image/jpeg")
 
     @routes.get("/api/portal/{view}/image")
     async def image(req):

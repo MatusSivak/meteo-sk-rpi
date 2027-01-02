@@ -144,6 +144,28 @@ class PortalTest(AioHTTPTestCase):
             result=await (await self.client.get("/api/portal/15/detail?series=0&index=0",headers=h)).json()
             self.assertEqual(result["imdb_rating"],"7.9")
 
+    async def test_selected_flight_photo_is_private_and_on_demand(self):
+        from meteo_sk.state import Flight
+        from meteo_sk.services import flight_photos as fp
+        self.s.demo=False
+        plane=Flight(call="DEMO1",registration="N123AB",aircraft_type="A21N",lat=48.2,lon=17.1)
+        self.s.flights.aircraft=[plane]
+        key=fp.photo_key(plane)
+        h=await self.login()
+        base="/api/portal/4"
+        page=await (await self.client.get(base,headers=h)).json()
+        self.assertFalse(self.s.flights.photo_queue)
+        self.assertEqual(page["planes"][0]["photo_key"],key)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"aircraft_photo","id":"f"*20})).status,400)
+        self.assertEqual((await self.client.post(base,headers=h,json={"action":"aircraft_photo","id":key})).status,200)
+        self.assertEqual(len(self.s.flights.photo_queue),1)
+        url="/api/flight-photo/"+key
+        self.assertEqual((await self.client.get(url,headers=h)).status,404)
+        self.s.flights.photos[key]=fp.Photo(key,"ok",time.monotonic(),raw=b"photo fixture")
+        self.assertEqual((await self.client.get(url)).status,401)
+        self.assertEqual(await (await self.client.get(url,headers=h)).read(),b"photo fixture")
+        self.assertEqual((await self.client.get("/api/flight-photo/bad",headers=h)).status,404)
+
     async def test_comics_portal(self):
         from meteo_sk.services.comics import Comic,image_data
         now=time.time()

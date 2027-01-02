@@ -129,6 +129,7 @@ class Flight:
     icao: str = ""
     position_at: float | None = None  # monotonic observation timestamp (not app render time)
     position_age_known: bool = False
+    registration: str = ""
 
 
 @dataclass
@@ -157,6 +158,10 @@ class FlightData:
     route_req_call: str = ""
     # Actual ADS-B position samples, keyed by ICAO transponder address.
     tracks: dict[str, list[tuple[float, float, float]]] = field(default_factory=dict)
+    # Explicitly selected aircraft photos, bounded ephemeral memory only.
+    photos: dict = field(default_factory=dict)
+    photo_queue: dict = field(default_factory=dict)
+    photo_full_key: str = ""
     sweep_deg: int = 42
     error: str = ""
 
@@ -346,9 +351,17 @@ class AppState:
         self.bgg_imported_at = 0.
         self.bgg_tab = self.bgg_page = 0
         self.bgg_selected = None
+        self.bgg_source_qr = False
         self.bgg_detail_page = 0
         self.bgg_pending = set()
         self.bgg_wake = threading.Event()
+        self.ihrysko_items = []
+        self.ihrysko_covers = {}
+        self.ihrysko_at = 0.
+        self.ihrysko_status = "Načítavam novinky…"
+        self.ihrysko_page = 0
+        self.ihrysko_selected = None
+        self.ihrysko_qr = False
         self.home_priority_index = 0
         self.home_priority_key = ()
         self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
@@ -434,6 +447,10 @@ class AppState:
         self.fuel_weeks = 12
         self.market_prices = {}
         self.market_errors = {}
+        self.market_history = {}
+        self.market_history_errors = {}
+        self.market_selected = None
+        self.market_days = 90
         self.detail_request = None
         self.detail_data = None
         self.detail_page = 0

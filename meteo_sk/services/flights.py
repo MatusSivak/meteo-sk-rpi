@@ -10,6 +10,7 @@ import urllib.request
 
 from ..constants import FLIGHT_RANGES_KM, FLIGHT_RANGES_NM, MAX_FLIGHTS
 from ..state import AppState, Flight, RouteInfo
+from .flight_photos import registration
 
 USER_AGENT = "MeteoSK-RPi/8.0"
 TRACK_WINDOW = 300.0
@@ -122,7 +123,7 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float, now: flo
                 emergency=emergency,
                 route_callsign=callsign,
                 heading_source=heading_source,
-                icao=icao, position_at=stamp, position_age_known=age_known,
+                icao=icao, position_at=stamp, position_age_known=age_known, registration=registration(item.get("r")),
             )
         )
 

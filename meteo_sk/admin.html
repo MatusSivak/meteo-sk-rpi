@@ -208,11 +208,7 @@ select{max-width:62%}
 </div>
 <div class="card" id="internet"><h2>Meranie internetu</h2></div>
 <div class="card" id="sources"><h2>Zdroje údajov</h2></div>
-<div class="card" id="bgg"><h2>Stolové hry · BoardGameGeek</h2>
-<p>Automatický Hotness a úplné detaily hier: voliteľne pridaj schválený <a href="https://boardgamegeek.com/using_the_xml_api" target="_blank" rel="noopener noreferrer">BGG API token</a> v API kľúčoch nižšie. Bez tokenu môžeš oba aktuálne rebríčky importovať priamo vo <a href="/portal#25">webovom portáli</a> cez „Vložiť rebríček“. Náhľad umožňuje skontrolovať názvy a poradie pred uložením.</p>
-<p>Bestsellers: otvor <a href="https://boardgamegeek.com/trends/bestsellers" target="_blank" rel="noopener noreferrer">oficiálny rebríček BGG</a>. Označ rebríček, skopíruj ho a vlož do poľa (ak schránka obsahuje odkazy, automaticky ich vyberieme). Alebo vlož odkazy či ID hier v poradí, jeden na riadok (max. 50). Voliteľne pridaj názov za |. Ide o ručný import, nie živý rebríček.</p>
-<label for="boardgames.bestsellers">Bestsellers · poradie hier</label><textarea id="boardgames.bestsellers" rows="5" maxlength="16000" placeholder="https://boardgamegeek.com/boardgame/12345/..."></textarea>
-<p>Ulož a reštartuj aplikáciu. Token ostáva na Pi.</p></div>
+<div class="card"><h2>Stolové hry · iHRYsko</h2><p>Novinky skladom sa načítavajú automaticky z verejného katalógu. Netreba API kľúč ani import. <a href="/portal#25">Otvoriť novinky</a>.</p></div>
 <div class="card" id="keys"><h2>API kľúče</h2><p>Prázdne polia ponechajú existujúce hodnoty.</p></div>
 </section>
 <section hidden>
@@ -550,7 +546,7 @@ const fields=[
  ['sources','weather.interval_minutes','Počasie (min)'],['sources','media.enabled','Rebríček filmov a seriálov'],
  ['sources','media.interval_minutes','Rebríček (min)'],
  ['keys','printer_camera.timelapse_stream_url','HD URL časozberu (voliteľné)'],
- ['keys','boardgames.token','BoardGameGeek API token'],['keys','traffic.tomtom_key','TomTom Routing API'],
+ ['keys','traffic.tomtom_key','TomTom Routing API'],
  ['keys','media.tmdb_key','TMDB API kľúč (v3)'],['keys','spotify.client_id','Spotify Client ID'],
  ['keys','spotify.client_secret','Spotify Client Secret'],['keys','spotify.refresh_token','Spotify Refresh Token']
 ];
@@ -562,22 +558,6 @@ for(const [group,k,name] of fields){
   label.append(input);
   $(group).append(label);
 }
-// Process only clipboard content supplied by the user; no site scraping.
-$('boardgames.bestsellers').addEventListener('paste',e=>{
- const raw=e.clipboardData?.getData('text/html');
- if(!raw)return;
- const inert=document.createElement('template');inert.innerHTML=raw;
- const seen=new Set(), lines=[];
- for(const a of inert.content.querySelectorAll('a[href]')){
-  let u;try{u=new URL(a.getAttribute('href'),'https://boardgamegeek.com')}catch{continue}
-  const m=u.pathname.match(/^\/(boardgame|boardgameexpansion|thing)\/([1-9][0-9]{0,8})(?:\/[^/?#]+)?\/?$/);
-  if(u.protocol!=='https:'||!['boardgamegeek.com','www.boardgamegeek.com'].includes(u.host)||!m||seen.has(m[2]))continue;
-  seen.add(m[2]);let title=(a.textContent||'').trim().replace(/\s+/g,' ').replace(/\|/g,'').slice(0,160);
-  lines.push('https://boardgamegeek.com'+u.pathname+(title?' | '+title:''));
-  if(lines.length>=50)break;
- }
- if(lines.length){e.preventDefault();e.target.value=lines.join('\n');dirty=true;notice('Prevzatých '+lines.length+' hier. Skontroluj poradie pred uložením.')}
-});
 const cost=document.createElement('small');
 cost.id='cost';
 $('internet').append(cost);
@@ -705,7 +685,6 @@ function populate(data){
  const v=data.values,ids=v['display.views'];
  $('display.backend').value=v['display.backend']||'auto';
  names=data.names;favorites=[...(v['display.favorites']||[])];
- $('boardgames.bestsellers').value=v['boardgames.bestsellers']||'';
  followed=v['media.shows'];drawShows();$('results').replaceChildren();
  $('media.genre').replaceChildren(...Object.entries(data.genres).map(([id,name])=>new Option(name,id)));
  for(const k of ['traffic.arrival','traffic.destination','media.genre'])$(k).value=v[k];
@@ -799,7 +778,7 @@ $('save').onclick=async()=>{
  }
  const v={'display.views':selected(),'display.favorites':favorites.filter(i=>selected().includes(i)),'display.start_view':+$('first').value,
    'display.start_apps':$('display.start_apps').checked,'display.backend':$('display.backend').value,'traffic.arrival':$('traffic.arrival').value,
-   'boardgames.bestsellers':$('boardgames.bestsellers').value,'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
+   'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
  for(const [group,k] of fields){
    const el=$(k);
    if(el.disabled) continue;

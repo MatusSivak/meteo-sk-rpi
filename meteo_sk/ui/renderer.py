@@ -36,6 +36,7 @@ from ..constants import (
 )
 from ..hardware.touch import TouchEvent
 from ..services.flights import get_cached_route
+from ..services.flight_photos import request as request_flight_photo
 from ..services.waste import rebuild_waste_offline
 from ..state import AppState
 from ..presentation import view_freshness
@@ -63,7 +64,7 @@ from .theme import (
     make_ambient_bg,
 )
 from .views.calendar_view import render_calendar
-from .views.boardgames_view import render_boardgames
+from .views.ihrysko_view import render_ihrysko
 from .views.chess_view import render_chess
 from .views.sokoban_view import render_sokoban
 from .views.timelapse_view import render_timelapse
@@ -362,7 +363,7 @@ class UIController:
         elif vid == VIEW_CHESS:
             render_chess(canvas,self.state,hits)
         elif vid == VIEW_BGG:
-            render_boardgames(canvas,self.state,hits)
+            render_ihrysko(canvas,self.state,hits)
         elif vid == VIEW_FRAME:
             render_frame(canvas,self.state,hits)
         elif vid == VIEW_HOME:
@@ -465,7 +466,9 @@ class UIController:
             return
         with self.state.lock:
             self.state.bgg_selected = None
+            self.state.market_selected = None
             self.state.camera_fullscreen = False
+            self.state.flights.photo_full_key = ""
             self.state.comic_zoom = -1
             self.state.home_priority_index = 0
             self.state.view_id = nv
@@ -559,18 +562,32 @@ class UIController:
             with s.lock:
                 s.chess.command(*payload);s.generation+=1;s.chess_wake.set();s.auto_cycle=False
             return True
-        if action in ("bgg_tab","bgg_page","bgg_open","bgg_back","bgg_detail_page","bgg_qr"):
+        if action in ("ihrysko_page","ihrysko_open","ihrysko_back","ihrysko_qr"):
+            s=self.state
+            with s.lock:
+                if action=="ihrysko_page":
+                    s.ihrysko_page=(s.ihrysko_page+payload)%max(1,(len(s.ihrysko_items)+3)//4)
+                    s.ihrysko_selected=None;s.ihrysko_qr=False
+                elif action=="ihrysko_open" and payload in {g.id for g in s.ihrysko_items}:
+                    s.ihrysko_selected=payload;s.ihrysko_qr=True
+                elif action=="ihrysko_back":s.ihrysko_selected=None;s.ihrysko_qr=False
+                elif action=="ihrysko_qr":s.ihrysko_selected=None;s.ihrysko_qr=True
+                s.generation+=1
+            return True
+        if action in ("bgg_tab","bgg_page","bgg_open","bgg_back","bgg_detail_page","bgg_qr","bgg_source"):
             s=self.state
             with s.lock:
                 if action=="bgg_tab" and payload in (0,1):
-                    s.bgg_tab=payload;s.bgg_page=0;s.bgg_selected=None
+                    s.bgg_tab=payload;s.bgg_page=0;s.bgg_selected=None;s.bgg_source_qr=False
                 elif action=="bgg_page":
                     pages=max(1,(len(s.bgg_lists[s.bgg_tab])+3)//4)
-                    s.bgg_page=(s.bgg_page+payload)%pages
+                    s.bgg_page=(s.bgg_page+payload)%pages;s.bgg_source_qr=False
                 elif action=="bgg_open" and request_bgg(s,payload):
-                    s.bgg_selected=payload;s.bgg_detail_page=0
+                    s.bgg_selected=payload;s.bgg_detail_page=0;s.bgg_source_qr=False
                 elif action=="bgg_back":
-                    s.bgg_selected=None
+                    s.bgg_selected=None;s.bgg_source_qr=False
+                elif action=="bgg_source":
+                    s.bgg_selected=None;s.bgg_source_qr=not s.bgg_source_qr
                 elif action=="bgg_detail_page":
                     s.bgg_detail_page+=payload or 1
                 elif action=="bgg_qr":
@@ -656,6 +673,20 @@ class UIController:
                 with self.state.lock:
                     self.state.chart_selection[key] = max(0.0, min(1.0, (tx-left)/(right-left)))
                     self.state.generation += 1
+            return True
+        if action in ("market_open","market_back","market_range"):
+            with self.state.lock:
+                s=self.state
+                if s.view_id!=VIEW_FUEL:return True
+                if action=="market_open" and payload in ("brent","gold"):
+                    s.market_selected=payload
+                    s.chart_selection.pop("market-"+payload,None)
+                elif action=="market_back":
+                    s.market_selected=None
+                elif action=="market_range" and s.market_selected:
+                    s.market_days={30:90,90:365,365:30}[s.market_days]
+                    s.chart_selection.pop("market-"+s.market_selected,None)
+                s.generation+=1
             return True
         if action == "radar_product":
             with self.state.lock:
@@ -852,6 +883,13 @@ class UIController:
                 self.state.generation += 1
             self.state.force_flight_refresh.set()
             return True
+        if action in ("flight_photo_full","flight_photo_close"):
+            with self.state.lock:
+                key=str(payload or "")
+                image=self.state.flights.photos.get(key)
+                self.state.flights.photo_full_key=key if action=="flight_photo_full" and image and image.status=="ok" else ""
+                self.state.generation+=1
+            return True
         if action == "flight_next":
             with self.state.lock:
                 ac = self.state.flights.aircraft
@@ -860,6 +898,8 @@ class UIController:
                     nxt = (cur + 1) % len(ac)
                     self.state.flights.focus_idx = nxt
                     self.state.flights.locked_call = ac[nxt].call
+                    self.state.flights.photo_full_key = ""
+                    request_flight_photo(self.state,ac[nxt])
                     if not ac[nxt].on_ground and get_cached_route(self.state, ac[nxt].call) is None:
                         self.state.flights.route_req_call = ac[nxt].call
                     self.state.generation += 1
@@ -987,6 +1027,8 @@ class UIController:
                 call = ac[best_idx].call
                 self.state.flights.focus_idx = best_idx
                 self.state.flights.locked_call = call
+                self.state.flights.photo_full_key = ""
+                request_flight_photo(self.state,ac[best_idx])
                 if not ac[best_idx].on_ground and get_cached_route(self.state, call) is None:
                     self.state.flights.route_req_call = call
                 self.state.generation += 1
@@ -1063,7 +1105,7 @@ class UIController:
 
         if ev.kind in ("swipe_left", "swipe_right"):
             if self.state.view_id==VIEW_BGG and not self.state.launcher_open:
-                self._execute_action("bgg_detail_page" if self.state.bgg_selected else "bgg_page",
+                self._execute_action("ihrysko_page",
                                      1 if ev.kind=="swipe_left" else -1,ev.x,ev.y)
                 return
             if (self.state.view_id==VIEW_FRAME and not self.state.launcher_open

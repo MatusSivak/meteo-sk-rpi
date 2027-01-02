@@ -22,7 +22,7 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 1 | **3D Tlač** | Printer camera and live telemetry |
 | 2 | **Hodiny** | Large digital clock, Slovak date & **366 Slovak Meniny** (with full diacritics), daylight length + Δmin, weather card, rendered Moon phase, barometric pressure + 3h trend, priority SHMÚ warning / waste / nearby rain banner |
 | 3 | **Kalendár** | Seven-day iCal calendar |
-| 4 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, observed 5-min track, dashed 2-min speed/track projection (when fresh), tap-to-lock aircraft, route details lookup (`adsbdb.com`), `30/60/120 km` range toggle |
+| 4 | **Flight Radar Pro** | Split-screen 480×320: live ADS-B (`adsb.fi` + `adsb.lol` fallback), rotating phosphor sweep, Slovak border, regional airports, observed 5-min track, dashed 2-min speed/track projection (when fresh), tap-to-lock aircraft, route details lookup (`adsbdb.com`), selected aircraft photo from Wikimedia Commons, `30/60/120 km` range toggle |
 | 5 | **Tapo Zásuvky** | Standalone local **KLAP v2** (SHA-1/SHA-256/AES-128-CBC) for P100/P105/P110/P115, UDP 20002 TDP v2 + LAN discovery, live Wattage & daily kWh, responsive touch grid + *Všetko VYP* |
 | 6 | **Spotify** | OAuth2 refresh token flow, **album cover art**, track marquee, animated equalizer, live progress bar, Play/Pause/Prev/Next/Shuffle + interactive Volume slider |
 | 7 | **Odvoz Odpadu** | Hamuliakovo live iCal (`obechamuliakovo.sk`) + verified 2026/2027 offline fallback, big colored wheelie bin hero card, upcoming 5 pickups, `14D / 28D` ZKO toggle |
@@ -127,7 +127,7 @@ Or run in a desktop window (requires `pygame`):
 
 Once mobile administration is enabled, open **Prehľad → Otvoriť webový portál** or append `/portal` to the local HTTPS origin. It uses the same login, server and configured app order. Browsing on a phone or desktop leaves the Pi screen alone. Use **Zobraziť na Pi** to open an app there. Plug switches, playback commands, measurements and read receipts act on shared services.
 
-The fuel page also shows [EIA/FRED daily Europe Brent spot](https://fred.stlouisfed.org/series/DCOILBRENTEU) (USD/barrel, latest published observation, not a live contract price) and [Gold API XAU/USD spot](https://gold-api.com/faqs) (USD/troy ounce). No API key is required. Each quotation retains its source timestamp; an error or stale observation is explicitly marked. Demo prices are illustrative only.
+The fuel page also shows [EIA/FRED daily Europe Brent spot](https://fred.stlouisfed.org/series/DCOILBRENTEU) (USD/barrel, latest published observation, not a live contract price) and [Gold API XAU/USD spot](https://gold-api.com/faqs) (USD/troy ounce). No API key is required. Each quotation retains its source timestamp; an error or stale observation is explicitly marked. Tap either commodity to open the daily chart (30/90/365 days) with an interactive observation cursor. Brent uses EIA/FRED; gold uses [AlyawmGold](https://alyawmgold.com/developers) public daily averages of actual Gold API spot observations, excluding calculated fallbacks and market-closure rows. Its source is visible on the chart; the daily gold average is never substituted for the current spot quote. Demo prices are illustrative only.
 
 The responsive pages use the Pi's existing data and workers. A visible camera, flight, satellite, plug or player page renews a 15-second activity window. The flight radius and satellite selection follow the device. Radar playback and lightning visibility are local to the browser. The portal remains on the private network.
 
@@ -144,15 +144,22 @@ The dialog polls for changed frames roughly every 400 ms while visible. The disp
 - Tap the time on **Domov** to open **Hodiny**. By default this detail is outside the swipe and auto-cycle sequence. The mobile **Menu** can enable a standalone clock or restore all three groups with **Použiť odporúčané menu**. Save and restart to apply.
 - **Long Press** (0.65 s): Context action (Camera rescan, Flight range, Tapo rescan, Spotify shuffle, Waste 14d/28d, Radar play/pause, Weather refresh).
 
-### Stolové hry (BoardGameGeek)
+### Fotografia lietadla
 
-V menu **Zábava → Stolové hry** na displeji a v portáli: Hotness (až 50), Bestsellers, detail hry (hráči, čas, hodnotenie, náročnosť, kategórie a mechaniky). V detailoch je odkaz/QR na BGG. Demo používa výlučne fiktívne hry.
+Ťukni na lietadlo na radare. Meteo vyhľadá voľne licencovanú fotografiu na
+[Wikimedia Commons](https://commons.wikimedia.org/) podľa registrácie a známého
+typu; ak tá chýba, môže ukázať ilustračnú fotografiu rovnakého typu, jasne označenú.
+Fotografia sa načítava iba po výbere, v pamäti Pi; vyhľadáva sa registrácia alebo
+model, nie tvoje súradnice. Názov autora, licencia a odkaz na pôvodný súbor sú
+zachované; ťuknutím na náhľad na displeji otvoríš väčšiu fotografiu s QR zdrojom.
 
-1. Získaj schválený token podľa [BGG XML API](https://boardgamegeek.com/using_the_xml_api). V súkromných webových Nastaveniach vlož token do API kľúčov, ulož a reštartuj. Token je iba v lokálnej konfigurácii, nie v portálových odpovediach.
-2. Hotness a vyžiadané detaily sa načítavajú z autorizovaného XML API2 s obmedzenou frekvenciou. Pri zlyhaní sa ukazuje stav.
-3. Bez tokenu použi **Web portál → Stolové hry → Hotness alebo Bestsellers → Vložiť rebríček**. Otvor [Hotness](https://boardgamegeek.com/hotness) alebo [Bestsellers](https://boardgamegeek.com/trends/bestsellers), ulož aktuálnu stránku v prehliadači ako MHT/MHTML a zvoľ jej súbor v portáli (max. 8 MB), alebo skopíruj a vlož iba aktuálny zoznam. Podporujeme odkazy/ID alebo názvy (jeden na riadok). MHT sa spracuje výhradne lokálne v prehliadači: načíta sa iba oficiálna HTML časť a súvislé očíslované riadky hier; na Pi sa posielajú iba ID a názvy, nie celý súbor, účet ani obrázky. Náhľad skontroluj a potvrď uloženie; rebríček sa zobrazí hneď, bez reštartu Pi. Názvy bez ID majú výhradne odkaz na vyhľadávanie v BGG, nie vymyslený detail. Zoznam je označený ako ručný import s dátumom, nie živý rebríček. Bestsellers nemá dokumentovaný XML API2 endpoint; verejné HTML oboch stránok je JavaScriptový obal bez údajov. Nepoužívame neoficiálne JSON endpointy, neobchádzame blokovanie ani nekopírujeme historické rebríčky.
+### Stolové hry (iHRYsko)
 
-Súkromný nekomerčný dashboard; pri inom použití rešpektuj [licenčné podmienky BGG](https://boardgamegeek.com/wiki/page/XML_API_Terms_of_Use).
+Na Raspberry Pi v **Zábava → Stolové hry** sa zobrazujú novinky z [iHRYska](https://www.ihrysko.sk/novinky), výhradne položky označené obchodom „skladom“ alebo „skladom posledné kusy“. Z verejného katalógu sa automaticky každé 3 hodiny načíta najviac 20 takýchto položiek v poradí obchodu z prvých dvoch strán. Zobrazuje sa názov, aktuálna cena s DPH, dostupnosť, obal (ak sa podarí načítať) a čas kontroly. Dotyk karty vedie na oficiálny detail produktu (na fyzickom displeji QR). Na webe netreba token, prihlásenie v obchode ani upload.
+
+Pri chybe zdroja zostanú posledné úspešné údaje výslovne označené ako staršie. Sťahujú sa len verejné HTML stránky povolené v [robots.txt](https://www.ihrysko.sk/robots.txt) a malé obrázky z oficiálneho katalógového CDN. Medzi požiadavkami je pauza, obaly sa držia iba v pamäti. Nevykonávajú sa nákupy ani automatické rezervácie. Nejde o BGG rebríček.
+
+Pôvodné nastavenia BGG a ručné snímky sa nemažú, ale Pi už BGG worker nespúšťa; staršia samostatná Android verzia môže naďalej využívať svoju pôvodnú konfiguráciu.
 
 ### Šachová úloha dňa (Lichess)
 

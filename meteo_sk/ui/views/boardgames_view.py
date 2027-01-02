@@ -61,7 +61,7 @@ def render_boardgames(canvas,s,hits):
         tab=s.bgg_tab;ids=list(s.bgg_lists[tab]);games=dict(s.bgg_games);covers=dict(s.bgg_covers)
         selected=s.bgg_selected;page=s.bgg_page;status=s.bgg_status;configured=s.bgg_configured
         at=s.bgg_at if tab==0 else s.bgg_imported_at;detail_page=s.bgg_detail_page;demo=s.demo;hot_manual=s.bgg_hot_manual
-        cycle=s.auto_cycle
+        cycle=s.auto_cycle;source_qr=s.bgg_source_qr
     color=M_AMBER if tab==0 else M_MINT
     if selected in games and selected in ids:
         g=games[selected]
@@ -120,32 +120,45 @@ def render_boardgames(canvas,s,hits):
         button(canvas,hits,(426,6,470,47),"›","bgg_page",1,color)
     else:
         text(d,463,26,"BGG",90,13,M_TXT_SUB,"bold","rm")
-    if not ids:
-        card(canvas,(10,58,470,233),color,True)
-        qr(canvas,HOT_URL if tab==0 else BEST_URL,24,80,124)
-        text(d,163,91,"Hotness" if tab==0 else "Bestsellers",290,24,color,"bold")
-        messages=(["Načítavam rebríček…",status,"Alebo importuj z portálu"] if tab==0 and configured else
-                  ["Importuj rebríček z mobilu","Web portál → Stolové hry","QR otvorí oficiálny rebríček."])
-        for i,msg in enumerate(messages):text(d,163,130+24*i,msg,290,13,M_TXT_SUB)
-    else:
-        for i,ident in enumerate(ids[page*4:page*4+4]):
-            g=games.get(ident)
-            if not g:continue
-            y=53+51*i
-            card(canvas,(10,y,470,y+47),color,page==0 and i==0)
-            text(d,20,y+23,f"{page*4+i+1:02d}",30,18,color,"bold")
-            art(canvas,g,covers,(54,y+3,98,y+44),color)
-            titlewidth=284 if g.rating else 335
-            text(d,109,y+15,g.title,titlewidth,15,M_TXT,"bold")
-            meta=" · ".join(filter(None,[str(g.year or ""),f"{g.players} hráči" if g.players else "",g.duration]))
-            text(d,109,y+34,meta or "Ťukni pre detail",270,12,M_TXT_SUB,"medium")
-            if g.rating:
-                text(d,431,y+16,f"{g.rating:.1f}",55,19,color,"bold","rm")
-                text(d,431,y+36,"BGG",55,10,M_TXT_SUB,"medium","rm")
-            text(d,458,y+23,"›",15,19,M_TXT_SUB,"bold","rm")
-            hits.append(HitZone(10,y,470,y+47,"bgg_open",ident))
-    src="Ukážka" if demo else "Ručný import · "+age(at) if tab or hot_manual else "BGG · "+(age(at) if at else "bez dát")
-    text(d,12,270,src,277,12,color,"medium")
+    if not ids or source_qr:
+        card(canvas,(10,58,470,258),color,True)
+        qr(canvas,HOT_URL if tab==0 else BEST_URL,24,76,166)
+        text(d,205,82,"Živý rebríček BGG",250,18,color,"bold")
+        text(d,205,108,"Hotness" if tab==0 else "Bestsellers",250,16,M_TXT,"bold")
+        text(d,205,132,"Otvor cez QR v prehliadači",250,13,M_TXT_SUB)
+        if tab==0 and configured:
+            text(d,205,157,status,250,12,M_AMBER,"medium")
+        else:
+            text(d,205,157,"Automatický zdroj nie je dostupný.",250,12,M_TXT_SUB,"medium")
+            if tab==0:
+                text(d,205,175,"BGG vyžaduje schválený token.",250,12,M_TXT_SUB,"medium")
+            else:
+                text(d,205,175,"BGG API neponúka Bestsellers.",250,12,M_TXT_SUB,"medium")
+        text(d,205,222,"Originál bez potreby importu",250,12,color)
+        if ids:
+            draw_modern_dock(canvas,VIEW_BGG,cycle,hits,"Späť","bgg_source",color)
+        else:
+            draw_modern_dock(canvas,VIEW_BGG,cycle,hits)
+        return
+    # Cover-first ranking cards with the exact source position, as on the
+    # BGG chart. The four-entry page contract and details are unchanged.
+    for i,ident in enumerate(ids[page*4:page*4+4]):
+        g=games.get(ident)
+        if not g:continue
+        x=10+(i%2)*233;y=53+(i//2)*103
+        card(canvas,(x,y,x+226,y+98),color,page==0 and i==0)
+        art(canvas,g,covers,(x+7,y+24,x+75,y+91),color)
+        text(d,x+8,y+13,f"#{page*4+i+1}",68,13,color,"bold")
+        for k,line in enumerate(_lines(g.title,14,140,3,"bold")):
+            text(d,x+84,y+13+15*k,line,139,14,M_TXT,"bold")
+        meta=" · ".join(filter(None,[str(g.year or ""),f"{g.players} hráči" if g.players else ""]))
+        if meta:text(d,x+84,y+62,meta,139,11,M_TXT_SUB,"medium")
+        if g.duration:text(d,x+84,y+76,g.duration,139,11,M_TXT_SUB,"medium")
+        if g.rating:text(d,x+216,y+88,f"★ {g.rating:.1f}",112,12,color,"bold","rm")
+        else:text(d,x+216,y+88,"Detail ›",105,11,M_TXT_SUB,"medium","rm")
+        hits.append(HitZone(x,y,x+226,y+98,"bgg_open",ident))
+    src="Ukážka" if demo else "Uložený rebríček · "+age(at) if tab or hot_manual else "BGG XML · "+(age(at) if at else "bez dát")
+    text(d,12,270,src,300,12,color,"medium")
     if not demo and configured and (status!="OK" and tab==0):
-        text(d,468,270,status,225,11,M_AMBER,"medium","rm")
-    draw_modern_dock(canvas,VIEW_BGG,cycle,hits)
+        text(d,468,270,status,154,10,M_AMBER,"medium","rm")
+    draw_modern_dock(canvas,VIEW_BGG,cycle,hits,"BGG QR","bgg_source",color)

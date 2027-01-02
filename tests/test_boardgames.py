@@ -122,25 +122,18 @@ class BoardGamesTest(unittest.TestCase):
         self.assertEqual(s.bgg_status,"OK")
         self.assertTrue(s.bgg_at>0)
 
-    def test_native_tabs_pagination_detail_and_portal_independence(self):
+    def test_preserved_bgg_archive_and_portal_independence(self):
+        # BGG is deliberately no longer the Pi's visible View 25; keep the old
+        # stored data, renderer and exact detail API intact for standalone users.
+        from PIL import Image
+        from meteo_sk.ui.views.boardgames_view import render_boardgames
         s=AppState();_populate_demo_state(s)
-        ui=UIController(DisplayConfig(),s);ui.switch_to_view(c.VIEW_BGG)
-        normal=ui.render();ui.handle_event(TouchEvent("tap",250,25));ui.render()
-        self.assertEqual(s.bgg_tab,1)
-        ui.handle_event(TouchEvent("swipe_left",240,150));ui.render()
-        self.assertEqual(s.bgg_page,1)
-        first=next(h for h in ui.hits if h.action=="bgg_open")
-        ui.handle_event(TouchEvent("tap",160,(first.y0+first.y1)//2))
-        self.assertEqual(s.bgg_selected,first.payload)
-        detail=ui.render()
+        s.bgg_tab=1;s.bgg_page=1
+        normal=Image.new("RGBA",(480,320));hits=[];render_boardgames(normal,s,hits)
+        first=next(h for h in hits if h.action=="bgg_open")
+        s.bgg_selected=first.payload;detail=Image.new("RGBA",(480,320));render_boardgames(detail,s,[])
         self.assertNotEqual(normal.tobytes(),detail.tobytes())
-        ui.handle_event(TouchEvent("tap",440,25))
-        qr=ui.render()
-        self.assertNotEqual(detail.tobytes(),qr.tobytes())
         other=s.bgg_lists[0][0]
         portal.command(s,c.VIEW_BGG,{"action":"details","id":other})
         self.assertEqual(s.bgg_selected,first.payload)
         with self.assertRaises(web.HTTPNotFound):portal.command(s,c.VIEW_BGG,{"action":"details","id":999})
-        ui.handle_event(TouchEvent("tap",49,25))
-        self.assertIsNone(s.bgg_selected)
-        self.assertEqual(ui.render().size,(480,320))

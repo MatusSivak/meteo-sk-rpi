@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 import time
+from functools import lru_cache
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from ...constants import (
     AIRPORTS,
@@ -14,9 +15,11 @@ from ...constants import (
     VIEW_FLIGHTS,
 )
 from ...services.flights import get_cached_route, observed_track, prediction
+from ...services.flight_photos import photo_key
 from ...state import AppState, Flight
 from ..theme import (
     HitZone,
+    FONTS,
     M_ACCENT,
     M_AMBER,
     M_CORAL,
@@ -135,6 +138,66 @@ def _draw_route_leg(draw, sx, sy, ex, ey, color, dashed, width):
                   fill=color, width=width)
 
 
+def _fit_text(value,width,size=11):
+    font=FONTS.get(size,"medium")
+    if font.getlength(value)<=width:return value
+    while value and font.getlength(value+"…")>width:value=value[:-1]
+    return value+"…"
+
+
+@lru_cache(maxsize=32)
+def _photo_qr(source):
+    import qrcode
+    code=qrcode.make(source).convert("RGB")
+    code.thumbnail((116,116),Image.Resampling.NEAREST)
+    return code
+
+
+def _photo_full(canvas,photo,hits):
+    """Large photo with complete attribution and source QR. Tap anywhere exits."""
+    photo_fit=ImageOps.contain(photo.image,(336,220))
+    canvas.paste(photo_fit,((346-photo_fit.width)//2,(230-photo_fit.height)//2))
+    code=_photo_qr(photo.source)
+    canvas.paste(code,(350+(120-code.width)//2,48))
+    d=ImageDraw.Draw(canvas)
+    draw_text(d,(410,30),"Zdroj fotografie",size=11,color=M_TXT_SUB,anchor="mm")
+    draw_text(d,(410,180),"Wikimedia Commons",size=10,color=M_MINT,anchor="mm")
+    draw_text(d,(410,200),"QR · originál",size=11,color=M_TXT_SUB,anchor="mm")
+    draw_text(d,(12,238),_fit_text(photo.label,456,15),size=15,color=M_TXT,weight="semibold")
+    # Render the full creator string across compact lines, not merely a truncated credit.
+    words=photo.artist.split(" ");lines=[""]
+    for word in words:
+        line=(lines[-1]+" "+word).strip()
+        if FONTS.get(11,"medium").getlength(line)>450 and lines[-1]:lines.append(word)
+        else:lines[-1]=line
+    for i,line in enumerate(lines[:3]):
+        draw_text(d,(12,258+i*13),_fit_text(line,456,11),size=11,color=M_TXT_SUB)
+    draw_text(d,(12,300),photo.licence+" · zmenšený náhľad",size=11,color=M_MINT)
+    draw_text(d,(468,300),"Ťukni pre návrat",size=11,color=M_TXT_SUB,anchor="ra")
+    hits.append(HitZone(0,0,480,320,"flight_photo_close"))
+
+
+def _photo_card(canvas,photo,f,rt,rx0,rx1,hits):
+    d=ImageDraw.Draw(canvas)
+    badge=f.aircraft_type or f.registration or "LET"
+    draw_text(d,(rx0+12,69),_fit_text(f.call,112,16),size=16,color=M_TXT,weight="semibold")
+    draw_text(d,(rx1-10,74),badge,size=10,color=M_ACCENT,anchor="ra")
+    pic=ImageOps.contain(photo.image,(166,78))
+    canvas.paste(pic,(rx0+(rx1-rx0-pic.width)//2,90+(78-pic.height)//2))
+    d=ImageDraw.Draw(canvas)
+    draw_text(d,(rx0+9,170),_fit_text(photo.label,166,10),size=10,color=M_SUN)
+    short_author=photo.artist.removeprefix("Photograph by ").split(" (",1)[0].strip()
+    licence_width=FONTS.get(9,"medium").getlength(photo.licence)
+    draw_text(d,(rx0+9,183),_fit_text("© "+short_author,max(60,166-licence_width-8),9),size=9,color=M_TXT_SUB)
+    draw_text(d,(rx1-9,183),photo.licence,size=9,color=M_TXT_SUB,anchor="ra")
+    route=(rt.origin+" → "+rt.dest) if rt and rt.found else (f.registration or "Trasa nedostupná")
+    draw_text(d,(rx0+9,195),_fit_text(route,166,11),size=11,color=M_MINT,weight="semibold")
+    alt="Zem" if f.on_ground else f"{f.alt_m/1000:.1f} km"
+    course="—" if f.heading is None else f"{f.heading:03d}°"
+    draw_text(d,(rx0+9,207),_fit_text(f"{alt} · {f.speed_kmh} km/h · {course}",166,10),size=10,color=M_TXT_SUB)
+    hits.append(HitZone(rx0,60,rx1,218,"flight_photo_full",photo.key))
+
+
 def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
     canvas.paste(
         make_ambient_bg(
@@ -161,6 +224,10 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         locked_call = fl.locked_call
         err_msg = fl.error
         auto_cycle = state.auto_cycle
+        full=fl.photos.get(fl.photo_full_key)
+    if full and full.status=="ok" and full.image is not None:
+        _photo_full(canvas,full,hits)
+        return
 
     scx, scy, scope_r = 144, 142, 126
     r1, r2 = int(scope_r / 3), int(scope_r * 2 / 3)
@@ -319,6 +386,10 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
             lbl_cnt += 1
             break
 
+    with state.lock:
+        selected_photo = (state.flights.photos.get(photo_key(aircraft[focus_idx]))
+                          if valid and 0<=focus_idx<len(aircraft) and locked_call==aircraft[focus_idx].call else None)
+    photo_ready=bool(selected_photo and selected_photo.status=="ok" and selected_photo.image is not None)
     # Right Frosted Telemetry Column (x=284..468)
     rx0, rx1 = 284, 468
     draw_glass_surface(canvas, (rx0, 12, rx1, 52), radius=14, fill=(255, 255, 255, 14), border=(255, 255, 255, 24), shadow=False)
@@ -333,7 +404,7 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
             fill=(255, 255, 255, 15), border=(*col, 72),
             tint_top=(*col, 28),
         )
-        hits.append(HitZone(rx0, 60, rx1, 218, "flight_next"))
+        if not photo_ready:hits.append(HitZone(rx0, 60, rx1, 218, "flight_next"))
 
     # Bottom right soft pill actions
     draw_glass_surface(canvas, (rx0, 226, rx0 + 88, 272), radius=14, fill=(*M_ACCENT, 26), border=(*M_ACCENT, 68), shadow=False)
@@ -358,6 +429,9 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
     elif focus_idx < 0 or focus_idx >= len(aircraft):
         draw_text(draw, ((rx0 + rx1) // 2, 130), "Čisté nebo", size=16, color=M_MINT, weight="semibold", anchor="mm")
         draw_text(draw, ((rx0 + rx1) // 2, 154), "Skús zväčšiť dosah", size=11, color=M_TXT_SUB, anchor="mm")
+    elif photo_ready:
+        f=aircraft[focus_idx]
+        _photo_card(canvas,selected_photo,f,get_cached_route(state,f.call),rx0,rx1,hits)
     else:
         f = aircraft[focus_idx]
         col = _flight_alt_color(f)
@@ -375,6 +449,8 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         else:
             draw_text(draw, (rx0 + 14, 102), "Hľadám trasu...", size=11, color=M_TXT_MUTED)
 
+        if selected_photo:
+            draw_text(draw,(rx0+14,130),"Hľadám foto…" if selected_photo.status=="pending" else "Foto nedostupná",size=9,color=M_TXT_MUTED)
         draw_translucent_line(canvas, (rx0 + 12, 138, rx1 - 12, 138), fill=(255, 255, 255, 22), width=1)
         draw = ImageDraw.Draw(canvas)
         alt_str = "Zem" if f.on_ground else (f"{f.alt_m / 1000.0:.1f} km" if f.alt_m >= 1000 else f"{f.alt_m} m")

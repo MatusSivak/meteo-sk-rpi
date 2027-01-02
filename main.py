@@ -298,6 +298,12 @@ def _populate_demo_state(state: AppState) -> None:
         "brent": Quote(87.65, (datetime.date.today()-datetime.timedelta(days=2)).isoformat()),
         "gold": Quote(3250.42, datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()),
     }
+    state.market_history = {
+        key:[Quote(base+amplitude*math.sin(i/15)+amplitude*0.25*math.sin(i/2),
+                   (datetime.date.today()-datetime.timedelta(days=360-i)).isoformat())
+             for i in range(360) if (datetime.date.today()-datetime.timedelta(days=360-i)).weekday()<5]
+        for key,base,amplitude in (("brent",87.65,7.2),("gold",3250.42,435.))
+    }
     state.orbit_names = ["ISS • ukážka","Starlink"]
     state.orbit_data = {"path":[((i*3.85+45)%360-180,51*math.sin(i*math.pi/46)) for i in range(101)],
                         "sun":(0,20),"home":(17.25,48.04),"distance":3344,"height":421,"speed":27581,
