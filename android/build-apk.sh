@@ -23,7 +23,7 @@ fi
 (cd "$work/classes"; zip -q -r "$work/classes.jar" .)
 "$tools/d8" --min-api 26 --lib "$ANDROID_JAR" --output "$work/dex" "$work/classes.jar" "$work/stage/chaquopy_java.jar"
 (cd "$work/dex"; zip -q -j "$work/unsigned.apk" classes*.dex)
-(cd "$work/stage"; zip -q -0 -r "$work/unsigned.apk" lib)
+(cd "$work/stage"; zip -q -r "$work/unsigned.apk" lib)
 "$tools/zipalign" -f -P 16 4 "$work/unsigned.apk" "$work/aligned.apk"
 "$tools/apksigner" sign --ks "$METEO_SIGN_KEYSTORE" --ks-key-alias meteo-sk --ks-pass "file:$METEO_SIGN_PASSWORD_FILE" --out "$out/Meteo-SK.apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$out/Meteo-SK.apk"

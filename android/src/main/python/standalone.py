@@ -17,6 +17,9 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 import certifi
 os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 

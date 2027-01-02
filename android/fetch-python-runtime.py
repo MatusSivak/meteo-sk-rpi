@@ -14,9 +14,9 @@ class Links(html.parser.HTMLParser):
 def url_for(name):
     if not name.startswith("wheels/"):
         filename=pathlib.Path(name).name
-        if filename.startswith("target-"):return maven+"target/3.12.15-0/"+filename
-        artifact=filename.split("-17.2.0")[0]
-        return maven+"runtime/"+artifact+"/17.2.0/"+filename
+        if filename.startswith("target-"):return maven+"target/"+lock["python"]+"-0/"+filename
+        artifact=filename.split("-"+lock["chaquopy"])[0]
+        return maven+"runtime/"+artifact+"/"+lock["chaquopy"]+"/"+filename
     filename=pathlib.Path(name).name
     dist,version,*_=filename.split("-");dist=dist.replace("_","-")
     if "android_" in filename:
@@ -37,5 +37,5 @@ def fetch(entry):
     if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==digest:return
     with urllib.request.urlopen(url_for(name),timeout=120) as r:data=r.read()
     if hashlib.sha256(data).hexdigest()!=digest:raise ValueError("Wrong artifact hash: "+name)
-    path.write_bytes(data);print(name,flush=True)
+    path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);print(name,flush=True)
 with concurrent.futures.ThreadPoolExecutor(5) as pool:list(pool.map(fetch,lock["sha256"].items()))

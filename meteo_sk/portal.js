@@ -1,4 +1,17 @@
 'use strict';
+// Android 10 devices may have an older system WebView. Keep the two
+// operations used by the escaped HTML renderer and display pager available.
+if(typeof String.prototype.replaceAll!=='function'){
+ Object.defineProperty(String.prototype,'replaceAll',{configurable:true,writable:true,value:function(find,value){return String(this).split(String(find)).join(String(value))}});
+}
+if(typeof Element!=='undefined'&&!Element.prototype.replaceChildren){
+ Element.prototype.replaceChildren=function(...nodes){
+  const next=document.createDocumentFragment();
+  for(const node of nodes)next.appendChild(typeof node==='string'?document.createTextNode(node):node);
+  while(this.firstChild)this.removeChild(this.firstChild);
+  this.appendChild(next);
+ };
+}
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscreen');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
