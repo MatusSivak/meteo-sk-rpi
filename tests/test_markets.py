@@ -7,7 +7,7 @@ from unittest.mock import patch
 from meteo_sk import constants as c, portal
 from meteo_sk.config import DisplayConfig
 from meteo_sk.state import AppState
-from meteo_sk.services import markets
+from meteo_sk.services import markets, fuel
 from meteo_sk.ui.renderer import UIController
 from meteo_sk.hardware.touch import TouchEvent
 
@@ -93,7 +93,7 @@ class MarketTests(unittest.TestCase):
 
     def test_native_market_tap_range_cursor_and_back(self):
         s=AppState();today=dt.date.today()
-        s.fuel_data=[(today,1.5,1.6)]
+        s.fuel_data=[(today-dt.timedelta(days=i*7),1.534+i*.002,1.642+i*.001) for i in reversed(range(52))]
         s.market_history={key:[markets.Quote(i+100,(today-dt.timedelta(days=10-i)).isoformat()) for i in range(10)]
                           for key in ("brent","gold")}
         for key in ("brent","gold"):
@@ -104,7 +104,7 @@ class MarketTests(unittest.TestCase):
             hit=next(h for h in ui.hits if h.action==action and (payload is None or h.payload==payload))
             ui.handle_event(TouchEvent("tap",(hit.x0+hit.x1)//2,(hit.y0+hit.y1)//2))
             return ui.render()
-        for key in ("brent","gold"):
+        for key in ("brent","gold","petrol","diesel"):
             tap("market_open",key);self.assertEqual(s.market_selected,key)
             self.assertTrue(any(h.action=="chart_select" and h.payload[0]=="market-"+key for h in ui.hits))
             tap("chart_select")
@@ -115,6 +115,23 @@ class MarketTests(unittest.TestCase):
         d=portal.overview(s,c.VIEW_FUEL,c.DEFAULT_ORDER)
         self.assertEqual(len(d["marketHistory"]["brent"]["points"]),10)
         self.assertEqual(d["marketHistory"]["gold"]["label"],"Denný priemer spotu (Gold API)")
+        for key,index in (("petrol",1),("diesel",2)):
+            chart=d["marketHistory"][key]
+            self.assertEqual(len(chart["points"]),52)
+            self.assertEqual(chart["points"][-1],(today.isoformat(),s.fuel_data[-1][index]))
+            self.assertEqual(chart["decimals"],3)
+            self.assertEqual(chart["unit"],"€/l")
+            self.assertEqual(chart["gap_days"],14)
+
+    def test_weekly_fuel_history_fresh_stale_and_missing(self):
+        rows=[(NOW.date()-dt.timedelta(days=i),1.521,1.453) for i in (371,28,21)]
+        data=fuel.historical_snapshot(rows,now=NOW.timestamp())
+        self.assertEqual(len(data["petrol"]["points"]),2)
+        self.assertEqual(data["petrol"]["points"][-1][1],1.521)
+        self.assertTrue(data["diesel"]["stale"])
+        data=fuel.historical_snapshot([],error="offline",now=NOW.timestamp())
+        self.assertEqual(data["petrol"]["status"],"Nedostupné")
+        self.assertEqual(data["diesel"]["points"],[])
 
     def test_native_renders_and_portal_exposes_market_even_without_fuel(self):
         s=AppState()

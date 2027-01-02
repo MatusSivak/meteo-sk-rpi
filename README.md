@@ -36,7 +36,7 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 15 | **Filmy a seriály** | 48-hour ranking, daily movement, tap for poster, rating, description, streaming providers and trailer QR when available |
 | 16 | **Internet** | Download/upload history from 1 hour to 30 days, latency, jitter, loss and observed outages |
 | 17 | **ISS a satelity** | Day/night world map, orbital tracks, local viewing predictions and selected Starlinks |
-| 18 | **Ceny palív** | Weekly Slovak petrol/diesel, 12/52-week chart and 50 L estimate; Brent oil and gold spot prices |
+| 18 | **Ceny palív** | Weekly Slovak petrol/diesel, 12/52-week chart and 50 L estimate; Brent oil and gold spot prices; tap any of the four prices for its own large 30/90/365-day history chart. |
 | 19 | **Domov** | Local time, weather, internet, traffic to Bratislava, printer, calendar and latest notice |
 | 20 | **Oznamy** | Local inbox for printing, connectivity, weather warnings, nearby lightning and waste reminders |
 | 21 | **Doprava** | SSC road reports and Google Maps QR codes for Hamuliakovo, Bratislava, Šamorín and Rovinka. Outbound OSRM times from Hamuliakovo including two routes to Rovinka (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Optional TomTom traffic, budget and weekday departure planner |

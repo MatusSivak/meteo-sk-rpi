@@ -685,7 +685,7 @@ class UIController:
             with self.state.lock:
                 s=self.state
                 if s.view_id!=VIEW_FUEL:return True
-                if action=="market_open" and payload in ("brent","gold"):
+                if action=="market_open" and payload in ("brent","gold","petrol","diesel"):
                     s.market_selected=payload
                     s.chart_selection.pop("market-"+payload,None)
                 elif action=="market_back":

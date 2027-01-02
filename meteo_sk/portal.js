@@ -183,7 +183,7 @@ function chart(points,color='#68e3cb',mini=false,opts=null){
  const graph=h`<svg class="chart ${opts?'interactive-chart':''}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="${opts?.stretch?'none':'xMidYMid meet'}" role="img"
  ${opts?h`data-chart="${opts.key}"`:''} aria-label="Minimum ${num(low)}, maximum ${num(high)}">
  <path d="M0 5H${width}M0 ${height/2}H${width}M0 ${height-5}H${width}" stroke="#3b5068" fill="none"/>
- ${opts?.axis?[high,(high+low)/2,low].map((v,i)=>h`<text x="${width-4}" y="${[13,height/2-3,height-8][i]}" font-size="9" fill="#b5c3d6" text-anchor="end">${num(v,v>500?0:1)}</text>`):''}
+ ${opts?.axis?[high,(high+low)/2,low].map((v,i)=>h`<text x="${width-4}" y="${[13,height/2-3,height-8][i]}" font-size="9" fill="#b5c3d6" text-anchor="end">${num(v,opts.decimals===3?3:v>500?0:1)}</text>`):''}
  <path d="${path}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
  ${points.length===1&&points[0]!=null?h`<circle cx="0" cy="${yOf(points[0])}" r="3" fill="${color}"/>`:''}
  ${selected!=null?h`<path d="M${px} 0V${height}" stroke="#dceeff" stroke-dasharray="4 3" fill="none"/>
@@ -412,7 +412,8 @@ function internet(d){
 }
 
 function marketDetail(d){
- const q=d.markets.find(x=>x.id===marketFocus),m=d.marketHistory?.[marketFocus];
+ const m=d.marketHistory?.[marketFocus],q=(d.markets||[]).find(x=>x.id===marketFocus)||m;
+ const decimals=m?.decimals||2, color=({brent:colors[16],gold:"#ffce73",petrol:"#63e1dd",diesel:"#68baff"})[marketFocus];
  if(!q||!m)return h`<button data-market-back>‹ Palivá</button>${empty('História sa načítava…')}`;
  const cutoff=(Math.floor(d.at/86400)-marketDays)*86400000;
  const pts=m.points.filter(p=>Date.parse(p[0]+'T00:00:00Z')>=cutoff);
@@ -422,21 +423,26 @@ function marketDetail(d){
  const value=selected==null?null:pts[selected][1];
  const plotWidth=Math.max(240,window.innerWidth-48),plotHeight=Math.max(100,window.innerHeight-210);
  return h`<section class="market-detail-stage"><div class="market-chart-head"><button data-market-back aria-label="Späť na palivá">‹ Palivá</button><div class="grow"><h2>${q.name}</h2><small>${m.label}</small></div>
- <div class="right"><strong>${num(value,2)} ${q.unit}</strong><small>${selected==null?'—':short(pts[selected][0])}</small></div></div>
+ <div class="right"><strong>${num(value,decimals)} ${q.unit}</strong><small>${selected==null?'—':short(pts[selected][0])}</small></div></div>
  <div class="tab market-ranges">${[30,90,365].map(n=>h`<button data-market-range="${n}" aria-pressed="${marketDays===n}" class="${marketDays===n?'on':''}">${n===365?'1 rok':n+' dní'}</button>`)}</div>
- ${pts.length?panel(h`${chart(pts.map(p=>p[1]),marketFocus==='brent'?colors[16]:'#ffce73',false,{key,labels:pts.map(p=>p[0]),unit:q.unit,decimals:2,positions,width:plotWidth,height:plotHeight,stretch:true,axis:true,breaks:stamps.map((t,i)=>i>0&&t-stamps[i-1]>7*86400000)})}
+ ${pts.length?panel(h`${chart(pts.map(p=>p[1]),color,false,{key,labels:pts.map(p=>p[0]),unit:q.unit,decimals,positions,width:plotWidth,height:plotHeight,stretch:true,axis:true,breaks:stamps.map((t,i)=>i>0&&t-stamps[i-1]>(m.gap_days||7)*86400000)})}
  <div class="between note"><time>${pts[0][0]}</time><span>${pts.length} údajov</span><time>${pts[pts.length-1][0]}</time></div>`):empty(m.status==='Načítavam…'?m.status:'V tomto období zatiaľ nie sú údaje.')}
  ${note(h`${href(m.source_url,m.source)} · ${m.status} · Orientačné ceny`)}</section>`;
 }
 function fuel(d){
- if(marketFocus&&!standaloneMode())return marketDetail(d);
- const markets=!standaloneMode()&&(d.markets||[]).length?h`<div class="market-summary stats">
- ${d.markets.map(q=>h`<button class="stat market-mini" data-market-focus="${q.id}" aria-label="Graf: ${q.name}"><span class="label">${q.name} ›</span><b>${num(q.value,2)} <small>${q.unit}</small></b><small>${q.source} · ${q.stamp||q.status}${q.stale?' · Staršie údaje':''}</small></button>`)}
- </div>`:'';
- if(!d.fuel.length)return h`${markets}${empty('Ceny palív zatiaľ nie sú dostupné.')}`;
+ if(marketFocus&&(!standaloneMode()||['petrol','diesel'].includes(marketFocus)))return marketDetail(d);
+ const fuels=['petrol','diesel'].map((id,i)=>{
+  const m=d.marketHistory?.[id],latest=d.fuel[d.fuel.length-1];
+  return {id,name:i===0?'Benzín 95':'Nafta',unit:'€/l',value:latest?.[i+1],decimals:3,source:'Týždenný priemer',stamp:latest?short(latest[0]):'',status:m?.status||'Načítavam…',stale:m?.stale};
+ });
+ const quotes=[...fuels,...(standaloneMode()?[]:(d.markets||[]))];
+ const marketCards=h`<div class="market-summary stats">
+ ${quotes.map(q=>h`<button class="stat market-mini" data-market-focus="${q.id}" aria-label="Graf: ${q.name}"><span class="label">${q.name} ›</span><b>${num(q.value,q.decimals||2)} <small>${q.unit}</small></b><small>${q.source} · ${q.stamp||q.status}${q.stale?' · Staršie údaje':''}</small></button>`)}
+ </div>`;
+ if(!d.fuel.length)return h`${marketCards}${empty('Ceny palív zatiaľ nie sú dostupné.')}`;
  const rows=d.fuel.slice(tab?-52:-12),last=rows[rows.length-1],prev=rows[rows.length-2];
- return h`${markets}${tabs(['12 týždňov','52 týždňov'])}
- ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2><div class="big">${num(last[i],3)} €/l</div>
+ return h`${marketCards}${tabs(['12 týždňov','52 týždňov'])}
+ ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2>
  ${chart(rows.map(x=>x[i]),colors[i===1?18:21],false,{key:"fuel",labels:rows.map(x=>short(x[0])),unit:"€/l",decimals:3})}
  ${row('50 litrov',prev?'Týždenná zmena '+num((last[i]-prev[i])*100,2)+' centov/l':'',num(last[i]*50,2)+' €')}`))}
  ${note('Slovenský priemer · '+short(last[0])+' · Oil Bulletin / fuel-prices.eu')}`;

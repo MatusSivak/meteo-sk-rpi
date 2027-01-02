@@ -1,11 +1,29 @@
 """Weekly national averages, EUR/litre, from the EU Oil Bulletin series."""
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import json
 from urllib.request import urlopen
 from http.client import HTTPException
 
 URL = "https://www.fuel-prices.eu/_ci/cache/history_SK.json"
+DETAILS = {"petrol": ("Benzín 95", 1), "diesel": ("Nafta", 2)}
+
+
+def historical_snapshot(rows, error="", demo=False, now=None):
+    """Actual weekly observations, with the same chart DTO as commodities."""
+    today = date.today() if now is None else datetime.fromtimestamp(now, timezone.utc).date()
+    result = {}
+    for key, (name, index) in DETAILS.items():
+        points = [(row[0].isoformat(), row[index]) for row in rows
+                  if today - timedelta(days=365) <= row[0] <= today]
+        stale = bool(error) or bool(points and (today-date.fromisoformat(points[-1][0])).days > 16)
+        status = ("Ukážka" if demo and points else "Staršie údaje" if stale and points
+                  else "Týždenný priemer" if points else "Nedostupné" if error else "Načítavam…")
+        result[key] = dict(name=name, points=points, source="Oil Bulletin / fuel-prices.eu",
+                           source_url=URL,
+                           label="Slovensko · týždenný priemer", stale=stale, status=status,
+                           unit="€/l", decimals=3, gap_days=14)
+    return result
 
 
 def prices():

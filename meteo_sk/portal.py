@@ -25,7 +25,7 @@ from .services.frame import STORAGE_ERRORS
 from .services.waste import yard_hours
 from .services.flights import get_cached_route, observed_track, prediction
 from .services import flight_photos
-from .services import markets
+from .services import markets, fuel
 
 
 def strict_json(value):
@@ -195,6 +195,7 @@ def overview(s, view, enabled, hours=24):
         data["fuel"] = [(day.isoformat(), petrol, diesel) for day, petrol, diesel in s.fuel_data]
         data["markets"] = markets.snapshot(s.market_prices, s.market_errors, s.demo, now)
         data["marketHistory"] = markets.historical_snapshot(s.market_history,s.market_history_errors,s.demo,now)
+        data["marketHistory"].update(fuel.historical_snapshot(s.fuel_data,s.fuel_error,s.demo,now))
     if view == c.VIEW_FLIGHTS:
         f = s.flights
         data["range"] = c.FLIGHT_RANGES_KM[f.range_idx % 3]

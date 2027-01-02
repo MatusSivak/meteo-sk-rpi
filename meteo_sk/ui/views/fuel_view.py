@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from PIL import ImageDraw
 from ...constants import VIEW_FUEL
 from ..charting import select_index, select_zone, cursor_line, cursor_point, empty_chart, readable
-from ...services import markets
+from ...services import markets, fuel
 from ..theme import (
     HitZone,
     M_TXT,
@@ -18,20 +18,22 @@ from ..theme import (
 )
 
 
-def price_num(value):
-    return "—" if value is None else f"{value:,.2f}".replace(",", " ").replace(".", ",")
+def price_num(value, decimals=2):
+    return "—" if value is None else f"{value:,.{decimals}f}".replace(",", " ").replace(".", ",")
 
 
 def render_market(canvas,state,hits,key,history,days,cursor,auto):
-    color=M_ACCENT if key=="brent" else M_AMBER
+    color={"brent":M_ACCENT,"gold":M_AMBER,"petrol":M_MINT,"diesel":M_ACCENT}[key]
     d=ImageDraw.Draw(canvas)
     spec=history[key]
+    decimals=spec.get("decimals",2)
+    name=spec.get("name") or markets.SOURCES[key][0]
     stamp=date.today()-timedelta(days=days)
     points=[(date.fromisoformat(day),v) for day,v in spec["points"] if date.fromisoformat(day)>=stamp]
     draw_glass_surface(canvas,(9,5,63,48),radius=10,fill=(*color,25),border=(*color,60),shadow=False)
     draw_text(d,(36,26),"‹ Späť",12,M_TXT,"semibold","mm")
     hits.append(HitZone(9,4,64,49,"market_back"))
-    draw_text(d,(75,18),markets.SOURCES[key][0],20,color,"display_semibold","lm")
+    draw_text(d,(75,18),name,20,color,"display_semibold","lm")
     draw_text(d,(75,39),spec["label"] if spec["status"]!="Ukážka" else "Ukážka · "+spec["label"],11,M_TXT_SUB,"medium","lm")
     if points:
         first,last=points[0][0],points[-1][0]
@@ -39,7 +41,7 @@ def render_market(canvas,state,hits,key,history,days,cursor,auto):
         positions=[(day-first).days/max(1,(last-first).days) for day,_ in points]
         chosen=len(points)-1 if cursor is None else min(range(len(points)),key=lambda i:abs(positions[i]-cursor))
         selected,value=points[chosen]
-        draw_text(d,(468,17),price_num(value)+" "+spec["unit"],19,M_TXT,"semibold","rm")
+        draw_text(d,(468,17),price_num(value,decimals)+" "+spec["unit"],19,M_TXT,"semibold","rm")
         draw_text(d,(468,39),selected.strftime("%d.%m.%Y"),12,M_TXT_SUB,"medium","rm")
         lo,hi=min(v for _,v in points),max(v for _,v in points)
         pad=max((hi-lo)*.05,abs(hi)*.001,.01);lo-=pad;hi+=pad
@@ -48,12 +50,12 @@ def render_market(canvas,state,hits,key,history,days,cursor,auto):
             y=top+(bottom-top)*k/4
             d.line((left,y,right,y),fill=(45,65,84),width=1)
             tick=hi-(hi-lo)*k/4
-            draw_text(d,(left-6,y),f"{tick:,.0f}" if hi>=500 else f"{tick:.1f}",11,M_TXT_SUB,"medium","rm")
+            draw_text(d,(left-6,y),f"{tick:.3f}" if decimals==3 else f"{tick:,.0f}" if hi>=500 else f"{tick:.1f}",11,M_TXT_SUB,"medium","rm")
         xy=[(left+(right-left)*f,yy(v)) for f,(_,v) in zip(positions,points)]
         # Weekends and holidays retain their true elapsed time. Do not join
         # periods with more than a week of absent observations.
         for j in range(1,len(xy)):
-            if (points[j][0]-points[j-1][0]).days<=7:
+            if (points[j][0]-points[j-1][0]).days<=spec.get("gap_days",7):
                 d.line((xy[j-1],xy[j]),fill=color,width=2)
         if len(xy)==1:
             cursor_point(d,*xy[0],color)
@@ -65,7 +67,7 @@ def render_market(canvas,state,hits,key,history,days,cursor,auto):
     else:
         empty_chart(canvas,"História zatiaľ nie je dostupná",spec["status"],spec["stale"],box=(12,58,468,252))
     draw_text(d,(12,270),spec["source"],12,M_TXT_SUB,"medium","lm")
-    draw_text(d,(468,270),spec["status"] if spec["stale"] or spec["status"]=="Ukážka" else "USD · orientačné ceny",11,
+    draw_text(d,(468,270),spec["status"] if spec["stale"] or spec["status"]=="Ukážka" else ("EUR/l · týždenný priemer" if decimals==3 else "USD · orientačné ceny"),11,
               M_AMBER if spec["stale"] else M_TXT_SUB,"medium","rm")
     label={30:"30 dní",90:"90 dní",365:"1 rok"}[days]
     draw_modern_dock(canvas,VIEW_FUEL,auto,hits,label+" ›","market_range",color)
@@ -81,13 +83,15 @@ def render_fuel(canvas, state, hits):
         cursor = state.chart_selection.get("fuel")
         quotes = markets.snapshot(state.market_prices,state.market_errors,state.demo)
         selected=state.market_selected
-        history=markets.historical_snapshot(state.market_history,state.market_history_errors,state.demo) if selected else None
+        history=markets.historical_snapshot(state.market_history,state.market_history_errors,state.demo) if selected else {}
+        if selected in fuel.DETAILS:
+            history.update(fuel.historical_snapshot(state.fuel_data,state.fuel_error,state.demo))
         days=state.market_days
         market_cursor=state.chart_selection.get("market-"+selected) if selected else None
     canvas.paste(
         make_ambient_bg("fuel", glows=((65, 45, 250, (15, 111, 92), 90), (405, 102, 235, (34, 96, 182), 78)))
     )
-    if selected in markets.HISTORY_SOURCES:
+    if selected in history:
         render_market(canvas,state,hits,selected,history,days,market_cursor,auto)
         return
     d = ImageDraw.Draw(canvas)
@@ -106,8 +110,13 @@ def render_fuel(canvas, state, hits):
             draw_text(d,(x+176,137),"!",12,M_AMBER,"bold","mm")
         hits.append(HitZone(x,106,x+224,151,"market_open",quote["id"]))
     if not rows:
-        empty_chart(canvas, "Ceny palív nedostupné" if err else "Načítavam ceny palív…", err, bool(err),
-                    box=(12, 47, 468, 106))
+        for i,(key,(name,_)) in enumerate(fuel.DETAILS.items()):
+            x=12+i*232
+            color=M_MINT if i==0 else M_ACCENT
+            draw_glass_surface(canvas,(x,47,x+224,106),radius=13,fill=(*color,22),border=(*color,58),shadow=False)
+            draw_text(d,(x+12,59),name+" ›",13,color,"semibold","lm")
+            draw_text(d,(x+12,85),"Nedostupné" if err else "Načítavam…",14,M_TXT_SUB,"medium","lm")
+            hits.append(HitZone(x,47,x+224,106,"market_open",key))
         draw_text(d, (240, 218), "Graf palív zatiaľ nie je dostupný", 12, M_TXT_SUB, "medium", "mm")
     else:
         latest = rows[-1][0]
@@ -131,7 +140,7 @@ def render_fuel(canvas, state, hits):
             draw_glass_surface(
                 canvas, (x, 47, x + 224, 106), radius=13, fill=(*color, 22), border=(*color, 58), shadow=False
             )
-            draw_text(d, (x + 12, 59), name, 13, color, "semibold", "lm")
+            draw_text(d, (x + 12, 59), name+" ›", 13, color, "semibold", "lm")
             draw_text(
                 d,
                 (x + 210, 59),
@@ -152,6 +161,7 @@ def render_fuel(canvas, state, hits):
                 "medium",
                 "rm",
             )
+            hits.append(HitZone(x,47,x+224,106,"market_open","petrol" if j==1 else "diesel"))
             points = [
                 (54 + 407 * k / max(1, len(rows) - 1), 233 - 68 * (r[j] - lo) / (hi - lo))
                 for k, r in enumerate(rows)
