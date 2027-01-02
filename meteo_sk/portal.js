@@ -4,7 +4,8 @@ const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscree
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
 let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
-const displayMode=()=>typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode();
+const displayMode=()=>document.body?.dataset?.packagedDisplay==='1'||(typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode());
+const standaloneMode=()=>typeof window.MeteoNative?.standaloneMode==='function'&&window.MeteoNative.standaloneMode();
 const landscapeMode=()=>displayMode()&&(window.innerWidth||0)>(window.innerHeight||0);
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
@@ -372,7 +373,7 @@ function camera(d){
 }
 function spotify(d){
  const s=d.music;
- if(!s.active)return empty(s.configured?'Čakám na aktívny prehrávač Spotify.':'Najprv pripoj Spotify na Pi.');
+ if(!s.active)return empty(s.configured?'Čakám na aktívny prehrávač Spotify.':(standaloneMode()?'Pripoj Spotify v nastaveniach aplikácie.':'Najprv pripoj Spotify na Pi.'));
  return panel(h`${s.cover?media(6,'Obal albumu',s.track,'cover'):''}<h2>${s.track}</h2><small>${s.artist} · ${s.album}</small>
  <progress max="${s.duration_ms||1}" value="${s.progress_ms}"></progress>
  <div class="between"><small>${fmtSec(s.progress_ms/1000)}</small><small>${fmtSec(s.duration_ms/1000)}</small></div>
@@ -437,7 +438,7 @@ function chess(d){
  <p class="chess-message ${p.wrong!=null?'wrong-text':''}" role="status">${p.message}</p>
  ${p.promotions.length?h`<div class="chess-promote">${p.promotions.map(x=>h`<button data-chess="promote" data-value="${x}" aria-label="Premeniť na ${chessPiece[x]}">${chessGlyph[x]}</button>`)}</div>`:p.done?'':h`<div class="actions"><button data-chess="hint" ${chessBusy?'disabled':''}>Nápoveda</button><button data-chess="reveal" ${chessBusy?'disabled':''}>Ukáž ťah</button></div>`}
  <div class="actions"><button data-chess="reset" ${chessBusy?'disabled':''}>Skús znova</button></div>
- ${p.error?note(p.error):note('Riešenie sa synchronizuje s displejom Pi.')}</div></div></div>`;
+ ${p.error?note(p.error):note(standaloneMode()?'Riešenie sa ukladá lokálne.':'Riešenie sa synchronizuje s displejom Pi.')}</div></div></div>`;
 }
 async function chessAction(kind,value){
  if(chessBusy||!data?.chess?.available)return;
@@ -465,7 +466,7 @@ function sokoban(d){
  <progress value="${p.placed}" max="${p.total}"></progress><p class="chess-message" role="status">${p.message}</p>
  <div class="soko-controls">${btn('Späť','undo','',!p.undo)}${btn('↑','move','u',p.done)}${btn('Znova','reset')}${btn('←','move','l',p.done)}${btn('↓','move','d',p.done)}${btn('→','move','r',p.done)}</div>
  <p class="soko-record">Séria: <b>${p.streak}</b> dní · Vyriešené: <b>${p.solved}</b></p>
- ${note(p.storage_error?'Úložisko nedostupné: záznam sa nemusí uložiť.':'Ťukni na voľné pole, presuň debnu šípkami. Hra sa synchronizuje s displejom Pi.')}</div></div>`;
+ ${note(p.storage_error?'Úložisko nedostupné: záznam sa nemusí uložiť.':(standaloneMode()?'Ťukni na voľné pole, presuň debnu šípkami. Hra sa ukladá lokálne.':'Ťukni na voľné pole, presuň debnu šípkami. Hra sa synchronizuje s displejom Pi.'))}</div></div>`;
 }
 async function sokoAction(kind,value){
  if(sokoBusy||view!==27||!data?.sokoban)return;
@@ -488,7 +489,7 @@ function timelapse(d){
  return h`<div class="panel tl-summary"><div class="between"><div><h2>Automatický časozber</h2><small>Len počas tlače · podľa vrstvy, záloha 30 s</small></div><button data-tl-toggle="${p.enabled?'off':'on'}" class="${p.enabled?'primary':''}" ${!p.available?'disabled':''}>${p.enabled?'Vypnúť':'Zapnúť'}</button></div>
  <p class="tl-status" role="status">${p.status}</p>${active?h`<div class="between"><b>${active.name}</b><small> ${active.frames} snímok · ${active.capture_mode==='layer'?'Vrstva '+(active.last_layer??'—')+(active.total_layers?'/'+active.total_layers:''):active.capture_mode==='final'?'Záverečný záber':'Časový režim'} · ${tlResolution(active)}</small></div>`:''}
  <progress max="${p.limit}" value="${p.used}"></progress><small>${num(p.used/1048576,0)} / ${num(p.limit/1048576,0)} MB · ${p.jobs.length}/30 záznamov</small>
- ${note('Snímky pri zmene vrstvy, ak ju tlačiareň hlási; pri rýchlych vrstvách môže kamera niektoré preskočiť. Výsledok približne 15–30 s (pri krátkej tlači menej), posledný záber 2 s. Natívne rozlíšenie bez zväčšovania. Pre Xiaomi C100 sa skúsi 2K režim; nižší zdroj uprav v Nastaveniach → API kľúče (HD URL). Záznamy zostávajú v Pi. Pri plnom úložisku sa nahrávanie zastaví.')}</div>
+ ${note('Snímky pri zmene vrstvy, ak ju tlačiareň hlási; pri rýchlych vrstvách môže kamera niektoré preskočiť. Výsledok približne 15–30 s (pri krátkej tlači menej), posledný záber 2 s. Natívne rozlíšenie bez zväčšovania. Pre Xiaomi C100 sa skúsi 2K režim; nižší zdroj uprav v Nastaveniach → API kľúče (HD URL). Záznamy zostávajú v zariadení. Pri plnom úložisku sa nahrávanie zastaví.')}</div>
  ${p.jobs.length?h`<div class="tl-list">${p.jobs.map(j=>h`<div class="panel tl-card">
  <div class="tl-preview">${j.frames?h`<img loading="lazy" src="${tlMedia(j.id,'poster')}" alt="Posledná snímka výtlačku">`:h`<span>▶</span>`}${j.state==='done'?h`<button data-tl-watch="${j.id}" aria-label="Prehrať ${j.name}">▶</button>`:''}</div>
  <div><h3>${j.name}</h3><small>${day(j.start)} ${date(j.start)} · ${j.frames} snímok${tlLayers(j)} · ${tlLength(j)} · ${tlResolution(j)}</small>
@@ -614,7 +615,7 @@ function render(d){
  switch(view){
  case 19:return landscapeMode()?displayHome(d):home(d);
  case 2:case 8:case 9:case 10:case 11:return forecast(d);
- case 0:case 1:return camera(d);
+ case 0:case 1:return d.localHint?h`${camera(d)}${note(d.localHint)}`:camera(d);
  case 3:return d.events.length?panel(listEvents(d.events)):empty(d.calendarReady?'Žiadne nadchádzajúce udalosti.':'Kalendár zatiaľ nie je pripojený.');
  case 4:return flights(d);
  case 5:return d.plugs.length?panel(d.plugs.map(p=>row(p.name,p.online?p.model:'Offline',
@@ -641,8 +642,8 @@ function render(d){
  case 25:return games(d);
  case 26:return chess(d);
  case 27:return sokoban(d);
- case 28:return timelapse(d);
- case 29:return lan(d);
+ case 28:return h`${timelapse(d)}${d.localHint?note(d.localHint):''}`;
+ case 29:return d.localHint?empty(d.localHint):lan(d);
  case 30:return comics(d);
  default:return apps();
  }
@@ -659,12 +660,12 @@ function apiError(status,raw){
  if(status===409)return Error('Údaje sa zmenili. Skús znova.');
  if(status===401)return Error('Prihlás sa znova.');
  if(status===503&&raw){try{const x=JSON.parse(raw);if(typeof x.error==='string'&&x.error.length<=200)return Error(x.error)}catch(e){}}
- return Error('Pi vrátil chybu HTTP '+status+'.');
+ return Error((standaloneMode()?'Lokálny zdroj':'Pi')+' vrátil chybu '+status+'.');
 }
 window.meteoNativeResponse=(seq,status,raw)=>{
  const pending=nativePending.get(seq);if(!pending)return;
  pending.finish();
- if(status>=200&&status<300){try{pending.resolve(JSON.parse(raw||'{}'))}catch(e){pending.reject(Error('Pi vrátil neplatné údaje.'))}}
+ if(status>=200&&status<300){try{pending.resolve(JSON.parse(raw||'{}'))}catch(e){pending.reject(Error('Zdroj vrátil neplatné údaje.'))}}
  else pending.reject(apiError(status,raw));
 };
 function nativeRequest(url,body,signal){
@@ -673,10 +674,10 @@ function nativeRequest(url,body,signal){
   if(signal?.aborted){reject(new DOMException('Prerušené','AbortError'));return}
   const finish=()=>{nativePending.delete(seq);clearTimeout(timer);signal?.removeEventListener('abort',abort)};
   const abort=()=>{finish();reject(new DOMException('Prerušené','AbortError'))};
-  const timer=setTimeout(()=>{finish();reject(Error('Pi neodpovedá v časovom limite.'))},25000);
+  const timer=setTimeout(()=>{finish();reject(Error('Zdroj neodpovedá v časovom limite.'))},25000);
   nativePending.set(seq,{resolve,reject,finish});signal?.addEventListener('abort',abort,{once:true});
   try{if(body)window.MeteoNative.post(seq,'/api/'+url,JSON.stringify(body));else window.MeteoNative.get(seq,'/api/'+url)}
-  catch(e){finish();reject(Error('Komunikácia aplikácie s Pi zlyhala.'))}
+  catch(e){finish();reject(Error('Načítanie dát zlyhalo.'))}
  });
 }
 const nativeGet=()=>typeof window.MeteoNative?.get==='function';
@@ -686,7 +687,7 @@ async function api(url,body,signal){
   headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(body)}:{})});
  if(res.status===401){location.replace('/?portal=1'+location.hash);throw Error('Prihlás sa znova.')}
  if(!res.ok)throw apiError(res.status);
- try{return await res.json()}catch(e){throw Error('Pi vrátil neplatné údaje.')}
+ try{return await res.json()}catch(e){throw Error('Zdroj vrátil neplatné údaje.')}
 }
 function connectionStatus(text=''){
  const offline=$('#offline');offline.hidden=!text;
@@ -851,7 +852,7 @@ function shell(){
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${kiosk?h`<span id="display-freshness"></span><span id="display-pager" class="display-pager" hidden></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Správa displeja">${icon(32)}</a></div>`.value;
+ <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Nastavenia aplikácie">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -903,8 +904,8 @@ async function refresh(){
   if(!comicReading&&!$('#volume:active')&&!$('input[type=range]:active')&&!dialog.open)paint();
  }catch(err){
   if(job!==request)return;
-  connectionStatus(received?'Údaje z Pi prišli, ale obrazovku sa nepodarilo vykresliť.':
-   (err.name==='AbortError'?'Pi neodpovedá v časovom limite.':err instanceof TypeError?'Spojenie s Pi zlyhalo.':err.message||'Načítanie údajov zlyhalo.')+' Obnovujem…');
+  connectionStatus(received?'Údaje prišli, ale obrazovku sa nepodarilo vykresliť.':
+   (err.name==='AbortError'?'Zdroj neodpovedá v časovom limite.':err instanceof TypeError?(standaloneMode()?'Načítavanie dát zlyhalo.':'Spojenie s Pi zlyhalo.'):err.message||'Načítanie údajov zlyhalo.')+' Obnovujem…');
   if(!received&&(view===0||view===1)&&data?.camera){
    data.freshness={text:'Prerušené spojenie',tone:'warning'};
    try{paint()}catch(e){}
@@ -927,7 +928,7 @@ function navigate(){
  const target=issue?30:location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
  view=has(target)?target:APPS;
  if(displayMode()&&typeof window.MeteoNative?.rememberView==='function')window.MeteoNative.rememberView(issue?location.hash:'#'+view);
- cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
+ cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=standaloneMode()&&view===15;
  data=null;displayPages=[];displayPage=0;displayPageKey='';tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);content.scrollTop=0;
  if(view===APPS){data={};connectionStatus();paint();return}
@@ -1044,7 +1045,7 @@ content.onclick=e=>{
  else if(a.comicFull!=null){openComicFull();return}
  else if(a.comicId!=null){if(a.comicId)comicId=a.comicId;paint();return}
  else if(a.lanToggle!=null){
-  if(a.lanToggle==='on'&&!confirm('Zapnúť lokálny radar len vo vlastnej domácej sieti? Odošle jeden ping na každú adresu približne každých 5 minút. Údaje zostanú v Pi.'))return;
+  if(a.lanToggle==='on'&&!confirm('Zapnúť lokálny radar len vo vlastnej domácej sieti? Kontroluje dostupnosť približne každých 5 minút. Údaje zostanú '+(standaloneMode()?'v mobile.':'v Pi.')))return;
   return lanAction({action:'enable',enabled:a.lanToggle==='on'});
  }
  else if(a.lanScan!=null)return lanAction({action:'scan'});

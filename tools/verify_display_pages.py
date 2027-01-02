@@ -1,6 +1,6 @@
 """Optional browser regression: pip install playwright; set CHROME_EXECUTABLE
 to a working Chromium/Chrome. Uses synthetic fixtures and no external network."""
-import io, pathlib, os, sys
+import io, pathlib, os, sys, zipfile
 from collections import Counter
 from PIL import Image,ImageDraw
 from playwright.sync_api import sync_playwright
@@ -23,7 +23,13 @@ for i in range(0,5):
 f['20']['notices']*=10
 img=Image.new('RGB',(800,480),'#32445b');ImageDraw.Draw(img).text((40,200),'UKAZKOVE DATA',fill='white')
 out=io.BytesIO();img.save(out,'JPEG');jpeg=out.getvalue()
-html=(repo/'meteo_sk/portal.html').read_text();js=(repo/'meteo_sk/portal.js').read_text().rsplit('start();',1)[0]
+if os.environ.get('METEO_APK'):
+    with zipfile.ZipFile(os.environ['METEO_APK']) as apk:
+        html=apk.read('assets/dashboard/portal.html').decode()
+        js=apk.read('assets/dashboard/portal.js').decode().rsplit('start();',1)[0]
+else:
+    html=(repo/'meteo_sk/portal.html').read_text()
+    js=(repo/'meteo_sk/portal.js').read_text().rsplit('start();',1)[0]
 exe=os.environ.get('CHROME_EXECUTABLE')
 preview=os.environ.get('METEO_PREVIEW_DIR')
 if preview:pathlib.Path(preview).mkdir(parents=True,exist_ok=True)
