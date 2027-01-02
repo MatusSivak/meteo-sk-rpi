@@ -278,6 +278,13 @@ def command(s, view, data):
         ident=data.get("id")
         if type(ident) is not int or not boardgames.request(s,ident):
             raise web.HTTPNotFound()
+    elif view == c.VIEW_INBOX and action == "read_comic":
+        ident = data.get("id")
+        found = [n for n in s.notices if n.target == c.VIEW_COMICS and n.comic_id == ident and ident is not None]
+        if not found:
+            raise web.HTTPNotFound()
+        for notice in found:
+            notice.unread = False
     elif view == c.VIEW_INBOX and action == "read":
         for notice in s.notices:
             notice.unread = False

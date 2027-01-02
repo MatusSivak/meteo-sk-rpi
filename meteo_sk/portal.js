@@ -64,6 +64,8 @@ const empty=message=>panel(h`<div class="empty-state" role="status">${message||'
 const head=(name,id)=>h`<div class="head"><h2>${name}</h2>${has(id)?h`<a href="#${id}">Všetko ›</a>`:''}</div>`;
 const row=(title,sub,value='',id=null)=>h`<div class="row">${id==null?'':tile(id)}<div class="grow"><strong>${title}</strong><small>${sub}</small></div><div class="right">${value}</div></div>`;
 const link=(v,body)=>has(v)?h`<a href="#${v}">${body}</a>`:body;
+const noticeLink=(x,body)=>x.target===30&&has(30)&&Number.isInteger(x.comic_source)&&x.comic_source>=0&&x.comic_source<5&&/^[a-f0-9]{20}$/.test(x.comic_id||'')
+ ?h`<a href="#30/${x.comic_source}/${x.comic_id}" data-comic-notice="${x.comic_id}">${body}</a>`:link(x.target,body);
 const href=(url,body)=>/^https:\/\/[^/]+\/./i.test(url)?h`<a href="${url}" target="_blank" rel="noopener noreferrer">${body}</a>`:body;
 const cards=(list,msg)=>list.length?panel(list.map(x=>href(x.link,row(x.title,x.body,h`<span class="rating">${x.tag}</span>`)))):empty(msg);
 const stat=(id,label,value,meta,plot='')=>h`<a class="stat" href="#${id}"><div class="label">${icon(id,16,colors[id])}${label}</div><b>${value}</b><small>${meta}</small>${plot}</a>`;
@@ -602,7 +604,7 @@ function render(d){
  return h`${media(17,d.sat,d.at)}${head(d.sat)}${panel([row('Výška','',num(o.height)+' km'),row('Rýchlosť','',num(o.speed)+' km/h'),row('Vzdialenosť','',num(o.distance)+' km'),o.pass?row('Najbližší viditeľný prelet',fmtSec(o.pass[1])+' min · '+o.pass[2]+'°',day(o.pass[0])+' '+date(o.pass[0])):note('Bez viditeľného preletu v najbližších dňoch.')])}`;
  }
  case 18:return fuel(d);
- case 20:return d.notices.length?h`${panel(d.notices.map(x=>link(x.target,row(x.title,x.body,h`<small>${x.unread?'● ':''}${date(x.at)}</small>`,x.target))))}
+ case 20:return d.notices.length?h`${panel(d.notices.map(x=>noticeLink(x,row(x.title,x.body,h`<small>${x.unread?'● ':''}${date(x.at)}</small>`,x.target))))}
  <div class="actions">${action('read','Označiť všetky ako prečítané')}</div>`:empty('Žiadne nové oznamy.');
  case 21:return traffic(d);
  case 22:return h`${tabs(['Premiéry','Práve v kinách'])}${cards(d.releases[tab])}${note('Program kín CINEMAX')}`;
@@ -699,9 +701,10 @@ function navigate(){
  closeComicFull(0,false);
  clearTimeout(timer);request?.abort();request=null;
  if(dialog.open)dialog.close();
- const target=location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
+ const issue=/^#30\/([0-4])\/([a-f0-9]{20})$/.exec(location.hash);
+ const target=issue?30:location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
  view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
- data=null;tab=view===16?2:0;radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
+ data=null;tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);
  if(view===APPS){data={};$('#offline').hidden=true;paint();return}
  content.innerHTML=note('Načítavam…').value;
@@ -777,6 +780,8 @@ content.onchange=e=>{
  }
 };
 content.onclick=e=>{
+ const notice=e.target.closest('[data-comic-notice]');
+ if(notice&&view===20){api('portal/20',{action:'read_comic',id:notice.dataset.comicNotice}).catch(()=>{});return}
  const graph=e.target.closest('[data-chart]');
  if(graph){
   const box=graph.getBoundingClientRect();

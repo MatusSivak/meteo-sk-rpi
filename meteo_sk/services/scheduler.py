@@ -80,7 +80,7 @@ class ServiceScheduler:
         workers.extend([("timelapse-capture", lambda: run_timelapse(self.state,self.state.timelapse)),
                         ("timelapse-encode", lambda: run_encoder(self.state,self.state.timelapse))])
         if VIEW_COMICS in (self.cfg.display.views or DEFAULT_ORDER):
-            workers.append(("comics", lambda: run_comics(self.state)))
+            workers.append(("comics", lambda: run_comics(self.state, Path(self.cfg.cache_path).with_name(".comic-notices.json"))))
         if VIEW_LAN in (self.cfg.display.views or DEFAULT_ORDER):
             self.state.lan.attach(Path(self.cfg.cache_path).with_name(".lan-radar.json"), self.cfg.lan.enabled)
             workers.append(("lan-radar", lambda: run_lan(self.state)))

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ..constants import (
     VIEW_PRINTER_CAM,
+    VIEW_COMICS,
     VIEW_INTERNET,
     VIEW_RADAR_LOCAL,
     VIEW_WEATHER,
@@ -22,6 +23,26 @@ class Notice:
     body: str
     target: int
     unread: bool = True
+    comic_source: int | None = None
+    comic_id: str | None = None
+
+
+def publish_comics(state, source, entries, now):
+    """Use the existing inbox, badge and expiry; one notice per new issue."""
+    if not entries:
+        return
+    from .comics import SOURCES
+    with state.lock:
+        items = [item for item in state.notices if item.at > now - 86400]
+        present = {item.comic_id for item in items if item.target == VIEW_COMICS}
+        for entry in sorted(entries, key=lambda x: x.at):
+            if entry.id not in present:
+                items.insert(0, Notice(now, f"Nový komiks · {SOURCES[source].short}",
+                                       entry.title, VIEW_COMICS, True, source, entry.id))
+                present.add(entry.id)
+        state.notices = items[:48]
+        state.inbox_page = 0
+        state.generation += 1
 
 
 class Monitor:
