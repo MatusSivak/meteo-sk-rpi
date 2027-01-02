@@ -126,10 +126,13 @@ main>.head:first-child{margin-top:0}
 .gallery img{width:100%;aspect-ratio:1.5;object-fit:cover;display:block}
 progress,input[type=range]{accent-color:var(--a);width:100%;height:16px}
 .big{font-size:32px;letter-spacing:-1.3px;font-weight:650}
-.market-mini{min-height:44px;text-align:left;padding:9px 10px}
-.market-mini b{font-size:18px;margin:3px 0;letter-spacing:-.3px}
+.market-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.market-summary .market-mini{min-height:44px;text-align:left;padding:5px 8px;border-radius:10px}
+@media(min-width:660px){.market-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.market-summary .market-mini .label{font-size:11px;line-height:1.15}
+.market-summary .market-mini b{font-size:16px;margin:1px 0;letter-spacing:-.3px}
 .market-mini b small{font-size:11px;font-weight:500;white-space:nowrap}
-.market-mini>small{font-size:10px;display:block;overflow-wrap:anywhere}
+.market-mini>small{font-size:9px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .market-chart-head{display:flex;align-items:center;gap:7px;min-width:0}
 .market-chart-head button{padding:9px;min-height:44px}
 .market-chart-head h2{margin:0;font-size:18px}

@@ -100,23 +100,23 @@ def render_fuel(canvas, state, hits):
     for i, quote in enumerate(quotes):
         x=12+i*232
         color=M_ACCENT if i==0 else M_AMBER
-        draw_glass_surface(canvas,(x,107,x+224,150),radius=12,fill=(*color,16),border=(*color,50),shadow=False)
+        draw_glass_surface(canvas,(x,93,x+224,136),radius=12,fill=(*color,16),border=(*color,50),shadow=False)
         text=quote["name"]+" · "+quote["source"]
-        draw_text(d,(x+10,118),text,10,color,"semibold","lm")
-        draw_text(d,(x+211,118),quote["stamp"],9,M_TXT_SUB,"medium","rm")
-        readable(d,price_num(quote["value"])+" "+quote["unit"],x+10,136,188,16,M_TXT)
-        draw_text(d,(x+211,137),"›",18,color,"bold","rm")
+        draw_text(d,(x+10,104),text,10,color,"semibold","lm")
+        draw_text(d,(x+211,104),quote["stamp"],9,M_TXT_SUB,"medium","rm")
+        readable(d,price_num(quote["value"])+" "+quote["unit"],x+10,122,188,16,M_TXT)
+        draw_text(d,(x+211,123),"›",18,color,"bold","rm")
         if quote["stale"] or quote["unavailable"]:
-            draw_text(d,(x+176,137),"!",12,M_AMBER,"bold","mm")
-        hits.append(HitZone(x,106,x+224,151,"market_open",quote["id"]))
+            draw_text(d,(x+176,123),"!",12,M_AMBER,"bold","mm")
+        hits.append(HitZone(x,93,x+224,136,"market_open",quote["id"]))
     if not rows:
         for i,(key,(name,_)) in enumerate(fuel.DETAILS.items()):
             x=12+i*232
             color=M_MINT if i==0 else M_ACCENT
-            draw_glass_surface(canvas,(x,47,x+224,106),radius=13,fill=(*color,22),border=(*color,58),shadow=False)
-            draw_text(d,(x+12,59),name+" ›",13,color,"semibold","lm")
-            draw_text(d,(x+12,85),"Nedostupné" if err else "Načítavam…",14,M_TXT_SUB,"medium","lm")
-            hits.append(HitZone(x,47,x+224,106,"market_open",key))
+            draw_glass_surface(canvas,(x,47,x+224,90),radius=13,fill=(*color,22),border=(*color,58),shadow=False)
+            draw_text(d,(x+10,58),name+" ›",13,color,"semibold","lm")
+            draw_text(d,(x+10,76),"Nedostupné" if err else "Načítavam…",14,M_TXT_SUB,"medium","lm")
+            hits.append(HitZone(x,47,x+224,90,"market_open",key))
         draw_text(d, (240, 218), "Graf palív zatiaľ nie je dostupný", 12, M_TXT_SUB, "medium", "mm")
     else:
         latest = rows[-1][0]
@@ -127,7 +127,7 @@ def render_fuel(canvas, state, hits):
         lo = min(min(r[1:]) for r in rows) - 0.025
         hi = max(max(r[1:]) for r in rows) + 0.025
         for i in range(3):
-            y = 165 + 34 * i
+            y = 151 + 44 * i
             draw_text(
                 d, (45, y), f"{hi - i * (hi - lo) / 2:.2f}".replace(".", ","), 11, M_TXT_SUB, "medium", "rm"
             )
@@ -138,32 +138,32 @@ def render_fuel(canvas, state, hits):
             i = len(rows)-1 if chosen is None else chosen
             change = 100 * (value - rows[i-1][j]) if i > 0 else None
             draw_glass_surface(
-                canvas, (x, 47, x + 224, 106), radius=13, fill=(*color, 22), border=(*color, 58), shadow=False
+                canvas, (x, 47, x + 224, 90), radius=13, fill=(*color, 22), border=(*color, 58), shadow=False
             )
-            draw_text(d, (x + 12, 59), name+" ›", 13, color, "semibold", "lm")
+            draw_text(d, (x + 10, 58), name+" ›", 13, color, "semibold", "lm")
             draw_text(
                 d,
-                (x + 210, 59),
+                (x + 210, 58),
                 f"{change:+.1f} c/l".replace(".", ",") if change is not None else "—",
                 11,
                 M_CORAL if change is not None and change > 0 else M_MINT,
                 "medium",
                 "rm",
             )
-            draw_text(d, (x + 12, 85), f"{value:.3f}".replace(".", ","), 26, M_TXT, "display_semibold", "lm")
-            draw_text(d, (x + 90, 87), "€/l", 12, M_TXT_SUB, "medium", "lm")
+            draw_text(d, (x + 10, 76), f"{value:.3f}".replace(".", ","), 18, M_TXT, "display_semibold", "lm")
+            draw_text(d, (x + 72, 76), "€/l", 12, M_TXT_SUB, "medium", "lm")
             draw_text(
                 d,
-                (x + 210, 88),
+                (x + 210, 76),
                 f"50 l  {50 * value:.2f} €".replace(".", ","),
                 11,
                 M_TXT_SUB,
                 "medium",
                 "rm",
             )
-            hits.append(HitZone(x,47,x+224,106,"market_open","petrol" if j==1 else "diesel"))
+            hits.append(HitZone(x,47,x+224,90,"market_open","petrol" if j==1 else "diesel"))
             points = [
-                (54 + 407 * k / max(1, len(rows) - 1), 233 - 68 * (r[j] - lo) / (hi - lo))
+                (54 + 407 * k / max(1, len(rows) - 1), 239 - 88 * (r[j] - lo) / (hi - lo))
                 for k, r in enumerate(rows)
             ]
             if len(points)>1:
@@ -172,15 +172,15 @@ def render_fuel(canvas, state, hits):
             d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=color)
             if chosen is not None:
                 px,py = points[chosen]
-                cursor_line(d, px, 164, 234)
+                cursor_line(d, px, 151, 240)
                 cursor_point(d, px, py, color)
-        select_zone(hits, (12, 158, 468, 259), "fuel", 54, 461)
+        select_zone(hits, (12, 148, 468, 259), "fuel", 54, 461)
         if chosen is not None:
-            draw_glass_surface(canvas, (148, 153, 332, 167), radius=6, fill=(9,17,29,235),
+            draw_glass_surface(canvas, (148, 137, 332, 151), radius=6, fill=(9,17,29,235),
                                border=(*M_MINT, 100), shadow=False)
-            draw_text(ImageDraw.Draw(canvas), (240, 160), shown[0].strftime("%d. %m. %Y")+" • vybraný týždeň", 10, M_TXT, "semibold", "mm")
+            draw_text(ImageDraw.Draw(canvas), (240, 144), shown[0].strftime("%d. %m. %Y")+" • vybraný týždeň", 10, M_TXT, "semibold", "mm")
         else:
-            draw_text(d, (240, 157), "Ťukni do grafu", 10, M_TXT_SUB, "medium", "mm")
+            draw_text(d, (240, 143), "Ťukni do grafu", 10, M_TXT_SUB, "medium", "mm")
         for x, day, anchor in [(54, rows[0][0], "lm"), (462, latest, "rm")]:
             draw_text(d, (x, 247), day.strftime("%d. %m. %Y"), 11, M_TXT_SUB, "medium", anchor)
         draw_text(d, (15, 270), "Oil Bulletin  •  fuel-prices.eu", 11, M_TXT_SUB, "medium", "lm")
