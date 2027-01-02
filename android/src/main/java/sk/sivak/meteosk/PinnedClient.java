@@ -94,7 +94,7 @@ final class PinnedClient {
         con.setConnectTimeout(7000);con.setReadTimeout(15000);
         con.setUseCaches(false);con.setRequestMethod(method);
         con.setRequestProperty("Accept-Encoding","identity");
-        con.setRequestProperty("User-Agent","MeteoSK-Android/1.1");
+        con.setRequestProperty("User-Agent","MeteoSK-Android/1.2");
         if(!session.isEmpty())con.setRequestProperty("Cookie","__Host-meteo="+session);
         if(range!=null&&range.matches("bytes=[0-9]*-[0-9]*"))con.setRequestProperty("Range",range);
         if(method.equals("POST")){

@@ -4,6 +4,8 @@ const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscree
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
 let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
+const displayMode=()=>typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode();
+const landscapeMode=()=>displayMode()&&(window.innerWidth||0)>(window.innerHeight||0);
 const tz='Europe/Bratislava';
 const date=(t,opts={hour:'2-digit',minute:'2-digit'})=>new Date(t*1000).toLocaleString('sk-SK',{timeZone:tz,...opts});
 const day=t=>date(t,{weekday:'short',day:'numeric',month:'numeric'});
@@ -207,12 +209,36 @@ function home(d){
  ${d.album?.current?h`${head('Fotorámik',24)}${link(24,h`<img class="photo" src="${image(24,d.album.current)}" alt="Aktuálna fotka">`)}`:''}
  </div></div>`;
 }
+function displayHome(d){
+ const w=d.weather,today=w?.days?.[0],hours=w?.hours?.slice(0,6)||[];
+ const trip=d.routes?.[0],speed=last(d.samples);
+ const quick=[];
+ if(has(21)&&trip)quick.push(stat(21,'Bratislava',trip.tag,trip.live?'Premávka':'Odhad'));
+ if(has(16))quick.push(stat(16,'Internet',d.net?.online===false?'Výpadok':speed?.[1]!=null?num(speed[1]):'—','Mb/s'));
+ if(has(11)&&d.air)quick.push(stat(11,'Ovzdušie',d.air.aqi,d.air.label));
+ const urgent=(d.priorities||[]).slice(0,1);
+ return h`<section class="display-home">
+ <div class="display-main">
+  ${link(2,h`<section class="display-clock"><div class="display-day"><small>${date(d.at,{weekday:'long',day:'numeric',month:'long'})}</small><small>Meniny · ${d.nameday}</small></div><b data-clock>${date(d.at)}</b></section>`)}
+  ${link(8,h`<section class="display-weather"><div class="display-weather-now">${w?weatherIcon(w.wmo):''}<b>${w?deg(w.temp):'—'}</b></div><div><strong>${w?.label||'Čakám na dáta'}</strong><small>${today?'↑ '+deg(today.t_max)+'　↓ '+deg(today.t_min):''}</small><small>${w?('Vietor '+num(w.wind_kmh,0)+' km/h'):''}</small></div></section>`)}
+  ${hours.length?link(9,h`<div class="home-hours">${hours.map(x=>h`<div><small>${String(x.hour).padStart(2,'0')}:00</small>${weatherIcon(x.wmo)}<b>${deg(Math.round(x.temp))}</b></div>`)}</div>`):''}
+ </div>
+ <div class="display-side">
+  ${urgent.length?priorityCards({...d,priorities:urgent}):warning(d)}
+  ${quick.length?stats(quick):''}
+  ${favorites()}
+ </div></section>`;
+}
 function grid(group){
  return h`<div class="grid">${group.map(i=>h`<a class="app" href="#${i}">${tile(i)}<strong>${menu.names[i]}</strong></a>`)}</div>`;
 }
 function apps(){
+ if(landscapeMode()){
+  const page=menu.pages[tab]||menu.pages[0];
+  return h`<section class="display-apps">${tabs(menu.pages.map(p=>p[0]))}${page?grid(page[1]):empty('V menu nie sú aplikácie.')}</section>`;
+ }
  return h`${favorites()}${menu.pages.map(([name,group])=>h`${head(name)}${grid(group)}`)}
- ${head('Raspberry Pi')}<div class="actions">${external('/#ovladanie','Ovládať displej')}</div>`;
+ ${displayMode()?'':h`${head('Raspberry Pi')}<div class="actions">${external('/#ovladanie','Ovládať displej')}</div>`}`;
 }
 function airHistory(a){
  const hours=tab===1?168:24, end=a.history_end, start=end-hours*3600;
@@ -586,7 +612,7 @@ function mediaCharts(d){
 }
 function render(d){
  switch(view){
- case 19:return home(d);
+ case 19:return landscapeMode()?displayHome(d):home(d);
  case 2:case 8:case 9:case 10:case 11:return forecast(d);
  case 0:case 1:return camera(d);
  case 3:return d.events.length?panel(listEvents(d.events)):empty(d.calendarReady?'Žiadne nadchádzajúce udalosti.':'Kalendár zatiaľ nie je pripojený.');
@@ -667,29 +693,37 @@ function connectionStatus(text=''){
  if(text)$('#connection-error').textContent=text;
 }
 function shell(){
+ const kiosk=displayMode();
+ document.body?.classList?.toggle?.('display-mode',kiosk);
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
  $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(33,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
- <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
+ <div class="tools">${kiosk?h`<span id="display-freshness"></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
  <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Správa displeja">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
  content.className=[19,8,APPS].includes(view)?'':'single';
+ if(kiosk)content.setAttribute?.('data-display-view',String(view));
 }
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
  const effectiveFreshness=view===15&&mediaWeek?data.weekly?.freshness?.[tab]:data.freshness;
- const cast=ids.includes(view)?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
- content.innerHTML=h`${view!==0&&view!==1&&effectiveFreshness?h`<div class="source-status">${statusChip(effectiveFreshness)}</div>`:''}${render(data)}${cast}`.value;
+ if(displayMode()&&$('#display-freshness'))$('#display-freshness').innerHTML=statusChip(effectiveFreshness).value||'';
+ if(displayMode()&&content.classList){
+  content.classList.toggle('display-radar',(view===12||view===13)&&Boolean(data.frames?.length));
+  content.classList.toggle('display-printer-camera',view===1&&Boolean(data.camera));
+ }
+ const cast=ids.includes(view)&&!displayMode()?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
+ content.innerHTML=h`${!displayMode()&&view!==0&&view!==1&&effectiveFreshness?h`<div class="source-status">${statusChip(effectiveFreshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===30){
   const [,item]=currentComic(data);
   if(item?.image&&!item.ready&&!item.failed)fetch('/api/comics/'+item.id,{cache:'no-store'}).catch(()=>{});
  }
- if(view===APPS)content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
+ if(view===APPS&&!displayMode())content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
 async function refresh(){
  clearTimeout(timer);
@@ -740,9 +774,11 @@ function navigate(){
  if(dialog.open)dialog.close();
  const issue=/^#30\/([0-4])\/([a-f0-9]{20})$/.exec(location.hash);
  const target=issue?30:location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
- view=has(target)?target:APPS;cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
+ view=has(target)?target:APPS;
+ if(displayMode()&&typeof window.MeteoNative?.rememberView==='function')window.MeteoNative.rememberView(issue?location.hash:'#'+view);
+ cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
  data=null;tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
- shell();window.scrollTo(0,0);
+ shell();window.scrollTo(0,0);content.scrollTop=0;
  if(view===APPS){data={};connectionStatus();paint();return}
  content.innerHTML=note('Načítavam…').value;
  refresh();
@@ -817,6 +853,10 @@ content.onchange=e=>{
  }
 };
 document.addEventListener('click',e=>{
+ if(displayMode()){
+  const prev=e.target.closest('[data-display-prev]'),next=e.target.closest('[data-display-next]');
+  if(prev||next){e.preventDefault();const i=ids.indexOf(view);if(i>=0)location.hash=String(ids[(i+(next?1:-1)+ids.length)%ids.length]);return}
+ }
  if(e.target.closest('#connection-retry')){e.preventDefault();if(typeof window.MeteoNative?.reload==='function')window.MeteoNative.reload();else location.reload();return}
  if(!window.MeteoNative)return;
  const a=e.target.closest('a[href]');if(!a)return;
@@ -893,6 +933,8 @@ async function start(){
   window.onhashchange=navigate;
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  window.addEventListener('resize',()=>{if(displayMode()&&data&&view===19)paint()});
+  window.meteoResume=()=>{if(menu&&ids)refresh()};
   navigate();
  }catch(e){
   connectionStatus('Portál sa nepodarilo otvoriť: '+(e.message||'chyba spojenia'));

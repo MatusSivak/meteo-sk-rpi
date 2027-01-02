@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Store only the expiring session, not the administrator password. */
+/** Store only the revocable session credential, not the administrator password. */
 final class SessionVault {
     static final String ALIAS="meteo-session-key-v1";
     final SharedPreferences prefs;

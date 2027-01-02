@@ -172,6 +172,10 @@ select{max-width:62%}
 <p>Párovací kód tohto Pi. Skopíruj ho z už overeného HTTPS spojenia do mobilnej aplikácie. Nikdy nezdieľame privátny kľúč.</p>
 <textarea id="androidFingerprint" rows="3" readonly aria-label="SHA-256 párovací kód"></textarea>
 <button id="copyAndroidFingerprint" type="button">Skopírovať kód</button>
+<p id="displayPairState"></p><button id="revokeAndroidDisplay" type="button" disabled>Odpojiť mobilný displej</button>
+<label for="display.backend">Fyzický displej Pi</label>
+<select id="display.backend"><option value="auto">Automaticky</option><option value="fbdev">Framebuffer</option><option value="pygame">Pygame</option><option value="headless">Bez fyzického displeja (mobil)</option></select>
+<p>Zmenu režimu displeja ulož a reštartuj Pi aplikáciu. Mobil bude naďalej používať svoje nezávislé zobrazenie.</p>
 </div>
 <div class="card" id="internet"><h2>Meranie internetu</h2></div>
 <div class="card" id="sources"><h2>Zdroje údajov</h2></div>
@@ -601,9 +605,16 @@ $('copyAndroidFingerprint').onclick=async()=>{
  try{await navigator.clipboard.writeText(code.value);notice('Párovací kód skopírovaný.')}
  catch(e){notice('Označ a skopíruj párovací kód.')}
 };
+$('revokeAndroidDisplay').onclick=async()=>{
+ if(!confirm('Odpojiť mobilný displej? Bude vyžadovať nové prihlásenie.'))return;
+ try{await api('display/revoke',{});$('displayPairState').textContent='Mobilný displej odpojený.';$('revokeAndroidDisplay').disabled=true;notice('Mobilný displej odpojený.')}catch(e){handle(e)}
+};
 function populate(data){
  $('androidFingerprint').value=data.android_pairing||'Certifikát nie je dostupný.';
+ $('displayPairState').textContent=data.android_display_paired?'Mobilný displej je spárovaný.':'Mobilný displej nie je spárovaný.';
+ $('revokeAndroidDisplay').disabled=!data.android_display_paired;
  const v=data.values,ids=v['display.views'];
+ $('display.backend').value=v['display.backend']||'auto';
  names=data.names;favorites=[...(v['display.favorites']||[])];
  $('boardgames.bestsellers').value=v['boardgames.bestsellers']||'';
  followed=v['media.shows'];drawShows();$('results').replaceChildren();
@@ -698,7 +709,7 @@ $('save').onclick=async()=>{
    document.querySelectorAll('nav button')[2].click();$('traffic.arrival').reportValidity();return;
  }
  const v={'display.views':selected(),'display.favorites':favorites.filter(i=>selected().includes(i)),'display.start_view':+$('first').value,
-   'display.start_apps':$('display.start_apps').checked,'traffic.arrival':$('traffic.arrival').value,
+   'display.start_apps':$('display.start_apps').checked,'display.backend':$('display.backend').value,'traffic.arrival':$('traffic.arrival').value,
    'boardgames.bestsellers':$('boardgames.bestsellers').value,'traffic.destination':$('traffic.destination').value,'media.genre':+$('media.genre').value,'media.shows':followed};
  for(const [group,k] of fields){
    const el=$(k);
