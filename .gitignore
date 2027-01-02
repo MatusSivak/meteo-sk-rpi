@@ -44,3 +44,6 @@ android/build/
 *.idsig
 *.p12
 *.jks
+android/.gradle/
+android/sdk/
+android/local.properties
