@@ -229,9 +229,10 @@ _LEGACY_MENUS = (
 
 
 def _load_menu(display: DisplayConfig) -> None:
-    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, VIEW_LAN, VIEW_TAPO, VIEW_COMICS, VIEW_TV, favorite_views
+    from .constants import DEFAULT_ORDER, VIEW_COUNT, VIEW_HOME, VIEW_CLOCK, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_PRINTER_CAM, VIEW_LAN, VIEW_TAPO, VIEW_COMICS, VIEW_TV, VIEW_PARKING, VIEW_HASHI, VIEW_NONOGRAM, favorite_views
 
     order, version = display.views, display.menu_version
+    original_order=order[:] if isinstance(order,list) else []
     if not isinstance(order, list) or not order or not all(type(v) is int and v in range(VIEW_COUNT) for v in order):
         order = DEFAULT_ORDER
     elif version in (1, 2, 3, 4):
@@ -263,6 +264,13 @@ def _load_menu(display: DisplayConfig) -> None:
         order=order+[VIEW_COMICS]
     if version in range(1,12) and VIEW_TV not in order and set(order) >= set(range(31)) - {VIEW_CLOCK}:
         order=order+[VIEW_TV]
+    if version in range(1,13) and set(order) >= set(range(32)) - {VIEW_CLOCK}:
+        order=order+[v for v in (VIEW_PARKING,VIEW_HASHI,VIEW_NONOGRAM) if v not in order]
+        # Regroup the historical default menu under Hry; preserve any custom order.
+        old_default=[19,3,20,7,21,18,4,16,8,9,10,11,13,12,14,17,0,1,28,5,29,24,6,23,22,15,25,26,27,30,31]
+        if original_order in ([v for v in old_default if v in original_order],
+                              [v for v in DEFAULT_ORDER if v in original_order]) or original_order in _LEGACY_MENUS:
+            order=DEFAULT_ORDER
     display.views = list(dict.fromkeys(order))
     display.favorites = favorite_views(display.views, display.favorites)
     if display.start_view not in display.views:

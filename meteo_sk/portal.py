@@ -176,8 +176,14 @@ def overview(s, view, enabled, hours=24):
         data["comics"] = s.comics.snapshot()
     if view == c.VIEW_LAN:
         data["lan"] = s.lan.snapshot()
+    if view == c.VIEW_PARKING:
+        data["parking"] = s.parking.snapshot()
+    if view == c.VIEW_NONOGRAM:
+        data["nonogram"] = s.nonogram.snapshot()
     if view == c.VIEW_SOKOBAN:
         data["sokoban"] = s.sokoban.snapshot()
+    if view == c.VIEW_HASHI:
+        data["hashi"] = s.hashi.snapshot()
     if view == c.VIEW_CHESS:
         data["chess"] = dict(s.chess.snapshot(),demo=s.demo)
     if view == c.VIEW_BGG:
@@ -306,6 +312,40 @@ def command(s, view, data):
             else:s.lan.reset_network()
         except (ValueError,TypeError,OSError):
             raise web.HTTPBadRequest()
+    elif view == c.VIEW_PARKING and action == "parking":
+        snapshot=s.parking.snapshot()
+        kind=data.get("kind");value=data.get("value")
+        if data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
+            raise web.HTTPConflict()
+        if kind not in ("cell","move","undo","reset"):
+            raise web.HTTPBadRequest()
+        if kind=="cell" and (type(value) is not int or not 0<=value<36):
+            raise web.HTTPBadRequest()
+        if kind=="move" and (type(value) is not str or value not in ("u","d","l","r")):
+            raise web.HTTPBadRequest()
+        s.parking.command(kind,value)
+    elif view == c.VIEW_HASHI and action == "hashi":
+        snapshot=s.hashi.snapshot()
+        kind=data.get("kind");value=data.get("value")
+        if data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
+            raise web.HTTPConflict()
+        if kind not in ("island","undo","reset"):
+            raise web.HTTPBadRequest()
+        if kind=="island" and (type(value) is not int or value not in s.hashi.nodes):
+            raise web.HTTPBadRequest()
+        s.hashi.command(kind,value)
+    elif view == c.VIEW_NONOGRAM and action == "nonogram":
+        snapshot=s.nonogram.snapshot()
+        kind=data.get("kind");value=data.get("value")
+        if data.get("id")!=snapshot["id"] or type(data.get("revision")) is not int or data["revision"]!=snapshot["revision"]:
+            raise web.HTTPConflict()
+        if kind not in ("cell","mode","undo","reset"):
+            raise web.HTTPBadRequest()
+        if kind=="cell" and (type(value) is not int or not 0<=value<25):
+            raise web.HTTPBadRequest()
+        if kind=="mode" and (type(value) is not int or value not in (1,2)):
+            raise web.HTTPBadRequest()
+        s.nonogram.command(kind,value)
     elif view == c.VIEW_SOKOBAN and action == "sokoban":
         snapshot=s.sokoban.snapshot()
         kind=data.get("kind");value=data.get("value")

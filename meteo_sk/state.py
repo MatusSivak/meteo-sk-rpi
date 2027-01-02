@@ -340,6 +340,12 @@ class AppState:
         self.chess = Session()
         from .services.sokoban import Session as SokobanSession
         self.sokoban = SokobanSession()
+        from .services.parking import Session as ParkingSession
+        self.parking = ParkingSession()
+        from .services.hashi import Session as HashiSession
+        self.hashi = HashiSession()
+        from .services.nonogram import Session as NonogramSession
+        self.nonogram = NonogramSession()
         self.chess_wake = threading.Event()
         self.bgg_lists = [[], []]
         self.bgg_games = {}

@@ -181,7 +181,7 @@ class LocalDashboard:
         self.cfg=load_config(self.path)
         self.cfg.cache_path=str(self.root/".cache.json")
         self.cfg.admin.enabled=False
-        self.order=[v for v in c.DEFAULT_ORDER if v!=c.VIEW_TV]
+        self.order=[v for v in c.DEFAULT_ORDER if v not in (c.VIEW_TV,c.VIEW_PARKING,c.VIEW_HASHI,c.VIEW_NONOGRAM)]
         self.cfg.display.views=list(self.order)
         self.state=AppState(start_view=c.VIEW_HOME)
         self.state.frame=PhotoFrame(self.root)

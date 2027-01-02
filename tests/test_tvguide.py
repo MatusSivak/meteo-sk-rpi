@@ -91,7 +91,7 @@ class TvGuideTest(unittest.TestCase):
     def test_old_menu_and_native_navigation(self):
         with tempfile.TemporaryDirectory() as root:
             p=Path(root)/"config.json"
-            merge(p,{"display.views":[v for v in c.DEFAULT_ORDER if v!=c.VIEW_TV],"display.menu_version":11})
+            merge(p,{"display.views":[v for v in c.DEFAULT_ORDER if v not in (c.VIEW_TV,c.VIEW_PARKING,c.VIEW_HASHI,c.VIEW_NONOGRAM)],"display.menu_version":11})
             self.assertEqual(load_config(p).display.views,c.DEFAULT_ORDER)
             merge(p,{"display.views":[c.VIEW_HOME,c.VIEW_MEDIA],"display.menu_version":11})
             self.assertNotIn(c.VIEW_TV,load_config(p).display.views)

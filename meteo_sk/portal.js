@@ -17,8 +17,9 @@ const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscree
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
 let radarProduct="cmax";
 let marketFocus=null,marketDays=90;
-let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
+let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,parkBusy=false,nonoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
+let hashiBusy=false;
 const displayMode=()=>document.body?.dataset?.packagedDisplay==='1'||(typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode());
 const standaloneMode=()=>typeof window.MeteoNative?.standaloneMode==='function'&&window.MeteoNative.standaloneMode();
 const landscapeMode=()=>displayMode()&&(window.innerWidth||0)>(window.innerHeight||0);
@@ -100,10 +101,14 @@ const paths=[
  'M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  'M15 5l-7 7 7 7',
  'M3 4h18v13H3zM12 17v4M8 21h8',
- 'M3 5h18v13H3zM9 21h6M10 9l5 3-5 3z'
+ 'M3 5h18v13H3zM9 21h6M10 9l5 3-5 3z',
+ 'M3 9h18v6H3zM7 9v6m10-6v6M4 7h3m10 0h3M4 17h3m10 0h3',
+ 'M7 6h10M6 7v10M6 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6M18 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6M6 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6',
+ 'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18'
 ];
-const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd','#ff9386','#b5a0fc'];
-const icon=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i===APPS?31:i===31?36:i]}"/></svg>`;
+const colors=['#68baff','#f8a365','#8ad2ff','#ff988d','#63e1dd','#60e9ad','#58d986','#efbf64','#ffd36b','#76ceff','#fca976','#75e7c4','#70b8ff','#62e1e9','#b5a0fc','#bc9fff','#56dbba','#76cdff','#ffaf70','#64e4ca','#ff9386','#79beff','#c4a3ff','#7ce3af','#6ae4dd','#ffc46b','#62e1ac','#f3c27b','#fca976','#62e1dd','#ff9386','#b5a0fc','#ff9386','#63e1dd','#60e9ad'];
+const glyph=(i,n=21,color='currentColor')=>h`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
+const icon=(i,n=21,color='currentColor')=>glyph(i===APPS?31:i===31?36:i===32?37:i===33?38:i===34?39:i,n,color);
 const tile=i=>h`<span class="icon" style="color:${colors[i]}">${icon(i)}</span>`;
 const has=i=>ids.includes(i)||(i===2&&ids.includes(19));
 const panel=body=>h`<div class="panel">${body}</div>`;
@@ -815,6 +820,86 @@ async function sokoAction(kind,value){
  finally{sokoBusy=false;if(view===27){await refresh();if(focus?.soko)content.querySelector('[data-soko="'+focus.soko+'"][data-value="'+focus.value+'"]')?.focus({preventScroll:true})}}
 }
 
+function parking(d){
+ const p=d.parking;
+ if(!p)return empty('Načítavam Parkovisko…');
+ const byCell=new Map(p.cars.flatMap(car=>car.cells.map(cell=>[cell,car])));
+ const cells=Array.from({length:36},(_,i)=>{
+  const car=byCell.get(i),target=p.targets.includes(i),label=car?(car.target?'Červené auto':'Auto '+(car.id+1)):target?'Voľný cieľ':'Prázdne políčko';
+  return h`<button class="park-cell ${target?'target':''}" style="grid-area:${Math.floor(i/6)+1}/${i%6+1}" data-park="cell" data-value="${i}" aria-label="${label}, riadok ${Math.floor(i/6)+1}, stĺpec ${i%6+1}" ${p.done?'disabled':''}>${target?'●':''}</button>`;
+ });
+ const cars=p.cars.map(car=>{
+  const first=car.cells[0],last=car.cells[car.cells.length-1];
+  return h`<span aria-hidden="true" class="park-car ${car.horizontal?'horizontal':'vertical'} ${car.id===p.selected?'selected':''}" style="grid-area:${Math.floor(first/6)+1}/${first%6+1}/${Math.floor(last/6)+2}/${last%6+2};--car:${car.color}"></span>`;
+ });
+ const btn=(label,kind,disabled=false)=>h`<button data-park="${kind}" ${disabled?'disabled':''}>${label}</button>`;
+ return h`<div class="park-layout"><div><div class="park-board" aria-label="Parkovisko, 6 krát 6 políčok">${cells}${cars}<span class="park-exit" aria-label="Východ">›</span></div><div class="between"><small>Offline · ${short(p.id)}</small><span class="rating">${p.difficulty}</span></div></div>
+ <div class="panel park-panel"><div class="between"><h2>Parkovisko</h2><span class="rating">6×6</span></div><div class="park-score"><b>${p.moves}</b> ťahov</div><small>Minimum: ${p.optimal} · Rekord: ${p.best??'—'}</small>
+ <p class="chess-message" role="status">${p.message}</p><p class="park-help">Vyber auto, potom zelený cieľ. Červené auto musí doprava.</p>
+ <div class="park-controls">${btn('‹ Späť','undo',!p.undo)}${btn('Znova','reset')}</div><p class="park-record">Séria: <b>${p.streak}</b> dní · Vyriešené: <b>${p.solved}</b></p>
+ ${p.storage_error?note('Úložisko nedostupné: záznam sa nemusí uložiť.'):''}</div></div>`;
+}
+async function parkAction(kind,value){
+ if(parkBusy||view!==32||!data?.parking)return;
+ const p=data.parking;
+ parkBusy=true;
+ try{await api('portal/32',{action:'parking',kind,value:kind==='cell'?+value:value,id:p.id,revision:p.revision})}
+ catch(e){message(e.message)}
+ finally{parkBusy=false;if(view===32)await refresh()}
+}
+
+function hashi(d){
+ const p=d.hashi;
+ if(!p)return empty('Načítavam Hashi…');
+ const pos=i=>[7+86*(i%p.size)/(p.size-1),7+86*Math.floor(i/p.size)/(p.size-1)];
+ const lines=p.bridges.map(b=>{
+  const [x,y]=pos(b.a),[u,v]=pos(b.b),offsets=b.count===2?[-1.1,1.1]:[0];
+  return offsets.map(o=>h`<line x1="${x+(x===u?o:0)}" y1="${y+(y===v?o:0)}" x2="${u+(x===u?o:0)}" y2="${v+(y===v?o:0)}"/>`);
+ });
+ return h`<div class="hashi-layout"><div><div class="hashi-board" aria-label="Ostrovy a mosty">
+ <svg viewBox="0 0 100 100" aria-hidden="true"><g class="hashi-dots">${Array.from({length:p.size*p.size},(_,i)=>{const [x,y]=pos(i);return h`<circle cx="${x}" cy="${y}" r=".35"/>`})}</g><g class="hashi-lines">${lines}</g></svg>
+ ${p.islands.map(i=>{const [x,y]=pos(i.cell),full=i.target===i.current;return h`<button class="hashi-island ${full?'full':''} ${p.selected===i.cell?'selected':''}" style="left:${x}%;top:${y}%" data-hashi="island" data-value="${i.cell}" aria-label="Ostrov, riadok ${Math.floor(i.cell/p.size)+1}, stĺpec ${i.cell%p.size+1}: ${i.current} z ${i.target} mostov" aria-pressed="${p.selected===i.cell}" ${p.done?'disabled':''}>${i.target}</button>`})}</div>
+ <div class="between hashi-board-meta"><small>Offline · ${short(p.id)}</small><span class="rating">${p.difficulty}</span></div></div>
+ <div class="panel hashi-panel"><h2>Úloha dňa</h2><div class="hashi-score"><b>${p.bridge_count}</b> mostov</div>
+ <small>Ostrovy ${p.placed}/${p.total} · Ťahy: ${p.moves}</small><progress value="${p.placed}" max="${p.total}"></progress>
+ <p class="hashi-message" role="status">${p.message}</p><small class="hashi-rule">Číslo = počet mostov. Spoj všetky ostrovy; mosty sa nesmú krížiť.</small>
+ <div class="hashi-controls"><button data-hashi="undo" ${p.undo?'':'disabled'}>‹ Späť</button><button data-hashi="reset">Znova</button></div>
+ <small>Rekord: ${p.best??'—'} · Séria: ${p.streak} dní · Vyriešené: ${p.solved}</small>
+ ${p.storage_error?note('Úložisko nedostupné.'):''}</div></div>`;
+}
+async function hashiAction(kind,value){
+ if(hashiBusy||view!==33||!data?.hashi)return;
+ const p=data.hashi,focus=document.activeElement?.dataset;
+ hashiBusy=true;
+ try{await api('portal/33',{action:'hashi',kind,value:kind==='island'?+value:value,id:p.id,revision:p.revision})}
+ catch(e){message(e.message)}
+ finally{hashiBusy=false;if(view===33){await refresh();if(focus?.hashi==='island')content.querySelector('[data-hashi="island"][data-value="'+focus.value+'"]')?.focus({preventScroll:true})}}
+}
+
+function nonogram(d){
+ const p=d.nonogram;
+ if(!p)return empty('Načítavam Nonogram…');
+ const rows=p.rows.map((r,i)=>h`<div class="nono-row-clue ${p.row_done[i]?'matched':''}" style="grid-area:${i+2}/1">${r.join(' ')}</div>`);
+ const cols=p.cols.map((r,i)=>h`<div class="nono-col-clue ${p.col_done[i]?'matched':''}" style="grid-area:1/${i+2}">${r.map(n=>h`<span>${n}</span>`)}</div>`);
+ const cells=p.cells.map((v,i)=>h`<button class="nono-cell ${v===1?'filled':v===2?'cross':''}" style="grid-area:${Math.floor(i/5)+2}/${i%5+2}" data-nono="cell" data-value="${i}" aria-label="Riadok ${Math.floor(i/5)+1}, stĺpec ${i%5+1}: ${v===1?'vyfarbené':v===2?'označené X':'prázdne'}" ${p.done?'disabled':''}>${v===2?'×':''}</button>`);
+ const btn=(label,kind,value='',disabled=false,selected=false)=>h`<button data-nono="${kind}" data-value="${value}" class="${selected?'selected':''}" ${kind==='mode'?h`aria-pressed="${selected}"`:''} ${disabled?'disabled':''}>${label}</button>`;
+ return h`<div class="nono-layout"><div><div class="nono-board" aria-label="Nonogram, 5 krát 5 políčok"><div class="nono-corner">5×5</div>${rows}${cols}${cells}</div><div class="between"><small>Offline · ${short(p.id)}</small><span class="rating">Jedno riešenie</span></div></div>
+ <div class="panel nono-panel"><h2>Úloha dňa</h2><div class="nono-score"><b>${p.filled}/${p.total}</b> políčok</div>
+ <small>Ťahy: ${p.moves} · Rekord: ${p.best??'—'}</small><p class="chess-message" role="status">${p.message}</p>
+ <small>Čísla sú dĺžky skupín. Medzi skupinami je aspoň jedno prázdne políčko.</small>
+ <div class="nono-controls">${btn('■ Vyfarbi','mode',1,p.done,p.mode===1)}${btn('× Označ','mode',2,p.done,p.mode===2)}${btn('‹ Späť','undo','',!p.undo)}${btn('Znova','reset')}</div>
+ <small>Séria: ${p.streak} dní · Vyriešené: ${p.solved}</small>
+ ${p.storage_error?note('Úložisko nedostupné.'):''}</div></div>`;
+}
+async function nonoAction(kind,value){
+ if(nonoBusy||view!==34||!data?.nonogram)return;
+ const p=data.nonogram,focus=document.activeElement?.dataset;
+ nonoBusy=true;
+ try{await api('portal/34',{action:'nonogram',kind,value:kind==='cell'||kind==='mode'?+value:value,id:p.id,revision:p.revision})}
+ catch(e){message(e.message)}
+ finally{nonoBusy=false;if(view===34){await refresh();if(focus?.nono)content.querySelector('[data-nono="'+focus.nono+'"][data-value="'+focus.value+'"]')?.focus({preventScroll:true})}}
+}
+
 const tlLabels={recording:'Nahrávanie',pending:'Čaká na spracovanie',encoding:'Spracúvam',done:'Hotovo',error:'Nedokončené'};
 const tlLength=j=>j.state==='done'?fmtSec(j.duration_s??(j.frames/12)):'—';
 const tlLayers=j=>j.layer_frames?' · '+j.layer_frames+' vrstiev': '';
@@ -1061,6 +1146,9 @@ function render(d){
  case 29:return d.localHint?empty(d.localHint):lan(d);
  case 30:return quietDisplay()?quietComics(d):comics(d);
  case 31:return tvGuide(d);
+ case 32:return parking(d);
+ case 33:return hashi(d);
+ case 34:return nonogram(d);
  default:return apps();
  }
 }
@@ -1244,7 +1332,7 @@ function layoutDisplay(){
  if(view===11)content.querySelector('.panel')?.classList.add('display-air-main');
  // Preserve the approved dashboard, radar, printer, boards, menu and compact
  // LAN grid as single integrated screens; never scatter their controls.
- if([19,12,13,1,26,27,29,APPS,30].includes(view)||(quietDisplay()&&[2,8].includes(view))||cameraFull){
+ if([19,12,13,1,26,27,29,APPS,30,32,33,34].includes(view)||(quietDisplay()&&[2,8].includes(view))||cameraFull){
   if(exceeds(content)&&!cameraFull){
    const nodes=Array.from(content.children),radar=content.classList.contains('display-radar'),printer=content.classList.contains('display-printer-camera');
    content.classList.remove('display-radar','display-printer-camera');
@@ -1281,11 +1369,11 @@ function shell(){
  if(quietDisplay()){document.body.classList.toggle('quiet-menu-view',view===APPS);document.body.classList.toggle('quiet-home-view',view===19);document.body.classList.remove('quiet-media-view');quietChrome(false)}
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
  document.title=title+' · Meteo SK';
- $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(33,24)}</a>`:
+ $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${glyph(33,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${kiosk?h`<span id="display-freshness"></span><span id="display-pager" class="display-pager" hidden></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${quietDisplay()&&view!==APPS?h`<a href="#99" aria-label="Všetky aplikácie">${icon(APPS)}</a>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Nastavenia aplikácie">${icon(32)}</a></div>`.value;
+ <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Nastavenia aplikácie">${glyph(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -1309,7 +1397,7 @@ function paint(){
   content.classList.toggle('display-radar',!quietDisplay()&&(view===12||view===13)&&Boolean(radarFrames(data).length));
   content.classList.toggle('display-printer-camera',!quietDisplay()&&view===1&&Boolean(data.camera));
  }
- const cast=ids.includes(view)&&!displayMode()&&!(view===18&&marketFocus)?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
+ const cast=ids.includes(view)&&!displayMode()&&!(view===18&&marketFocus)?h`<div class="actions"><button class="btn" data-action="cast">${glyph(35,17)} Zobraziť na Pi</button></div>`:'';
  content.innerHTML=h`${!displayMode()&&view!==0&&view!==1&&effectiveFreshness?h`<div class="source-status">${statusChip(effectiveFreshness)}</div>`:''}${render(data)}${cast}`.value;
  if(view===30){
   const [,item]=currentComic(data);
@@ -1331,6 +1419,9 @@ async function refresh(){
   if(job!==request)return;
   received=true;
   const unchangedComics=view===30&&data?.comics&&JSON.stringify(fresh.comics)===JSON.stringify(data.comics);
+  const unchangedParking=view===32&&data?.parking&&JSON.stringify(fresh.parking)===JSON.stringify(data.parking);
+  const unchangedHashi=view===33&&data?.hashi&&JSON.stringify(fresh.hashi)===JSON.stringify(data.hashi);
+  const unchangedNono=view===34&&data?.nonogram&&JSON.stringify(fresh.nonogram)===JSON.stringify(data.nonogram);
   const unchangedSoko=view===27&&data?.sokoban&&JSON.stringify(fresh.sokoban)===JSON.stringify(data.sokoban);
   const unchangedChess=view===26&&data?.chess&&JSON.stringify(fresh.chess)===JSON.stringify(data.chess);
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
@@ -1338,7 +1429,7 @@ async function refresh(){
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;connectionStatus();
   if((view===0||view===1)&&!fresh.camera)cameraFull=false;
-  if(unchangedComics||(unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
+  if((unchangedParking&&!parkBusy)||(unchangedHashi&&!hashiBusy)||(unchangedNono&&!nonoBusy)||unchangedComics||(unchangedChess&&!chessBusy)||(unchangedSoko&&!sokoBusy))return;
   if(unchangedCamera&&$('.photo')){
    $('.photo').src=image(view)+'&v='+fresh.at;return;
   }
@@ -1356,7 +1447,7 @@ async function refresh(){
  }finally{
   clearTimeout(timeout);
   if(job===request){
-   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000,30:3000,31:15000})[view]||15000;
+   const delay=({0:900,1:1200,4:6000,5:4000,6:4000,17:5000,24:10000,26:3000,27:3000,30:3000,31:15000,32:3000,33:3000,34:3000})[view]||15000;
    timer=setTimeout(refresh,$('#offline').hidden?delay:4500);
   }
  }
@@ -1369,7 +1460,7 @@ function navigate(){
  const target=issue?30:location.hash?Number(location.hash.slice(1)):has(19)?19:ids[0];
  view=has(target)?target:APPS;
  if(displayMode()&&typeof window.MeteoNative?.rememberView==='function')window.MeteoNative.rememberView(issue?location.hash:'#'+view);
- cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=standaloneMode()&&view===15;
+ cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;parkBusy=false;comicId=null;mediaWeek=standaloneMode()&&view===15;
  data=null;marketFocus=null;displayPages=[];displayPage=0;displayPageKey='';tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);content.scrollTop=0;
  if(view===APPS){data={};connectionStatus();paint();return}
@@ -1419,7 +1510,7 @@ $('#close').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{detailSerial++;detailPages=[];detailPage=0;pager('detail-pager',0,1);if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
 content.addEventListener('touchstart',e=>{
  const t=e.touches[0];
- const blocked=quietDisplay()?e.target.closest('input,select,textarea,[data-chart],[data-flight],.quiet-dock,.chess-board,.soko-board,.tab,.actions,form'):e.target.closest('button,a,input,[data-chart],.camera-full,.radar-stage');
+ const blocked=quietDisplay()?e.target.closest('input,select,textarea,[data-chart],[data-flight],.quiet-dock,.chess-board,.soko-board,.hashi-board,.tab,.actions,form'):e.target.closest('button,a,input,[data-chart],.camera-full,.radar-stage');
  touchStart=e.touches.length===1&&!blocked?{x:t.clientX,y:t.clientY}:null;
 },{passive:true});
 content.addEventListener('touchend',e=>{
@@ -1454,6 +1545,11 @@ document.addEventListener('keydown',e=>{
  }
  if(quietDisplay()&&!dialog.open&&(e.key==='Escape'||((e.key==='Enter'||e.key===' ')&&e.target?.closest('.quiet-media')))){e.preventDefault();quietChrome(!quietOpened);return}
  if(cameraFull&&(e.key==='Escape'||((e.key==='Enter'||e.key===' ')&&e.target?.closest('.camera-full')))){e.preventDefault();cameraFull=false;paint();return}
+ if(view===32&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  const directions={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
+  if(directions[e.key]){e.preventDefault();parkAction('move',directions[e.key])}
+  else if(e.key==='Backspace'){e.preventDefault();parkAction('undo','')}
+ }
  if(view===27&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
   const directions={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
   if(directions[e.key]){e.preventDefault();sokoAction('move',directions[e.key])}
@@ -1536,6 +1632,9 @@ content.onclick=e=>{
  else if(a.tlWatch!=null){return showTimelapse(a.tlWatch)}
  else if(a.tlDelete!=null){if(confirm('Natrvalo zmazať tento záznam?'))return tlAction({action:'delete_clip',id:a.tlDelete});return}
  else if(a.tlRetry!=null){return tlAction({action:'retry_clip',id:a.tlRetry})}
+ else if(a.park!=null){return parkAction(a.park,a.value)}
+ else if(a.hashi!=null){return hashiAction(a.hashi,a.value)}
+ else if(a.nono!=null){return nonoAction(a.nono,a.value)}
  else if(a.soko!=null){return sokoAction(a.soko,a.value)}
  else if(a.chess!=null){return chessAction(a.chess,a.value)}
  else if(a.game!=null){bggFocus=+a.game;paint();api('portal/25',{action:'details',id:bggFocus}).then(refresh).catch(e=>message(e.message));return}

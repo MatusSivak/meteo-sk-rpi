@@ -45,7 +45,10 @@ Open apps on the display from the mobile overview or touchscreen. The home scree
 | 24 | **Fotorámik** | Send one photo or a slideshow via the authenticated mobile **Fotky** tab. Full-screen playback, touch controls and optional Home photo tile. Up to 100 resized photos in the local private album. |
 | 29 | **Sieťový radar** | Opt-in private LAN inventory, ICMP response time, device labels, new-device notices and local change history |
 | 31 | **TV program** | Current-only television listings for 57 selected Slovak/Czech/film/sports channels, via [EPGShare01](https://epgshare01.online/). Progress, optional verified IMDb/TMDB scores, and source links. Actual availability depends on your CANAL+/Skylink package. No streams or account credentials. |
-| — | **Rýchle Menu** | 31 default apps in five tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
+| 32 | **Parkovisko** | Original offline daily 6×6 sliding-car puzzles: 364 BFS-verified levels, exact minimum moves, undo, records and streaks. |
+| 33 | **Hashi** | Original offline daily Bridges puzzles: 364 uniquely solved 7×7 layouts, tap aligned islands, one or two bridges, undo, records and streaks. |
+| 34 | **Nonogram** | Original offline daily 5×5 picture-logic puzzle, 364 uniquely solved images, fill and X modes, records and streaks. |
+| — | **Rýchle Menu** | 34 default apps in six tabs shared with the mobile dashboard. Edit order and visibility in **Menu**. |
 
 Plus:
 - **Obľúbené skratky:** až štyri spoločné skratky na Domove a vo webovom portáli. V mobilnej správe **Menu** označ hviezdičky pri aplikáciách, ulož a reštartuj. Skryté aplikácie nie sú dostupné ako skratky.
@@ -164,13 +167,13 @@ Pôvodné nastavenia BGG a ručné snímky sa nemažú, ale Pi už BGG worker ne
 
 ### Šachová úloha dňa (Lichess)
 
-V **Zábava → Šachy** je oficiálna denná úloha z [Lichess](https://lichess.org/training/daily), načítaná cez [verejné API](https://lichess.org/api#tag/Puzzles/operation/apiPuzzleDaily) bez registrácie. Figurky a cieľové polia sa vyberajú dotykom, orientácia je podľa riešiacej farby. Správny ťah automaticky zahrá publikovanú odpoveď súpera; nápoveda zvýrazní figúrku a následne cieľ. Možnosť „Ukáž ťah” označí použitie riešenia.
+V **Hry → Šachy** je oficiálna denná úloha z [Lichess](https://lichess.org/training/daily), načítaná cez [verejné API](https://lichess.org/api#tag/Puzzles/operation/apiPuzzleDaily) bez registrácie. Figurky a cieľové polia sa vyberajú dotykom, orientácia je podľa riešiacej farby. Správny ťah automaticky zahrá publikovanú odpoveď súpera; nápoveda zvýrazní figúrku a následne cieľ. Možnosť „Ukáž ťah” označí použitie riešenia.
 
 Úloha a lokálny priebeh sa zdieľajú medzi displejom a prihláseným portálom. Ukladajú sa do súkromného súboru `.chess-daily.json` vedľa lokálnej aplikačnej cache. Pri výpadku ostáva posledná overená úloha a je takto označená. Nová úloha automaticky vynuluje priebeh. Výsledky sa **neposielajú** na Lichess a nemenia Lichess rating. Nepribudla žiadna produkčná závislosť.
 
 ### Daily Sokoban
 
-Open **Zábava → Sokoban** on the Pi or authenticated mobile portal.
+Open **Hry → Sokoban** on the Pi or authenticated mobile portal.
 Tap a reachable floor tile to walk without pushing; tap an adjacent crate
 or use the direction buttons (arrow keys on the web). Undo and restart
 are available. A new original level is selected each day at Bratislava
@@ -267,3 +270,14 @@ APK 1.6 podporuje ARM32 (armeabi-v7a, vrátane starších 32-bitových systémov
 Voliteľné browser kontroly používajú skutočný obsah APK: `METEO_APK=android/build/Meteo-SK.apk python tools/verify_display_pages.py` a `python tools/verify_standalone_apk.py android/build/Meteo-SK.apk` (vyžaduje Playwright a Chromium). Nie je to náhrada testu na fyzickom Androide.
 
 **Minimalistický režim 1.6:** Domov zobrazuje veľký čas, teplotu, predpoveď, dôležité merania a výstrahu bez trvalej navigačnej lišty. Samostatné hodiny, počasie, radar, kamera, satelit, fotky a komiksy používajú celú plochu; obrázky sa neorezávajú. Ťuknutie na voľnú plochu alebo tri bodky odhalí krátkodobé ovládanie, ktoré po približne 6,5 s nečinnosti zmizne. Vodorovne listuješ medzi obrazovkami (pri komiksoch a fotkách medzi obrázkami), zvisle medzi dátovými stranami; ak ďalšia strana nie je k dispozícii, potiahnutie nahor otvorí aplikácie a nadol Domov. Obľúbené sú v prvom tabe menu. Zostávajú dostupné všetky ovládacie prvky, pričom overlay neovplyvňuje veľkosť obsahu. Kamera a radar stále zobrazujú čas/freshness aj po schovaní ovládania. Komiks zostáva pri čítaní bez ovládacích prvkov.
+
+### Daily Parkovisko, Hashi and Nonogram
+
+Open **Hry → Parkovisko**, **Hry → Hashi** or **Hry → Nonogram** on the Pi or authenticated mobile portal.
+Each game has 364 original verified daily puzzles; selection follows the local
+Bratislava date, with more complex levels later in the week. No API or connection
+is required for gameplay. Tap a car and then a highlighted destination to free
+the red car, tap aligned neighbouring islands to add/remove bridges in Hashi, or fill and mark
+5×5 Nonogram cells using the numeric row/column clues.
+The same Pi session is used by the touchscreen and web clients, with local
+history, undo, reset, records and streaks. The standalone Android APK is unchanged.

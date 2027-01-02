@@ -278,6 +278,20 @@ nav a.active svg{filter:none}
 .tl-preview img{width:100%;height:100%;object-fit:cover}.tl-preview button{position:absolute;background:#121b2bc9;border-radius:50%;width:48px;height:48px;font-size:22px}
 .tl-video{display:block;width:100%;max-height:60vh;object-fit:contain;background:#090e18;border-radius:10px}
 @media(max-width:410px){.tl-card{grid-template-columns:1fr}.tl-preview{max-height:210px}}
+.park-layout{display:grid;grid-template-columns:1fr;gap:12px;max-width:740px;margin:auto}
+.park-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(6,minmax(0,1fr));aspect-ratio:1;border:3px solid #435c68;border-radius:10px;background:#0b141a;gap:2px;padding:3px;touch-action:manipulation;user-select:none;position:relative}
+.park-cell{min-width:0;min-height:0;padding:0;border:0;border-radius:5px;background:#243642;color:#76e3bd;font-size:12px;opacity:1}
+.park-cell:nth-child(2n){background:#2c3d49}.park-cell.target{outline:2px solid #71dfb2;outline-offset:-2px}.park-cell:disabled{opacity:1}
+.park-car{pointer-events:none;position:relative;z-index:1;margin:4px;border-radius:8px;background:var(--car);border:2px solid #f0f9ff55;box-shadow:0 2px 3px #0007}
+.park-car::before,.park-car::after{content:'';position:absolute;border-radius:4px;background:#182b3a}
+.park-car.horizontal::before{left:10%;top:15%;bottom:15%;width:18%}.park-car.horizontal::after{right:10%;top:15%;bottom:15%;width:18%}
+.park-car.vertical::before{top:10%;left:15%;right:15%;height:18%}.park-car.vertical::after{bottom:10%;left:15%;right:15%;height:18%}
+.park-car.selected{outline:3px solid #7af3c3;outline-offset:1px}
+.park-exit{pointer-events:none;grid-area:3/6;align-self:stretch;justify-self:end;width:5px;background:#7af3c3;color:#7af3c3;z-index:2;display:grid;place-items:center;font-weight:900;font-size:20px;text-indent:-10px}
+.park-score{font-size:17px;color:var(--a);margin:8px 0}.park-score b{font-size:38px}
+.park-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.park-controls button{min-height:48px}
+.park-help,.park-record{font-size:13px;color:var(--muted);margin:8px 0}
+@media(min-width:650px){.park-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
 .soko-layout{display:grid;gap:14px;max-width:740px;margin:auto}
 .soko-board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));aspect-ratio:1;border:3px solid #435c68;border-radius:10px;background:#0b141a;gap:2px;padding:3px;touch-action:manipulation;user-select:none}
 .soko-cell{position:relative;display:grid;place-items:center;aspect-ratio:1;min-height:0;padding:0;border:0;border-radius:5px;background:#24383e;opacity:1;overflow:hidden}
@@ -295,6 +309,26 @@ nav a.active svg{filter:none}
 .soko-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.soko-controls button{min-height:48px;font-weight:750}
 .soko-record{color:var(--a);margin:16px 0}
 @media(min-width:650px){.soko-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
+.hashi-layout{display:grid;gap:12px;max-width:740px;margin:auto;align-items:start}
+.hashi-board{position:relative;aspect-ratio:1;border:2px solid #456b80;border-radius:10px;background:#102431;touch-action:manipulation;user-select:none;container-type:inline-size}
+.hashi-board svg{position:absolute;width:100%;height:100%;pointer-events:none}
+.hashi-dots{fill:#2b4552}.hashi-lines{stroke:#60e9ad;stroke-width:1.15;stroke-linecap:round}
+.hashi-board button.hashi-island{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:11.5%;height:11.5%;min-height:0;padding:0;display:grid;place-items:center;line-height:1;font-size:clamp(12px,4.6vw,22px);font-size:clamp(12px,6cqw,22px);font-weight:750;color:#edf5fc;border:2px solid #69a1b6;background:#1e3f4f;opacity:1}
+.hashi-board button.hashi-island.full{background:#286458;border-color:#60e9ad}.hashi-board button.hashi-island.selected,.hashi-board button.hashi-island:focus-visible{outline:2px solid #efbf64;outline-offset:2px}
+.hashi-board-meta{margin-top:5px}.hashi-score{margin:8px 0;color:var(--a);font-size:16px}.hashi-score b{font-size:36px}.hashi-panel progress{width:100%;margin-top:9px}
+.hashi-message{min-height:28px;margin:10px 0;font-weight:650}.hashi-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}.hashi-controls button{min-height:46px;font-weight:750}
+@media(min-width:650px){.hashi-layout{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+/* Daily Nonogram uses a single square grid with clues aligned to each line. */
+.nono-layout{display:grid;gap:12px;max-width:740px;margin:auto;align-items:start}
+.nono-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(6,minmax(0,1fr));aspect-ratio:1;border:2px solid #456b80;border-radius:10px;background:#102431;gap:2px;padding:3px;touch-action:manipulation;user-select:none;container-type:inline-size}
+.nono-row-clue,.nono-col-clue,.nono-corner{color:#d8e6f4;font-size:clamp(12px,4vw,16px);font-size:clamp(10px,4cqw,16px);font-weight:750;display:flex;align-items:center;justify-content:center;line-height:1.04;white-space:nowrap}
+.nono-row-clue{justify-content:flex-end;padding-right:3px;letter-spacing:1px}
+.nono-col-clue{flex-direction:column;justify-content:flex-end;padding-bottom:3px}.nono-corner{color:#a7bacb}.nono-board .matched{color:#60e9ad}
+.nono-board button.nono-cell{padding:0;min-height:0;border:1px solid #426074;border-radius:5px;background:#1a303d;color:#abc3d0;font-size:clamp(14px,5vw,25px);line-height:1;font-weight:800;opacity:1}
+.nono-board button.nono-cell.filled{background:#4dcd9c;border-color:#7aefbe}.nono-board button:focus-visible{outline:2px solid #efbf64;outline-offset:-2px}
+.nono-score{margin:8px 0;color:var(--a);font-size:16px}.nono-score b{font-size:36px}
+.nono-panel .chess-message{min-height:26px;margin:9px 0}.nono-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}.nono-controls button{min-height:44px;font-weight:750}.nono-controls button.selected{border:2px solid #60e9ad;background:#1a4a40;color:#60e9ad}
+@media(min-width:650px){.nono-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 .chess-layout{display:grid;gap:14px;max-width:740px;margin:auto}
 .chess-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border:3px solid #293d45;border-radius:8px;overflow:hidden;touch-action:manipulation;user-select:none}
 .chess-square{position:relative;display:grid;place-items:center;aspect-ratio:1;min-height:0;padding:0;border:0;border-radius:0;font:inherit;line-height:1;background:#dcd6bc;opacity:1}
@@ -397,6 +431,24 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
  .display-mode .display-home .panel{padding:5px 8px}
  .display-mode .display-home .panel .row{font-size:12px;padding:0}
  .display-mode .display-home .panel .row small{font-size:10px}
+ .display-mode .park-layout{grid-template-columns:minmax(0,auto) minmax(145px,1fr);max-width:none;gap:10px;align-items:start}
+ .display-mode .park-board{width:min(calc(100vh - 106px),43vw);min-width:140px}
+ .display-mode .park-panel{padding:7px}.display-mode .park-panel h2{font-size:16px}
+ .display-mode .park-score{margin:2px 0;font-size:13px}.display-mode .park-score b{font-size:25px}
+ .display-mode .park-panel .chess-message,.display-mode .park-help,.display-mode .park-record{font-size:11px;margin:4px 0}
+ .display-mode .park-controls{gap:4px}.display-mode .park-controls button{min-height:40px;padding:4px}
+ .display-mode .hashi-layout{grid-template-columns:minmax(0,auto) minmax(0,1fr);max-width:none;gap:10px}
+ .display-mode .hashi-board{width:min(calc(100vh - 106px),44vw);min-width:144px;aspect-ratio:1}
+ .display-mode .hashi-panel{padding:7px 10px}.display-mode .hashi-score{margin:2px 0;font-size:13px}.display-mode .hashi-score b{font-size:25px}
+ .display-mode .hashi-panel progress{margin-top:3px}.display-mode .hashi-message{margin:3px 0;min-height:14px;font-size:12px;line-height:1.2}
+ .display-mode .hashi-rule,.display-mode .hashi-panel small,.display-mode .hashi-board-meta{font-size:11px}
+ .display-mode .hashi-controls{margin:4px 0;gap:4px}.display-mode .hashi-controls button{min-height:36px;padding:4px 6px}
+ .display-mode .nono-layout{grid-template-columns:minmax(0,auto) minmax(142px,1fr);max-width:none;gap:10px}
+ .display-mode .nono-board{width:min(calc(100vh - 106px),44vw);min-width:145px}
+ .display-mode .nono-panel{padding:7px}.display-mode .nono-panel h2{font-size:16px}.display-mode .nono-panel small{font-size:11px;line-height:1.1}
+ .display-mode .nono-score{margin:2px 0;font-size:12px}.display-mode .nono-score b{font-size:25px}
+ .display-mode .nono-panel .chess-message{margin:4px 0;min-height:14px;font-size:11px;line-height:1.1}
+ .display-mode .nono-controls{margin:4px 0;gap:4px}.display-mode .nono-controls button{min-height:32px;padding:4px 6px;font-size:12px}
  .display-mode .chess-layout,.display-mode .soko-layout{grid-template-columns:minmax(0,auto) minmax(180px,1fr);max-width:none;gap:12px}
  .display-mode .chess-board,.display-mode .soko-board{width:min(calc(100vh - 106px),38vw);min-width:150px;aspect-ratio:1}
  .display-mode .chess-turn{margin:5px 0;font-size:17px}

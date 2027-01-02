@@ -135,7 +135,7 @@ class UiTests(unittest.TestCase):
         self.assertEqual(state.view_id, VIEW_CALENDAR)
 
     def test_custom_groups(self):
-        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 6, 8, 1])
+        self.assertEqual([len(page) for _, page in app_pages(DEFAULT_ORDER)], [8, 8, 6, 6, 5, 1])
         small = [VIEW_CALENDAR, VIEW_HOME, VIEW_WEATHER]
         self.assertEqual(app_pages(small), [("Moje aplikácie", small)])
         partial = [VIEW_CALENDAR, VIEW_HOME] + DEFAULT_ORDER[8:16]
@@ -214,7 +214,8 @@ class UiTests(unittest.TestCase):
         ui.render()
         ui.handle_event(TouchEvent("tap", 134, 18))
         self.assertTrue(state.auto_cycle)
-        ui.handle_event(TouchEvent("tap", 332, 65))
+        tab=next(h for h in ui.hits if h.action=="launcher_tab" and h.payload==3)
+        ui.handle_event(TouchEvent("tap", (tab.x0+tab.x1)//2, 65))
         self.assertEqual(state.launcher_page, 3)
         ui.render()
         hit = next(h for h in ui.hits if h.action=="goto" and h.payload==VIEW_MEDIA)

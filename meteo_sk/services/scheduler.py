@@ -7,7 +7,7 @@ import threading
 import time
 
 from ..config import AppConfig, LocalCache
-from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, VIEW_TV, DEFAULT_ORDER
+from ..constants import VIEW_FLIGHTS, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_LAN, VIEW_COMICS, VIEW_MEDIA, VIEW_TV, VIEW_PARKING, VIEW_HASHI, VIEW_NONOGRAM, DEFAULT_ORDER
 from .ihrysko import run as run_ihrysko
 from .chess_puzzle import run as run_chess
 from .timelapse import run as run_timelapse, run_encoder
@@ -96,6 +96,15 @@ class ServiceScheduler:
         if VIEW_SOKOBAN in (self.cfg.display.views or DEFAULT_ORDER):
             with self.state.lock:
                 self.state.sokoban.attach(Path(self.cfg.cache_path).with_name(".sokoban-daily.json"))
+        if VIEW_PARKING in (self.cfg.display.views or DEFAULT_ORDER):
+            with self.state.lock:
+                self.state.parking.attach(Path(self.cfg.cache_path).with_name(".parking-daily.json"))
+        if VIEW_HASHI in (self.cfg.display.views or DEFAULT_ORDER):
+            with self.state.lock:
+                self.state.hashi.attach(Path(self.cfg.cache_path).with_name(".hashi-daily.json"))
+        if VIEW_NONOGRAM in (self.cfg.display.views or DEFAULT_ORDER):
+            with self.state.lock:
+                self.state.nonogram.attach(Path(self.cfg.cache_path).with_name(".nonogram-daily.json"))
         if VIEW_CHESS in (self.cfg.display.views or DEFAULT_ORDER):
             workers.append(("daily-chess", lambda: run_chess(self.state, Path(self.cfg.cache_path).with_name(".chess-daily.json"))))
         if VIEW_BGG in (self.cfg.display.views or DEFAULT_ORDER):

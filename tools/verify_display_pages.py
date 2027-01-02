@@ -10,7 +10,7 @@ from main import _populate_demo_state
 from meteo_sk.state import AppState
 from meteo_sk import portal, constants as c
 s=AppState();_populate_demo_state(s)
-verify_order=[v for v in c.DEFAULT_ORDER if v!=c.VIEW_TV or not (os.environ.get('METEO_QUIET') or os.environ.get('METEO_APK'))]
+verify_order=[v for v in c.DEFAULT_ORDER if v not in (c.VIEW_TV,c.VIEW_PARKING,c.VIEW_HASHI,c.VIEW_NONOGRAM) or not (os.environ.get('METEO_QUIET') or os.environ.get('METEO_APK'))]
 verify_views=[i for i in range(c.VIEW_COUNT) if i in verify_order or i==c.VIEW_CLOCK]
 fixture={'menu':{'pages':c.app_pages(verify_order),'names':c.VIEW_NAMES[:max(verify_views)+1],'place':s.place_name,'favorites':c.DEFAULT_FAVORITES},
          'views':{str(i):portal.overview(s,i,verify_order) for i in verify_views}}

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ..config import DisplayConfig, merge
 from ..constants import (
     DEFAULT_ORDER, app_pages, favorite_views, VIEW_ORBIT, VIEW_FUEL, VIEW_FRAME,
-    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_LAN, VIEW_COMICS, VIEW_TV, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
+    VIEW_HOME, VIEW_BGG, VIEW_CHESS, VIEW_SOKOBAN, VIEW_TIMELAPSE, VIEW_LAN, VIEW_COMICS, VIEW_TV, VIEW_PARKING, VIEW_HASHI, VIEW_NONOGRAM, VIEW_INBOX, VIEW_TRAFFIC, VIEW_RELEASES, VIEW_TONIGHT,
     SCREEN_H,
     SCREEN_W,
     VIEW_AIR,
@@ -67,10 +67,13 @@ from .views.calendar_view import render_calendar
 from .views.ihrysko_view import render_ihrysko
 from .views.chess_view import render_chess
 from .views.sokoban_view import render_sokoban
+from .views.parking_view import render_parking
+from .views.nonogram_view import render_nonogram
 from .views.timelapse_view import render_timelapse
 from .views.lan_view import render_lan
 from .views.comics_view import render_comics
 from .views.tv_view import render_tv
+from .views.hashi_view import render_hashi
 from ..services.boardgames import request as request_bgg
 from .views.camera_view import render_camera, render_printer_camera
 from .views.clock_view import render_clock
@@ -111,7 +114,7 @@ _APP_ACCENTS = [
     M_PURPLE,  # 14 Družica
     M_PURPLE,  # 15 Filmy a seriály
     M_MINT, M_ACCENT, M_ORANGE,
-    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE, M_TEAL, M_CORAL, M_PURPLE,
+    M_MINT, M_CORAL, M_ACCENT, M_PURPLE, M_MINT, M_TEAL, M_AMBER, M_MINT, M_AMBER, M_ORANGE, M_TEAL, M_CORAL, M_PURPLE, M_CORAL, M_TEAL, M_MINT,
 ]
 
 
@@ -201,6 +204,11 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
         d.line((cx - 9, cy - 6, cx + 8, cy - 10), fill=col, width=3)
         for offset in (-6, 0, 6):
             d.line((cx + offset - 2, cy, cx + offset, cy - 3), fill=M_TXT, width=1)
+    elif vid == VIEW_HASHI:
+        d.line((cx-6,cy-5,cx+6,cy-5),fill=col,width=2)
+        d.line((cx-6,cy-5,cx-6,cy+6),fill=col,width=2)
+        for x,y in ((cx-6,cy-5),(cx+6,cy-5),(cx-6,cy+6)):
+            d.ellipse((x-3,y-3,x+3,y+3),outline=col,fill=(18,30,42),width=2)
     elif vid == VIEW_TV:
         d.rounded_rectangle((cx-10,cy-7,cx+10,cy+6),radius=3,outline=col,width=2)
         d.line((cx-6,cy+9,cx+6,cy+9),fill=col,width=2)
@@ -216,6 +224,15 @@ def _draw_app_icon(canvas: Image.Image, vid: int, cx: int, cy: int, col: tuple[i
     elif vid == VIEW_TIMELAPSE:
         d.rounded_rectangle((cx-10,cy-8,cx+10,cy+8),radius=3,outline=col,width=2)
         d.polygon([(cx-3,cy-5),(cx+5,cy),(cx-3,cy+5)],fill=col)
+    elif vid == VIEW_PARKING:
+        d.rounded_rectangle((cx-10,cy-5,cx+10,cy+5),radius=3,outline=col,width=2)
+        d.rectangle((cx-6,cy-3,cx-3,cy+3),fill=col)
+        d.rectangle((cx+3,cy-3,cx+6,cy+3),fill=col)
+    elif vid == VIEW_NONOGRAM:
+        for i in range(3):
+            for j in range(3):
+                x,y=cx-10+j*7,cy-10+i*7
+                d.rectangle((x,y,x+5,y+5),outline=col,fill=col if i==1 or j==1 else None)
     elif vid == VIEW_SOKOBAN:
         d.rounded_rectangle((cx-9,cy-9,cx+9,cy+9),radius=3,outline=col,width=2)
         d.line((cx-8,cy-8,cx+8,cy+8),fill=col,width=2)
@@ -292,7 +309,7 @@ def _render_launcher(canvas: Image.Image, state: AppState, hits: list[HitZone], 
         if active:
             draw_glass_surface(canvas, (left + 3, 43, right - 3, 87), radius=12,
                                fill=(*M_MINT, 25), border=(*M_MINT, 85), shadow=False)
-        draw_text(draw, ((left + right) // 2, 65), name, 12 if page_count>4 else 14, color, "semibold", "mm")
+        draw_text(draw, ((left + right) // 2, 65), "Počasie" if page_count>5 and name=="Počasie a obloha" else name, 12 if page_count>4 else 14, color, "semibold", "mm")
         draw.rounded_rectangle((left + 5, 85, right - 5, 87), 1,
                                fill=M_MINT if active else (48, 65, 81))
         hits.append(HitZone(left, 42, right - 1, 92, "launcher_tab", i))
@@ -357,6 +374,8 @@ class UIController:
         if launcher:
             _render_launcher(canvas, self.state, hits, self.order, self.cfg.auto_night_dim,
                              self.dim_save_error_until > time.monotonic(), self.favorites)
+        elif vid == VIEW_HASHI:
+            render_hashi(canvas,self.state,hits)
         elif vid == VIEW_TV:
             render_tv(canvas,self.state,hits)
         elif vid == VIEW_COMICS:
@@ -365,6 +384,10 @@ class UIController:
             render_lan(canvas,self.state,hits)
         elif vid == VIEW_TIMELAPSE:
             render_timelapse(canvas,self.state,hits)
+        elif vid == VIEW_PARKING:
+            render_parking(canvas,self.state,hits)
+        elif vid == VIEW_NONOGRAM:
+            render_nonogram(canvas,self.state,hits)
         elif vid == VIEW_SOKOBAN:
             render_sokoban(canvas,self.state,hits)
         elif vid == VIEW_CHESS:
@@ -551,6 +574,33 @@ class UIController:
                 if action=="lan_detail":s.lan_selected=payload
                 elif action=="lan_back":s.lan_selected=None
                 elif action=="lan_scan":s.lan.request()
+                s.generation+=1;s.auto_cycle=False
+            return True
+        if action=="parking":
+            s=self.state
+            with s.lock:
+                snapshot=s.parking.snapshot()
+                kind,value,ident,revision=payload
+                if ident==snapshot["id"] and revision==snapshot["revision"]:
+                    s.parking.command(kind,value)
+                s.generation+=1;s.auto_cycle=False
+            return True
+        if action=="hashi":
+            s=self.state
+            with s.lock:
+                snapshot=s.hashi.snapshot()
+                kind,value,ident,revision=payload
+                if ident==snapshot["id"] and revision==snapshot["revision"]:
+                    s.hashi.command(kind,value)
+                s.generation+=1;s.auto_cycle=False
+            return True
+        if action=="nonogram":
+            s=self.state
+            with s.lock:
+                snapshot=s.nonogram.snapshot()
+                kind,value,ident,revision=payload
+                if ident==snapshot["id"] and revision==snapshot["revision"]:
+                    s.nonogram.command(kind,value)
                 s.generation+=1;s.auto_cycle=False
             return True
         if action=="sokoban":
