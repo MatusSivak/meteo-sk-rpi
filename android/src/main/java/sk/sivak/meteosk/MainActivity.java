@@ -158,7 +158,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void showDashboard(){
-        epoch++;reconnect.removeCallbacksAndMessages(null);closeWeb();root.removeAllViews();web=new WebView(this);web.setBackgroundColor(BG);
+        epoch++;reconnect.removeCallbacksAndMessages(null);closeWeb();root.removeAllViews();web=new WebView(this);web.setBackgroundColor(BG);web.setVerticalScrollBarEnabled(false);web.setHorizontalScrollBarEnabled(false);web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(false);
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setMediaPlaybackRequiresUserGesture(true);

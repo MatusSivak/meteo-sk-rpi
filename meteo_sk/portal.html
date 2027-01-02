@@ -267,7 +267,7 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
  .display-mode>footer{position:static;grid-column:1;grid-row:1 / 3;border-top:0;border-right:1px solid #293648;display:flex;align-items:stretch;padding:4px}
  .display-mode>footer nav{display:flex;flex-direction:column;justify-content:space-evenly;max-width:none;width:100%;padding:0;gap:4px;margin:0}
  .display-mode>footer nav a{min-height:44px;flex:0 1 auto;padding:5px 1px;width:100%;font-size:clamp(10px,1.6vw,13px)}
- .display-mode>main,.display-mode>main.single{grid-column:2;grid-row:2;width:100%;max-width:none;height:100%;min-height:0;margin:0;padding:7px 10px 8px;overflow:auto;overscroll-behavior:contain}
+ .display-mode>main,.display-mode>main.single{grid-column:2;grid-row:2;width:100%;max-width:none;height:100%;min-height:0;margin:0;padding:7px 10px 8px;overflow:hidden;overflow:clip;overscroll-behavior:none}
  .display-mode>main>div:first-child.source-status{margin:0 0 5px}
  .display-mode #offline{position:fixed;left:var(--rail);bottom:0;right:0;z-index:25;border-top:1px solid #b58a40;box-shadow:0 -4px 20px #0006}
  .display-mode #toast{bottom:8px;left:calc(50% + var(--rail)/2)}
@@ -335,21 +335,21 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
  .display-mode .chess-piece{font-size:clamp(18px,6vh,44px)}
 }
 @media (orientation:landscape) and (min-width:600px) {
- .display-mode #content.display-radar{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(155px,1fr);grid-template-rows:auto auto auto 1fr;gap:4px 8px;align-items:start}
- .display-mode #content.display-radar>.radar-stage{grid-column:1;grid-row:1/5;height:100%;min-height:180px;display:flex;flex-direction:column;justify-content:center}
- .display-mode #content.display-radar>.radar-stage .map{height:0;min-height:0;flex:1;object-fit:contain;max-height:none}
- .display-mode #content.display-radar>.source-status{grid-column:2;grid-row:1;margin:0}
- .display-mode #content.display-radar>.radar-controls{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
+ .display-mode :is(#content,.display-sheet).display-radar{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(155px,1fr);grid-template-rows:auto auto auto 1fr;gap:4px 8px;align-items:start}
+ .display-mode :is(#content,.display-sheet).display-radar>.radar-stage{grid-column:1;grid-row:1/5;height:100%;min-height:180px;display:flex;flex-direction:column;justify-content:center}
+ .display-mode :is(#content,.display-sheet).display-radar>.radar-stage .map{height:0;min-height:0;flex:1;object-fit:contain;max-height:none}
+ .display-mode :is(#content,.display-sheet).display-radar>.source-status{grid-column:2;grid-row:1;margin:0}
+ .display-mode :is(#content,.display-sheet).display-radar>.radar-controls{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
  .display-mode .radar-controls input{grid-column:1/3;grid-row:2;min-height:33px;height:33px}
- .display-mode #content.display-radar>.radar-timeline{grid-column:2;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;margin:0}
- .display-mode #content.display-radar>.note{grid-column:2;grid-row:3;font-size:11px;margin:0}
- .display-mode #content.display-radar>.grid{grid-column:2;grid-row:4;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
- .display-mode #content.display-printer-camera{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(160px,1fr);grid-template-rows:auto auto 1fr;gap:5px 8px}
- .display-mode #content.display-printer-camera>.camera-stage:not(.camera-full){grid-column:1;grid-row:1/5;min-height:120px;display:flex;flex-direction:column;justify-content:center}
- .display-mode #content.display-printer-camera>.camera-stage:not(.camera-full) .photo{max-height:calc(100vh - 120px)}
- .display-mode #content.display-printer-camera>.head{grid-column:2;grid-row:1}
- .display-mode #content.display-printer-camera>.panel{grid-column:2;grid-row:2}
- .display-mode #content.display-printer-camera>a{grid-column:2;grid-row:3}
+ .display-mode :is(#content,.display-sheet).display-radar>.radar-timeline{grid-column:2;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;margin:0}
+ .display-mode :is(#content,.display-sheet).display-radar>.note{grid-column:2;grid-row:3;font-size:11px;margin:0}
+ .display-mode :is(#content,.display-sheet).display-radar>.grid{grid-column:2;grid-row:4;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ .display-mode :is(#content,.display-sheet).display-printer-camera{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(160px,1fr);grid-template-rows:auto auto 1fr;gap:5px 8px}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>.camera-stage:not(.camera-full){grid-column:1;grid-row:1/5;min-height:120px;display:flex;flex-direction:column;justify-content:center}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>.camera-stage:not(.camera-full) .photo{max-height:calc(100vh - 120px)}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>.head{grid-column:2;grid-row:1}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>.panel{grid-column:2;grid-row:2}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>a{grid-column:2;grid-row:3}
 }
 @media (orientation:landscape) and (max-height:380px) {
  .display-mode .display-clock b{font-size:clamp(42px,8vw,73px)}
@@ -360,6 +360,83 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
  .display-mode .display-home .display-side>.panel{padding:4px 6px}
 }
 
+/* Dedicated landscape display: every screen fits; extra data is turned into pages.
+   Ordinary browser layouts deliberately retain their normal scrolling. */
+@media (orientation:landscape){
+ .display-mode>header .grow{min-width:0;white-space:nowrap;overflow:hidden}
+ .display-mode>header .grow h1,.display-mode>header .grow small{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+ .display-mode .display-pager{display:flex;align-items:center;gap:3px;flex:none;color:var(--muted);font-size:11px;white-space:nowrap}
+ .display-mode .display-pager[hidden]{display:none}
+ .display-mode .display-pager button{min-height:40px;min-width:34px;padding:0 6px;font-size:23px;border-radius:8px;line-height:1}
+ .display-mode .display-pager b{min-width:26px;text-align:center;font-size:11px}
+ .display-mode .display-sheet{display:flow-root;width:100%;min-width:0;overflow-wrap:anywhere}
+ .display-mode #content:not(.display-radar):not(.display-printer-camera)>.display-sheet>div:first-child{margin-top:0}
+ .display-mode .display-sheet .chart-block{margin:4px 0;padding:3px 0}
+ .display-mode .display-sheet .chart{max-height:clamp(74px,29vh,135px);width:100%}
+ .display-mode .display-sheet .interactive-chart{min-height:0}
+ .display-mode .display-sheet .chart-range{height:31px}
+ .display-mode .display-sheet .chart-readout{min-height:24px}
+ .display-mode .display-sheet .tab,.display-mode .display-sheet .actions{margin:5px 0;gap:5px}
+ .display-mode .display-sheet .tab>*,.display-mode .display-sheet .actions>*{padding:5px 8px;min-height:39px;min-width:0}
+ .display-mode .display-sheet .sky{min-height:110px;padding:9px 16px}
+ .display-mode .display-sheet .sky .temp{font-size:43px}
+ .display-mode .display-sheet .hours{padding:5px 4px}
+ .display-mode #content[data-display-view="15"] .display-sheet .panel,.display-mode #content[data-display-view="25"] .display-sheet .game-list,.display-mode .display-sheet .display-air-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+ .display-mode #content[data-display-view="15"] .display-sheet .panel .row{padding:5px 2px;min-height:44px;border-top:0;border-bottom:1px solid var(--line);font-size:13px}
+ .display-mode .display-sheet .display-air-main>small,.display-mode .display-sheet .display-air-main>.big{grid-column:1/-1}
+ .display-mode .display-sheet .display-air-main>.row{font-size:13px;padding:4px 0;border-top:0;border-bottom:1px solid var(--line)}
+ .display-mode .display-sheet .game-row{min-height:51px;padding:4px 8px}
+ .display-mode .display-sheet .game-cover{width:39px;height:39px}
+ .display-mode .display-sheet .game-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0}
+ .display-mode .display-sheet .game-metrics>div{padding:6px}
+ .display-mode .display-sheet .game-hero{padding:3px 0 6px}
+ .display-mode .display-sheet .game-detail-art{max-width:90px}
+ .display-mode .display-sheet .cover{height:clamp(65px,25vh,140px);width:auto;max-width:95%;object-fit:contain;margin:0 auto 6px}
+ .display-mode .display-sheet .photo{height:calc(100dvh - 126px);max-height:calc(100dvh - 126px);width:100%;object-fit:contain}
+ .display-mode .display-sheet .gallery{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+ .display-mode .display-sheet .tl-preview{max-height:145px}
+ .display-mode .display-sheet .tl-preview img{max-height:145px}
+ .display-mode .display-sheet .game-description{line-height:1.45;margin:5px 0}
+ .display-mode .display-sheet .note{margin:5px 0}
+ .display-mode .display-sheet .comic-picture{width:100%}
+ .display-mode .display-sheet .comic-picture img{max-height:clamp(80px,36vh,200px);width:100%;object-fit:contain}
+ .display-mode .display-sheet .comic-picture span{padding:3px}
+ .display-mode .display-sheet .comic-navigation{margin:5px 0}
+ .display-mode .display-sheet .comic-reader h3{margin:5px 0}
+ .display-mode .display-sheet .comic-reader .actions{margin:5px 0}
+ .display-mode .radar-timeline button,.display-mode .radar-controls button{min-height:37px;padding:3px 2px}
+ .display-mode :is(#content,.display-sheet).display-radar>.radar-stage{min-height:0}
+ .display-mode :is(#content,.display-sheet).display-radar>.grid .app{min-height:37px;padding:3px}
+ .display-mode :is(#content,.display-sheet).display-printer-camera>.camera-stage:not(.camera-full){min-height:0;height:100%}
+ .display-mode .camera-stage:not(.camera-full) .photo{height:calc(100dvh - 145px);max-height:calc(100dvh - 145px)}
+ .display-mode .comic-reader{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px 10px;align-items:start;padding:7px}
+ .display-mode .comic-reader.comic-ready>:not(.comic-picture){grid-column:2}
+ .display-mode .comic-reader.comic-ready>.comic-picture{grid-column:1;grid-row:1/9;align-self:stretch;width:100%;height:calc(100dvh - 128px);padding:0;display:flex;flex-direction:column;justify-content:center}
+ .display-mode .comic-reader.comic-ready>.comic-picture img{flex:1;min-height:0;height:0;max-height:none;width:100%;object-fit:contain}
+ .display-mode .comic-reader .between small{font-size:10px}
+ .display-mode .comic-reader h3{margin:0;font-size:14px}
+ .display-mode .comic-reader .note{font-size:11px;margin:0}
+ .display-mode .comic-reader .comic-navigation{margin:0;gap:4px}
+ .display-mode .comic-reader .comic-navigation button,.display-mode .comic-reader .actions button,.display-mode .comic-reader .actions .btn{min-height:37px;padding:4px 5px}
+ .display-mode .comic-reader .actions{margin:0;gap:4px}
+ .display-mode .comic-reader .actions a{min-width:0}
+ .display-mode .comic-reader .comic-picture span{padding:3px}
+ .display-mode #content[data-display-view="30"]>.tab{margin:0 0 5px}
+ .display-mode #content[data-display-view="30"] .tab button{min-height:36px;padding:4px}
+ .display-mode #comic-fullscreen{overflow:hidden;overflow:clip;touch-action:none;justify-content:center;align-items:center}
+ .display-mode #comic-fullscreen img{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;object-fit:contain}
+ .display-mode dialog[open]{display:flex;flex-direction:column;gap:6px;width:min(94vw,900px);max-width:94vw;height:calc(100dvh - 16px);max-height:calc(100dvh - 16px);padding:8px;overflow:hidden;overflow:clip}
+ .display-mode dialog>div:first-child{flex:none}
+ .display-mode dialog article{min-height:0;flex:1;overflow:hidden;overflow:clip}
+ .display-mode dialog p{margin:5px 0}
+ .display-mode dialog .tl-video{max-height:calc(100dvh - 118px)}
+ .display-mode #lan-edit{gap:5px;margin:5px 0}
+ .display-mode #lan-edit input,.display-mode #lan-edit select{min-height:39px}
+ .display-mode .lan-grid .lan-tile{overflow:hidden;display:block;white-space:nowrap;text-overflow:ellipsis}
+ .display-mode .lan-controls{margin:5px 0;gap:4px}
+ .display-mode .lan-controls button{padding:4px 7px;min-height:37px}
+}
+
 </style>
 </head>
 <body>
@@ -368,7 +445,7 @@ body.comic-reading>header,body.comic-reading>main,body.comic-reading>footer,body
 <main id="content"><p class="note">Načítavam portál…</p></main>
 <footer><nav aria-label="Navigácia"></nav></footer>
 <div id="toast" role="status"></div>
-<dialog id="detail"><div class="between"><h2>Detail titulu</h2><button id="close">Zavrieť</button></div><article></article></dialog>
+<dialog id="detail"><div class="between"><h2>Detail titulu</h2><span id="detail-pager" class="display-pager" hidden></span><button id="close">Zavrieť</button></div><article></article></dialog>
 <div id="comic-fullscreen" role="dialog" aria-modal="true" aria-label="Komiks na celej obrazovke. Ťuknutím sa vrátiš, potiahnutím doľava alebo doprava zmeníš komiks." tabindex="-1" hidden><img alt="" draggable="false"></div>
 <script src="/portal.js"></script>
 </body></html>

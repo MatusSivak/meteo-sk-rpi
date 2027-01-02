@@ -503,7 +503,7 @@ function showTimelapse(id){
  $('article').innerHTML=h`<h2>${j.name}</h2><p>${j.frames} snímok${tlLayers(j)} · ${tlLength(j)} · ${tlResolution(j)} · ${j.outcome}${j.partial?' · Čiastočný záznam':''}</p>
  ${j.format==='mp4'?h`<video controls playsinline preload="metadata" poster="${tlMedia(id,'poster')}" src="${media}" class="tl-video"></video>`:h`<img src="${media}" alt="Animovaný časozber" class="tl-video">`}
  <div class="actions"><a class="btn primary" href="${tlMedia(id,'clip',true)+'&format='+j.format}" download>Stiahnuť ${j.format.toUpperCase()}</a></div>`.value;
- dialog.showModal();
+ dialog.showModal();layoutDetail();
 }
 async function tlAction(payload){
  try{await api('portal/28',payload);await refresh()}catch(e){message(e.message)}
@@ -531,7 +531,7 @@ function showLan(id){
  <form id="lan-edit" data-id="${id}"><label>Vlastný názov<input id="lan-name" value="${r.name}" maxlength="48" placeholder="Napr. Tlačiareň"></label><label>Ikona<select id="lan-icon">${Object.entries(lanIconName).map(([v,n])=>h`<option value="${v}" ${v===r.icon?'selected':''}>${n}</option>`)}</select></label><button class="primary" type="submit">Uložiť a označiť ako známe</button></form>
  <h3>História dostupnosti</h3>${r.events.length?panel([...r.events].reverse().map(([t,status])=>row(lanState[status]||status,lanTime(t)))):empty('Bez histórie.')}`.value;
  $('#lan-edit').onsubmit=async e=>{e.preventDefault();try{await api('portal/29',{action:'edit',id,name:$('#lan-name').value,icon:$('#lan-icon').value});dialog.close();await refresh()}catch(e){message(e.message)}};
- dialog.showModal();
+ dialog.showModal();layoutDetail();
 }
 async function lanAction(payload){
  try{await api('portal/29',payload);await refresh()}catch(e){message(e.message)}
@@ -586,7 +586,7 @@ function comics(d){
  const url=item?item.url:src.url, checked=src.checked?day(src.checked)+' '+date(src.checked):'čakám na dáta';
  const label=src.error?'Kanál nedostupný – posledné dostupné údaje':'RSS · '+checked;
  return h`${tabs(d.comics.map(x=>x.short))}
- <div class="panel comic-reader"><div class="between"><div><h2>${src.name}</h2><small>${src.author}</small></div><small>${item?date(item.at,{day:"numeric",month:"numeric",year:"numeric"}):''}</small></div>
+ <div class="panel comic-reader ${item?.ready?'comic-ready':''}"><div class="between"><div><h2>${src.name}</h2><small>${src.author}</small></div><small>${item?date(item.at,{day:"numeric",month:"numeric",year:"numeric"}):''}</small></div>
  ${item?h`<h3>${item.title}</h3>
  ${item.ready?h`<button class="comic-picture" data-comic-full="${item.id}" aria-label="Zväčšiť komiks"><img src="/api/comics/${item.id}" alt="${item.title}"><span>Zväčšiť na celú obrazovku</span></button>`:
  empty(item.failed||!item.image?'Obrázok nedostupný. Otvor originál.':'Načítavam obrázok…')}
@@ -692,6 +692,156 @@ function connectionStatus(text=''){
  const offline=$('#offline');offline.hidden=!text;
  if(text)$('#connection-error').textContent=text;
 }
+// The permanently mounted Android screen behaves like a physical dashboard:
+ // pages, not an overflowing web page. Keep DOM nodes (including form handlers)
+ // rather than duplicating controls; only the selected page is mounted.
+let displayPages=[],displayPage=0,displayPageKey='',detailPages=[],detailPage=0;
+const pageKey=()=>[view,tab,mediaWeek,bggFocus,photo].join(':');
+function exceeds(root){return root.scrollHeight>root.clientHeight+1||root.scrollWidth>root.clientWidth+1}
+function pager(id,index,total){
+ const el=$('#'+id);if(!el)return;
+ el.hidden=total<=1;
+ el.innerHTML=total<=1?'':h`<button data-page-turn="-1" data-pager="${id}" aria-label="Predchádzajúca strana" ${index===0?'disabled':''}>‹</button><b aria-label="Strana">${index+1}/${total}</b><button data-page-turn="1" data-pager="${id}" aria-label="Ďalšia strana" ${index===total-1?'disabled':''}>›</button>`.value;
+}
+function mountPage(root,pages,index,id){
+ index=Math.min(Math.max(0,index),Math.max(0,pages.length-1));
+ root.replaceChildren(...(pages[index]||[]));
+ root.scrollTop=0;root.scrollLeft=0;
+ pager(id,index,pages.length);
+ return index;
+}
+function newSheet(root){
+ const sheet=document.createElement('div');sheet.className='display-sheet';root.replaceChildren(sheet);return sheet;
+}
+// For an indivisible diagram or control group, preserve the complete layout.
+// CSS zoom participates in layout (unlike transform) so the hit targets move too.
+function fitSheet(root,sheet){
+ let scale=1;
+ for(let i=0;i<24&&exceeds(root);i++){
+  const ratio=Math.min(root.clientHeight/Math.max(1,root.scrollHeight),root.clientWidth/Math.max(1,root.scrollWidth));
+  scale=Math.max(.08,scale*Math.min(.94,ratio*.98));
+  sheet.style.zoom=String(scale);
+ }
+}
+// Split long plain-text descriptions without omitting any words.
+function textPieces(n){
+ if(!n.matches('p')||n.children.length||n.textContent.length<460)return [n];
+ const words=n.textContent.split(/\s+/),parts=[];let chunk='';
+ for(const word of words){
+  if(chunk&&chunk.length+word.length>420){parts.push(chunk);chunk=''}
+  chunk+=(chunk?' ':'')+word;
+ }
+ if(chunk)parts.push(chunk);
+ return parts.map(t=>{const p=n.cloneNode(false);p.textContent=t;return p});
+}
+function paginate(root){
+ const originals=Array.from(root.children),pages=[];
+ let sheet=newSheet(root);
+ const flush=()=>{if(sheet.children.length){pages.push([sheet]);sheet=newSheet(root)}};
+ const standalone=n=>{
+  if(sheet.children.length)flush();
+  sheet.append(n);fitSheet(root,sheet);flush();
+ };
+ function add(n){
+  sheet.append(n);
+  if(!exceeds(root))return;
+  n.remove();
+  // A list may start on the current page; do not strand its tab bar or
+  // heading on an otherwise empty page just because the complete list is long.
+  if(n.matches('.columns')){
+   for(const column of Array.from(n.children))for(const child of Array.from(column.children))add(child);
+   return;
+  }
+  if(n.matches('.game-detail')){for(const child of Array.from(n.children))add(child);return}
+  if(n.matches('.panel:not(.tl-card):not(.tl-summary):not(.comic-reader),.game-list,.tl-list,.gallery,.grid')&&n.children.length>1){
+   // Fill a panel/list with complete rows until the next row would exceed the
+   // available height. Repeat the wrapper on the next page, not the rows.
+   let wrap=null;
+   const items=Array.from(n.children).flatMap(textPieces);
+   for(let i=0;i<items.length;i++){
+    const item=items[i];
+    // Keep headings with the following item and a graph with its label.
+    const group=[item];
+    if(item.matches('h2,h3,.between')&&items[i+1]?.matches('.chart-block,p,.game-tags'))group.push(items[++i]);
+    if(!wrap){wrap=n.cloneNode(false);sheet.append(wrap)}
+    wrap.append(...group);
+    if(!exceeds(root))continue;
+    for(const x of group)x.remove();
+    if(!wrap.children.length)wrap.remove();
+    if(sheet.children.length)flush();
+    wrap=n.cloneNode(false);wrap.append(...group);sheet.append(wrap);
+    if(exceeds(root)){fitSheet(root,sheet);flush();wrap=null}
+   }
+   return;
+  }
+  const pieces=textPieces(n);
+  if(pieces.length>1){for(const piece of pieces)add(piece);return}
+  if(sheet.children.length){flush();sheet.append(n);if(!exceeds(root))return;n.remove()}
+  standalone(n);
+ }
+ for(const n of originals)add(n);
+ if(sheet.children.length)pages.push([sheet]);
+ if(!pages.length)pages.push([]);
+ return pages;
+}
+function fitLan(){
+ const grid=content.querySelector('.lan-grid');if(!grid)return;
+ const count=grid.children.length;if(!count)return;
+ const ctl=content.querySelector('.lan-controls'),warning=content.querySelector('.alert');
+ const css=getComputedStyle(content),w=content.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+ const height=content.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)-(ctl?.offsetHeight||0)-(warning?.offsetHeight||0)-(warning?22:14);
+ if(w<=0||height<=0)return;
+ // Keep every previously seen device on this screen, even for large inventories.
+ let cols=Math.min(count,Math.max(1,Math.floor(w/116)));
+ while(cols<count&&height/Math.ceil(count/cols)<32&&w/(cols+1)>45)cols++;
+ if(height/Math.ceil(count/cols)<17)cols=Math.min(count,Math.max(cols,Math.ceil(Math.sqrt(count*w/Math.max(1,height)*.58))));
+ const rows=Math.ceil(count/cols),gap=rows>10?1:4,tileH=Math.max(2,Math.floor((height-gap*(rows-1))/rows));
+ grid.style.gridTemplateColumns='repeat('+cols+',minmax(0,1fr))';
+ grid.style.gridAutoRows=tileH+'px';grid.style.gap=gap+'px';
+ for(const tile of grid.children){
+  tile.style.minHeight='0';tile.style.height=tileH+'px';
+  tile.style.fontSize=Math.max(5,Math.min(13,tileH*.55,(w/cols)*.14))+'px';
+  tile.style.padding=tileH>24?'2px 4px':'0 1px';
+  tile.style.borderRadius=tileH>24?'8px':'3px';
+ }
+}
+function layoutDisplay(){
+ if(!landscapeMode()||!content.replaceChildren||!content.children)return;
+ const key=pageKey();if(key!==displayPageKey){displayPageKey=key;displayPage=0}
+ displayPages=[];pager('display-pager',0,1);
+ if(view===29)fitLan();
+ if(view===11)content.querySelector('.panel')?.classList.add('display-air-main');
+ // Preserve the approved dashboard, radar, printer, boards, menu and compact
+ // LAN grid as single integrated screens; never scatter their controls.
+ if([19,12,13,1,26,27,29,APPS,30].includes(view)||cameraFull){
+  if(exceeds(content)&&!cameraFull){
+   const nodes=Array.from(content.children),radar=content.classList.contains('display-radar'),printer=content.classList.contains('display-printer-camera');
+   content.classList.remove('display-radar','display-printer-camera');
+   const sheet=newSheet(content);sheet.classList.toggle('display-radar',radar);sheet.classList.toggle('display-printer-camera',printer);
+   if(radar||printer)sheet.style.height=(content.clientHeight-15)+'px';
+   sheet.append(...nodes);fitSheet(content,sheet);
+  }
+  displayPage=0;return;
+ }
+ // Wrap standard content even when it fits, so graphs and media use the
+ // compact landscape sizes. Then paginate only if still necessary.
+ const nodes=Array.from(content.children),sheet=newSheet(content);sheet.append(...nodes);
+ if(!exceeds(content)){displayPage=0;return}
+ content.replaceChildren(...Array.from(sheet.children));
+ displayPages=paginate(content);
+ displayPage=mountPage(content,displayPages,displayPage,'display-pager');
+}
+function layoutDetail(reset=true){
+ if(!landscapeMode()||!dialog.open||!$('article')?.replaceChildren)return;
+ if(reset){detailPage=0;detailPages=[];pager('detail-pager',0,1)}
+ const article=$('article'),nodes=Array.from(article.children);
+ if(!nodes.length)return;
+ const sheet=newSheet(article);sheet.append(...nodes);
+ if(!exceeds(article)){pager('detail-pager',0,1);return}
+ article.replaceChildren(...Array.from(sheet.children));
+ detailPages=paginate(article);
+ detailPage=mountPage(article,detailPages,detailPage,'detail-pager');
+}
 function shell(){
  const kiosk=displayMode();
  document.body?.classList?.toggle?.('display-mode',kiosk);
@@ -700,7 +850,7 @@ function shell(){
  $('header').innerHTML=h`${home?h`<a href="#2" class="icon" aria-label="Hodiny">${icon(33,24)}</a>`:
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
- <div class="tools">${kiosk?h`<span id="display-freshness"></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
+ <div class="tools">${kiosk?h`<span id="display-freshness"></span><span id="display-pager" class="display-pager" hidden></span>`:''}${kiosk&&ids.includes(view)?h`<button data-display-prev="1" class="display-step" aria-label="Predchádzajúca obrazovka">‹</button><button data-display-next="1" class="display-step" aria-label="Ďalšia obrazovka">›</button>`:''}${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
  <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Správa displeja">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
@@ -723,6 +873,7 @@ function paint(){
   const [,item]=currentComic(data);
   if(item?.image&&!item.ready&&!item.failed)fetch('/api/comics/'+item.id,{cache:'no-store'}).catch(()=>{});
  }
+ if(displayMode())layoutDisplay();
  if(view===APPS&&!displayMode())content.insertAdjacentHTML('beforeend',h`<div class="actions">${external('/#menu','Upraviť menu')}${external('/#nastavenia','Nastavenia')}${action('logout','Odhlásiť')}</div>`.value);
 }
 async function refresh(){
@@ -777,7 +928,7 @@ function navigate(){
  view=has(target)?target:APPS;
  if(displayMode()&&typeof window.MeteoNative?.rememberView==='function')window.MeteoNative.rememberView(issue?location.hash:'#'+view);
  cameraFull=false;bggFocus=null;chessBusy=false;sokoBusy=false;comicId=null;mediaWeek=false;
- data=null;tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
+ data=null;displayPages=[];displayPage=0;displayPageKey='';tab=view===16?2:0;if(view===30&&issue){tab=+issue[1];comicId=issue[2]}radarIndex=0;radarStamp=null;chartSelection={};lightning=true;playing=false;selectedFlight=photo=null;
  shell();window.scrollTo(0,0);content.scrollTop=0;
  if(view===APPS){data={};connectionStatus();paint();return}
  content.innerHTML=note('Načítavam…').value;
@@ -800,7 +951,7 @@ async function send(payload){
 }
 async function detail(index,tmdbId){
  const serial=++detailSerial,article=$('article');
- article.textContent='Načítavam detail…';dialog.showModal();
+ article.textContent='Načítavam detail…';dialog.showModal();pager('detail-pager',0,1);
  try{
   const x=await api('portal/15/detail?series='+tab+'&index='+index+(mediaWeek?'&period=week&id='+encodeURIComponent(tmdbId):''));
   if(serial!==detailSerial||view!==15||!dialog.open)return;
@@ -810,11 +961,11 @@ async function detail(index,tmdbId){
   ${x.providers?.length?h`<p>Predplatné na Slovensku · ${x.providers.join(', ')}</p>`:''}
   ${/^[\w-]{11}$/.test(x.trailer)?external('https://youtu.be/'+x.trailer,'Pozrieť upútavku'):''}
   ${x.imdb_url?href(x.imdb_url,h`<span class="btn">${x.imdb_url.includes('/find/')?'Vyhľadať na IMDb':'Otvoriť na IMDb'} ↗</span>`):''}
-  ${note(x.source==='TMDB'?'TMDB · JustWatch':x.source)}`.value;
+  ${note(x.source==='TMDB'?'TMDB · JustWatch':x.source)}`.value;layoutDetail();
  }catch(e){if(serial===detailSerial&&dialog.open&&view===15)article.textContent='Detail titulu teraz nie je dostupný.'}
 }
 $('#close').onclick=()=>dialog.close();
-dialog.addEventListener('close',()=>{detailSerial++;if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
+dialog.addEventListener('close',()=>{detailSerial++;detailPages=[];detailPage=0;pager('detail-pager',0,1);if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
 content.addEventListener('touchstart',e=>{
  const t=e.touches[0];
  touchStart=e.touches.length===1&&!e.target.closest('button,a,input,[data-chart],.camera-full,.radar-stage')?{x:t.clientX,y:t.clientY}:null;
@@ -854,6 +1005,12 @@ content.onchange=e=>{
 };
 document.addEventListener('click',e=>{
  if(displayMode()){
+  const page=e.target.closest('[data-page-turn]');
+  if(page){e.preventDefault();e.stopPropagation();const step=+page.dataset.pageTurn;
+   if(page.dataset.pager==='detail-pager')detailPage=mountPage($('article'),detailPages,detailPage+step,'detail-pager');
+   else displayPage=mountPage(content,displayPages,displayPage+step,'display-pager');
+   return;
+  }
   const prev=e.target.closest('[data-display-prev]'),next=e.target.closest('[data-display-next]');
   if(prev||next){e.preventDefault();const i=ids.indexOf(view);if(i>=0)location.hash=String(ids[(i+(next?1:-1)+ids.length)%ids.length]);return}
  }
@@ -933,7 +1090,7 @@ async function start(){
   window.onhashchange=navigate;
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-  window.addEventListener('resize',()=>{if(displayMode()&&data&&view===19)paint()});
+  window.addEventListener('resize',()=>{if(displayMode()&&data&&!dialog.open&&!comicReading)paint()});
   window.meteoResume=()=>{if(menu&&ids)refresh()};
   navigate();
  }catch(e){
