@@ -74,7 +74,7 @@ public final class StandaloneActivity extends Activity {
     private void status(String msg,boolean retry){
         root.removeAllViews();
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setPadding(dp(18),dp(10),dp(18),dp(10));
-        TextView title=new TextView(this);title.setText("Meteo SK 1.5");title.setTextColor(TEXT);title.setTextSize(27);l.addView(title);
+        TextView title=new TextView(this);title.setText("Meteo SK 1.6");title.setTextColor(TEXT);title.setTextSize(27);l.addView(title);
         TextView line=new TextView(this);line.setText(msg);line.setTextColor(TEXT);line.setGravity(Gravity.CENTER);line.setTextSize(15);l.addView(line);
         if(retry){Button b=new Button(this);b.setText("Skúsiť znova");b.setOnClickListener(v->launch());l.addView(b);}
         root.addView(l,new FrameLayout.LayoutParams(-1,-1));
@@ -288,7 +288,7 @@ public final class StandaloneActivity extends Activity {
                 String[] choices=new String[groups.length()+2];
                 for(int i=0;i<groups.length();i++)choices[i]=groups.optJSONObject(i).optString("title");
                 choices[groups.length()]="Pridať fotky";choices[groups.length()+1]="Obnoviť dashboard";
-                new AlertDialog.Builder(this).setTitle("Meteo SK 1.5 · samostatná aplikácia").setItems(choices,(d,i)->{
+                new AlertDialog.Builder(this).setTitle("Meteo SK 1.6 · samostatná aplikácia").setItems(choices,(d,i)->{
                     if(i==groups.length())pickPhoto();else if(i==groups.length()+1)dashboard();else editGroup(groups.optJSONObject(i));
                 }).show();
             });

@@ -77,7 +77,9 @@ with tempfile.TemporaryDirectory() as temp:
             page.wait_for_selector(".display-home")
             assert page.evaluate("document.body.classList.contains('display-mode')")
             assert page.evaluate("standaloneMode()")
-            assert page.locator("footer").evaluate("(e)=>getComputedStyle(e).gridColumn")=="1"
+            assert page.locator("footer").evaluate("(e)=>getComputedStyle(e).display")=="none"
+            assert page.evaluate("getComputedStyle(document.querySelector('header')).visibility")== "hidden"
+            assert page.evaluate("quietDisplay()")
             assert page.locator("main button[data-action='cast']").count()==0
             assert page.evaluate("document.documentElement.scrollHeight===innerHeight && content.scrollHeight<=content.clientHeight+1")
             # Navigate to the camera as seen in the user's screenshot. It stays

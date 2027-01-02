@@ -23,7 +23,7 @@ for name,digest in lock["sha256"].items():
 assets=out/"assets";py=assets/"chaquopy"
 py.mkdir(parents=True,exist_ok=True)
 dash=assets/"dashboard";dash.mkdir(exist_ok=True)
-(dash/"portal.html").write_text((repo/"meteo_sk/portal.html").read_text().replace("<body>",'<body class="display-mode" data-packaged-display="1" data-apk-version="1.5">'),encoding="utf-8")
+(dash/"portal.html").write_text((repo/"meteo_sk/portal.html").read_text().replace("<body>",'<body class="display-mode" data-packaged-display="1" data-apk-version="1.6">'),encoding="utf-8")
 shutil.copyfile(repo/"meteo_sk/portal.js",dash/"portal.js")
 shutil.copyfile(base/"CHAQUOPY-LICENSE.txt",assets/"CHAQUOPY-LICENSE.txt")
 shutil.copyfile(base/"CPYTHON-LICENSE.txt",assets/"CPYTHON-LICENSE.txt")
