@@ -126,7 +126,11 @@ def _populate_demo_state(state: AppState) -> None:
         Flight("WZZ291", "A21N", 47.92, 17.56, 10950, 842, 48, 0.0, 26.8, 3412, False, False),
         Flight("OMA143", "B789", 48.32, 17.64, 11580, 895, 305, 0.2, 41.2, 5122, False, False),
     ]
-    state.flights.route_cache["RYR4821"] = RouteInfo("RYR4821", "BTS", "STN", "Ryanair", True, time.monotonic())
+    # Synthetic route solely for visual demo; actual live route is looked up.
+    state.flights.route_cache["RYR4821"] = RouteInfo("RYR4821", "BTS", "BUD", "Ryanair", True,
+                                                     time.monotonic(), (48.1702, 17.2127), (47.4369, 19.2556))
+    state.flights.route_cache["AUA803"] = RouteInfo("AUA803", "VIE", "BTS", "Austrian", True,
+                                                   time.monotonic(), (48.1103, 16.5697), (48.1702, 17.2127))
 
     state.tapo.auth_ready = True
     state.tapo.scanned = True
@@ -186,9 +190,9 @@ def _populate_demo_state(state: AppState) -> None:
         [
             Card(
                 name,
-                kind,
-                (datetime.date.today() + datetime.timedelta(days=2 + i * 7)).isoformat() if not tab else "",
-                "https://www.cine-max.sk/filmy/",
+                (("x-bionic · Tuli" if i%2 else "Aupark")+"  •  "+kind) if tab else kind,
+                (datetime.date.today() + datetime.timedelta(days=2 + i)).isoformat() if not tab else "",
+                ("https://www.tulicinema.com/" if i%2 else "https://www.cinemacity.sk/cinemas/aupark/1010") if tab else "https://www.cine-max.sk/filmy/",
             )
             for i, (name, kind) in enumerate(
                 [
@@ -289,6 +293,11 @@ def _populate_demo_state(state: AppState) -> None:
     state.fuel_data = [(datetime.date.today()-datetime.timedelta(weeks=11-i),
                         1.53 + math.sin(i*.65)*.05, 1.61 + math.cos(i*.83)*.08) for i in range(12)]
     state.fuel_error = "Ukážka"
+    from meteo_sk.services.markets import Quote
+    state.market_prices = {
+        "brent": Quote(87.65, (datetime.date.today()-datetime.timedelta(days=2)).isoformat()),
+        "gold": Quote(3250.42, datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()),
+    }
     state.orbit_names = ["ISS • ukážka","Starlink"]
     state.orbit_data = {"path":[((i*3.85+45)%360-180,51*math.sin(i*math.pi/46)) for i in range(101)],
                         "sun":(0,20),"home":(17.25,48.04),"distance":3344,"height":421,"speed":27581,
@@ -304,7 +313,7 @@ def _populate_demo_state(state: AppState) -> None:
     state.media_status = "Ukážka"
     state.media_updated = now
     state.media = (
-        [MediaTitle("Interstellar", "2014"), MediaTitle("Duna", "2021"),
+        [MediaTitle("Interstellar", "2014", seeders=95, leechers=12, video_quality="1080p · Blu-ray · H.264",audio_quality="DTS · 5.1"), MediaTitle("Duna", "2021"),
          MediaTitle("Oppenheimer", "2023"), MediaTitle("Marťan", "2015"),
          MediaTitle("Tenet", "2020"), MediaTitle("Prvý kontakt", "2016")],
         [MediaTitle("Severance", "S02E04"), MediaTitle("The Last of Us", "S02E02"),
@@ -469,7 +478,9 @@ def main() -> int:
     touch.start()
     scheduler.start()
     from meteo_sk import updates
-    updates.start(config_path,state)
+    # This one-time legacy bridge must not start the retired background
+    # updater: it would race the explicit Main transition. The real Main
+    # snapshot starts its ordinary updater after its own confirmed trial.
     check_ready = time.monotonic()+30
     if cfg.admin.enabled:
         from meteo_sk.admin import start
@@ -509,7 +520,7 @@ def main() -> int:
                 vid = state.view_id
                 launcher = state.launcher_open
                 gen = state.generation
-                rad_n = len(state.radar.frames)
+                rad_n = len(state.radar.precip_frames if state.radar_product == "precip" else state.radar.frames)
                 rad_play = state.radar_play
                 spt_play = state.spotify.active and state.spotify.playing
 
@@ -529,7 +540,7 @@ def main() -> int:
                 dirty = True
             if not launcher and vid in (VIEW_RADAR_SK, VIEW_RADAR_LOCAL) and rad_play and rad_n > 1 and loop_t0 >= next_radar_frame:
                 with state.lock:
-                    cur = state.radar_frame_idx
+                    cur = min(state.radar_frame_idx,rad_n-1)
                     nxt = cur - 1 if cur > 0 else (rad_n - 1)
                     state.radar_frame_idx = nxt
                 next_radar_frame = loop_t0 + (1.3 if nxt == 0 else 0.65)

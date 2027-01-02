@@ -13,7 +13,7 @@ from ...constants import (
     SLOVAKIA_EDGE,
     VIEW_FLIGHTS,
 )
-from ...services.flights import get_cached_route
+from ...services.flights import get_cached_route, route_legs
 from ...state import AppState, Flight
 from ..theme import (
     HitZone,
@@ -82,6 +82,40 @@ def _get_scope_base(scx: int, scy: int, scope_r: int) -> Image.Image:
     return img
 
 
+def _clip_route_leg(sx: float, sy: float, ex: float, ey: float,
+                    cx: float, cy: float, r: float) -> tuple[float, float] | None:
+    """Clip a line from an in-scope aircraft to the circular radar border."""
+    x, y = sx - cx, sy - cy
+    if x*x + y*y > r*r:
+        return None
+    dx, dy = ex-sx, ey-sy
+    length2 = dx*dx + dy*dy
+    if length2 < 0.01:
+        return None
+    if (ex-cx)**2 + (ey-cy)**2 <= r*r:
+        return ex, ey
+    b = x*dx + y*dy
+    c = x*x + y*y - r*r
+    t = (-b + math.sqrt(max(0.0, b*b - length2*c))) / length2
+    t = min(1.0, max(0.0, t))
+    return sx + dx*t, sy + dy*t
+
+
+def _draw_route_leg(draw, sx, sy, ex, ey, color, dashed, width):
+    if not dashed:
+        draw.line((sx, sy, ex, ey), fill=color, width=width)
+        return
+    step, dash = 10.0, 5.0
+    distance = math.hypot(ex-sx, ey-sy)
+    if distance < 0.01:
+        return
+    dx, dy = (ex-sx)/distance, (ey-sy)/distance
+    for start in range(0, math.ceil(distance), int(step)):
+        end = min(distance, start + dash)
+        draw.line((sx+dx*start, sy+dy*start, sx+dx*end, sy+dy*end),
+                  fill=color, width=width)
+
+
 def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> None:
     canvas.paste(
         make_ambient_bg(
@@ -107,7 +141,6 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         updated_at = fl.updated_at
         locked_call = fl.locked_call
         err_msg = fl.error
-        route_req = fl.route_req_call
         auto_cycle = state.auto_cycle
 
     scx, scy, scope_r = 144, 142, 126
@@ -208,7 +241,28 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
     with state.lock:
         state.flight_screen_pts = [(idx, sx, sy) for idx, sx, sy, _, _ in screen_pts]
 
-    # Aircraft trails, focus ring, and crisp 2x AA silhouettes
+    # Schematic airport legs, clipped within the scope; draw selected route last.
+    # These are airport directions, not actual historical/forecast tracks.
+    route_overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(route_overlay)
+    for idx, sx, sy, _, col in sorted(screen_pts, key=lambda p: p[0] == focus_idx):
+        f = aircraft[idx]
+        rt = get_cached_route(state, f.call)
+        legs = route_legs(f, rt)
+        for key, dashed in (("origin_leg", False), ("dest_leg", True)):
+            offset = legs[key]
+            if offset is None:
+                continue
+            end = _clip_route_leg(sx, sy, sx + offset[0]*px_per_km,
+                                  sy - offset[1]*px_per_km, scx, scy, scope_r-2)
+            if end is not None:
+                alpha = 220 if idx == focus_idx else 82
+                color = M_SUN if idx == focus_idx else col
+                _draw_route_leg(rd, sx, sy, *end, (*color, alpha), dashed,
+                                2 if idx == focus_idx else 1)
+    canvas.alpha_composite(route_overlay)
+
+    # Focus ring and crisp 2x AA silhouettes
     for idx, sx, sy, _, col in reversed(screen_pts):
         f = aircraft[idx]
         if f.on_ground:
@@ -217,12 +271,6 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         if idx == focus_idx:
             fc_col = M_CORAL if f.emergency else (M_SUN if locked_call else M_TXT)
             draw_aa_circle(canvas, sx, sy, 14, fill=(*fc_col, 26), outline=(*fc_col, 185), outline_w=1)
-        h_rad = math.radians(f.heading)
-        vx, vy = math.sin(h_rad), -math.cos(h_rad)
-        trail_len = 20.0 if f.speed_kmh >= 400 else 12.0
-        tx, ty = int(round(sx - vx * trail_len)), int(round(sy - vy * trail_len))
-        if (tx - scx) ** 2 + (ty - scy) ** 2 < (scope_r - 2) ** 2:
-            draw_translucent_line(canvas, (sx, sy, tx, ty), fill=(*col, 130), width=2)
         draw_flight_jet(canvas, sx, sy, f.heading, col, is_prop=(0 < f.speed_kmh < 230), scale=1.0)
 
     # Clean collision-checked callsigns
@@ -296,11 +344,12 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
         rt = get_cached_route(state, f.call)
         if rt and rt.found:
             draw_text(draw, (rx0 + 14, 100), f"{rt.origin}  →  {rt.dest}", size=15, color=M_SUN, weight="semibold")
-            draw_text(draw, (rx0 + 14, 119), rt.airline or "Overená trasa", size=11, color=M_TXT_SUB)
-        elif route_req == f.call:
-            draw_text(draw, (rx0 + 14, 102), "Hľadám trasu...", size=11, color=M_TXT_MUTED)
+            info = "Medzipristátie – trasa nejasná" if rt.via_airport else (rt.airline or "Orientačná trasa")
+            draw_text(draw, (rx0 + 14, 119), info, size=11, color=M_TXT_SUB)
+        elif rt or not f.route_callsign:
+            draw_text(draw, (rx0 + 14, 102), "Trasa nedostupná", size=11, color=M_TXT_MUTED)
         else:
-            draw_text(draw, (rx0 + 14, 102), "Ťukni na lietadlo", size=11, color=M_TXT_MUTED)
+            draw_text(draw, (rx0 + 14, 102), "Hľadám trasu...", size=11, color=M_TXT_MUTED)
 
         draw_translucent_line(canvas, (rx0 + 12, 138, rx1 - 12, 138), fill=(255, 255, 255, 22), width=1)
         draw = ImageDraw.Draw(canvas)
@@ -319,5 +368,12 @@ def render_flights(canvas: Image.Image, state: AppState, hits: list[HitZone]) ->
 
     draw_text(draw, (rx0 + 44, 249), "Ďalšie", size=12, color=M_ACCENT, weight="semibold", anchor="mm")
     draw_text(draw, (rx0 + 140, 249), f"{int(range_km)} km", size=12, color=M_MINT, weight="semibold", anchor="mm")
+
+    # Small legend under the scope instead of guessed historical trails.
+    draw.line((22, 275, 38, 275), fill=(*M_SUN, 255), width=2)
+    draw_text(draw, (42, 275), "Odlet", size=9, color=M_TXT_SUB, anchor="lm")
+    for x in (82, 91):
+        draw.line((x, 275, x+5, 275), fill=(*M_SUN, 255), width=2)
+    draw_text(draw, (101, 275), "Cieľ · orientačne", size=9, color=M_TXT_SUB, anchor="lm")
 
     draw_modern_dock(canvas, VIEW_FLIGHTS, auto_cycle, hits, ctx_label=f"{int(range_km)} km", ctx_action="flight_range", ctx_color=M_MINT)

@@ -5,11 +5,29 @@ from __future__ import annotations
 import datetime
 import time
 import urllib.request
+from zoneinfo import ZoneInfo
 
 from ..constants import MAX_WASTE
 from ..state import AppState, WasteData, WasteEvent
 
 USER_AGENT = "MeteoSK-RPi/8.0"
+YARD_SOURCE = "https://www.obechamuliakovo.sk/24277/obecny-zberny-dvor"
+LOCAL_YARD_TIME = ZoneInfo("Europe/Bratislava")
+
+
+def yard_hours(at: datetime.datetime | None = None) -> dict:
+    """Regular municipal opening hours; temporary changes are announced separately.
+
+    Source: municipal collection-yard page (updated 2026-02-25, checked
+    2027-01-02), with winter hours also confirmed by its 2026-10-28 notice.
+    The official switch follows Slovak clock changes, not calendar months.
+    """
+    local = datetime.datetime.now(LOCAL_YARD_TIME) if at is None else (
+        at.replace(tzinfo=LOCAL_YARD_TIME) if at.tzinfo is None else at.astimezone(LOCAL_YARD_TIME))
+    summer = bool(local.dst())
+    return dict(season="Letný" if summer else "Zimný", days="Streda a sobota",
+                morning="08:00–12:00", afternoon="13:00–18:00" if summer else "13:00–16:00",
+                source=YARD_SOURCE, checked="2027-01-02")
 
 
 def _date_to_daynum(d: datetime.date) -> int:

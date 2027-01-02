@@ -123,6 +123,8 @@ class Flight:
     squawk: int = 0
     on_ground: bool = False
     emergency: bool = False
+    # True only for actual ADS-B flight identifiers, not registration/hex fallbacks.
+    route_callsign: str = ""
 
 
 @dataclass
@@ -133,6 +135,9 @@ class RouteInfo:
     airline: str = ""
     found: bool = False
     fetched_at: float = 0.0
+    origin_coords: tuple[float, float] | None = None
+    dest_coords: tuple[float, float] | None = None
+    via_airport: bool = False
 
 
 @dataclass
@@ -163,6 +168,8 @@ class RadarFrame:
 @dataclass
 class RadarData:
     frames: list[RadarFrame] = field(default_factory=list)  # newest first (index 0)
+    precip_frames: list[RadarFrame] = field(default_factory=list)  # rolling 1h amount, newest first
+    precip_error: str = ""
     loading_history: bool = False
     rain_near: bool = False
     error: str = ""
@@ -285,6 +292,10 @@ class MediaTitle:
     tmdb_id: int = 0
     rating: str = ""
     original_title: str = ""
+    seeders: int | None = None
+    leechers: int | None = None
+    video_quality: str = ""
+    audio_quality: str = ""
 
 
 @dataclass(frozen=True)
@@ -335,6 +346,7 @@ class AppState:
         self.home_priority_key = ()
         self.air_history_hours: int = 0  # 0=current overview, 24 or 168=history
         self.radar_play: bool = start_anim
+        self.radar_product: str = "cmax"
         self.radar_frame_idx: int = 0
         self.radar_selected_stamp: float | None = None
         self.chart_selection: dict[str, float] = {}
@@ -413,6 +425,8 @@ class AppState:
         self.fuel_data = []
         self.fuel_error = ""
         self.fuel_weeks = 12
+        self.market_prices = {}
+        self.market_errors = {}
         self.detail_request = None
         self.detail_data = None
         self.detail_page = 0

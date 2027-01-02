@@ -62,6 +62,9 @@ class SmartUI(unittest.TestCase):
             full=self.ui.render()
             self.assertNotEqual(normal.tobytes(),full.tobytes())
             self.assertEqual(full.getpixel((240,310)),(0,128,0))
+            self.assertEqual(full.getpixel((447,30)),(0,128,0)) # No minimize button.
+            self.assertEqual(normal.getpixel((30,30)),(0,128,0)) # No live/fps badge.
+            self.assertEqual(full.getpixel((30,30)),(0,128,0))
             cam.last_frame_ts-=30
             stale=self.ui.render()
             self.assertEqual(camera_freshness(self.s,cam)["tone"],"warning")

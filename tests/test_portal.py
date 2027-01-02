@@ -128,6 +128,22 @@ class PortalTest(AioHTTPTestCase):
         self.assertEqual((await self.client.post("/api/portal/15",headers=h,json={"action":"weekly_refresh"})).status,200)
         self.assertTrue(self.s.weekly_wake.is_set())
 
+    async def test_48h_detail_when_metadata_unavailable(self):
+        from meteo_sk.state import MediaTitle
+        from meteo_sk.services import cinema
+        self.s.media=([MediaTitle("Example","2026", seeders=42,leechers=0,
+                                 video_quality="1080p",audio_quality="AAC")],[])
+        h=await self.login()
+        with patch.object(cinema,"lookup",side_effect=TimeoutError):
+            r=await self.client.get("/api/portal/15/detail?series=0&index=0",headers=h)
+            self.assertEqual(r.status,200)
+            result=await r.json()
+            self.assertEqual(result["release"],{"seeders":42,"leechers":0,"video":"1080p","audio":"AAC"})
+            self.assertEqual(result["title"],"Example")
+        with patch.object(cinema,"lookup",return_value={"title":"Example","imdb_rating":"7.9","source":"Cinemeta"}):
+            result=await (await self.client.get("/api/portal/15/detail?series=0&index=0",headers=h)).json()
+            self.assertEqual(result["imdb_rating"],"7.9")
+
     async def test_comics_portal(self):
         from meteo_sk.services.comics import Comic,image_data
         now=time.time()

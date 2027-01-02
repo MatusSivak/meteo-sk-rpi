@@ -657,9 +657,17 @@ class UIController:
                     self.state.chart_selection[key] = max(0.0, min(1.0, (tx-left)/(right-left)))
                     self.state.generation += 1
             return True
+        if action == "radar_product":
+            with self.state.lock:
+                self.state.radar_product = "cmax" if self.state.radar_product == "precip" else "precip"
+                self.state.radar_frame_idx = 0
+                self.state.radar_selected_stamp = None
+                self.state.radar_play = False
+                self.state.generation += 1
+            return True
         if action == "radar_frame":
             with self.state.lock:
-                frames = self.state.radar.frames
+                frames = self.state.radar.precip_frames if self.state.radar_product == "precip" else self.state.radar.frames
                 if frames:
                     self.state.radar_frame_idx = min(range(len(frames)), key=lambda i: abs(frames[i].stamp-payload))
                     self.state.radar_selected_stamp = frames[self.state.radar_frame_idx].stamp
@@ -761,7 +769,7 @@ class UIController:
             self.state.launcher_page = page % len(app_pages(self.order))
             self.state.bump()
             return True
-        if action in ("detail","detail_back","trailer","imdb_detail","net_tab","fuel_range","next_sat","orbit_refresh"):
+        if action in ("detail","detail_back","trailer","imdb_detail","release_meta","net_tab","fuel_range","next_sat","orbit_refresh"):
             with self.state.lock:
                 if action == "net_tab":
                     self.state.net_page = payload
@@ -778,6 +786,8 @@ class UIController:
                     self.state.detail_page = 0 if self.state.detail_page==1 else 1
                 elif action == "imdb_detail":
                     self.state.detail_page = 0 if self.state.detail_page==2 else 2
+                elif action == "release_meta":
+                    self.state.detail_page = 0 if self.state.detail_page==3 else 3
                 else:
                     self.state.detail_request = payload if action == "detail" else None
                     self.state.detail_data = None
@@ -950,7 +960,7 @@ class UIController:
         if action == "radar_toggle_play":
             with self.state.lock:
                 self.state.radar_play = not self.state.radar_play
-                frames = self.state.radar.frames
+                frames = self.state.radar.precip_frames if self.state.radar_product == "precip" else self.state.radar.frames
                 if self.state.radar_play:
                     if frames and self.state.radar_selected_stamp is not None:
                         stamp = self.state.radar_selected_stamp

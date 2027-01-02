@@ -31,12 +31,6 @@ from ..theme import (
 )
 
 
-def _truncate(text: str, max_chars: int) -> str:
-    if len(text) <= max_chars:
-        return text
-    return text[: max(1, max_chars - 1)].rstrip() + "…"
-
-
 def _fmt_duration_sk(seconds: int) -> str:
     sec = max(0, int(seconds))
     h, rem = divmod(sec, 3600)
@@ -58,7 +52,7 @@ def _fmt_eta_sk(seconds_left: int) -> str:
     return eta_dt.strftime("%H:%M")
 
 
-def _render_camera_hud(canvas, frame, hits, *, view, title, status, fps, full,
+def _render_camera_hud(canvas, frame, hits, *, view, status, full,
                        auto_cycle, ps=None, temp=None):
     """Same navigation and fullscreen behavior for both cameras."""
     from PIL import ImageOps
@@ -71,17 +65,12 @@ def _render_camera_hud(canvas, frame, hits, *, view, title, status, fps, full,
         if status["tone"] != "good":
             draw_glass_surface(canvas, (10, 10, 203, 38), radius=10, fill=(10,14,22,222), border=(*color,125), shadow=False)
             draw_text(d, (20, 24), status["text"], 13, color, "bold", "lm")
-        draw_glass_surface(canvas, (422, 8, 470, 52), radius=12, fill=(10,14,22,175), border=(255,255,255,48), shadow=False)
-        for x,y,dx,dy in ((440,24,-1,-1),(452,24,1,-1),(440,36,-1,1),(452,36,1,1)):
-            d.line([(x+dx*4,y),(x,y),(x,y+dy*4)],fill=M_TXT,width=2)
         hits.append(HitZone(0, 0, 480, 320, "camera_fullscreen"))
         return
 
-    draw_glass_surface(canvas, (10, 8, 320, 54), radius=13, fill=(10,14,22,220), border=(255,255,255,55), shadow=False)
-    draw_aa_circle(canvas, 23, 21, 4, fill=(*color,255))
-    draw_text(d, (35, 21), _truncate(title, 30), 14, M_TXT, "semibold", "lm")
-    info = status["text"] + (f"  ·  {fps:.0f} fps" if fps >= .5 and status["tone"] == "good" else "")
-    draw_text(d, (20, 40), info, 12, color, "semibold", "lm")
+    if status["tone"] != "good":
+        draw_glass_surface(canvas, (10, 8, 203, 38), radius=10, fill=(10,14,22,222), border=(*color,125), shadow=False)
+        draw_text(d, (20, 23), status["text"], 13, color, "bold", "lm")
     draw_glass_surface(canvas, (328, 8, 470, 54), radius=13, fill=(10,14,22,220), border=(255,255,255,55), shadow=False)
     # Corner marks use vector lines, not an unsupported font glyph.
     for x, y, dx, dy in ((341,24,1,1),(353,24,-1,1),(341,38,1,-1),(353,38,-1,-1)):
@@ -130,7 +119,6 @@ def render_camera(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> 
         cam: CameraState = state.camera
         frame = cam.frame_img.copy() if cam.frame_img is not None else None
         status = cam.status
-        fps = cam.fps
         fc_valid = state.forecast.valid
         fc_temp = state.forecast.temp
         auto_cycle = state.auto_cycle
@@ -138,8 +126,8 @@ def render_camera(canvas: Image.Image, state: AppState, hits: list[HitZone]) -> 
         freshness = camera_freshness(state, cam)
 
     if frame is not None:
-        _render_camera_hud(canvas, frame, hits, view=VIEW_CAMERA, title="IP Kamera",
-                           status=freshness, fps=fps, full=full, auto_cycle=auto_cycle,
+        _render_camera_hud(canvas, frame, hits, view=VIEW_CAMERA,
+                           status=freshness, full=full, auto_cycle=auto_cycle,
                            temp=fc_temp if fc_valid else None)
         return
 
@@ -173,7 +161,6 @@ def render_printer_camera(canvas: Image.Image, state: AppState, hits: list[HitZo
         cam_name = state.printer_camera_name or "3D Tlačiareň"
         frame = cam.frame_img.copy() if cam.frame_img is not None else None
         status = cam.status
-        fps = cam.fps
         ps = PrinterStatus(**state.printer_status.__dict__)
         auto_cycle = state.auto_cycle
         full = state.camera_fullscreen
@@ -182,8 +169,8 @@ def render_printer_camera(canvas: Image.Image, state: AppState, hits: list[HitZo
         recording=next((j for j in timeline["jobs"] if j["id"]==timeline["active"]),None)
 
     if frame is not None:
-        _render_camera_hud(canvas, frame, hits, view=VIEW_PRINTER_CAM, title=cam_name,
-                           status=freshness, fps=fps, full=full, auto_cycle=auto_cycle, ps=ps)
+        _render_camera_hud(canvas, frame, hits, view=VIEW_PRINTER_CAM,
+                           status=freshness, full=full, auto_cycle=auto_cycle, ps=ps)
         if recording:
             y=282 if full else 64
             draw_glass_surface(canvas,(12,y,155,y+28),radius=9,fill=(10,14,22,225),border=(*M_ORANGE,110),shadow=False)

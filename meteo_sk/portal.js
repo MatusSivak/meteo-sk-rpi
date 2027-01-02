@@ -15,6 +15,7 @@ if(typeof Element!=='undefined'&&!Element.prototype.replaceChildren){
 const $=q=>document.querySelector(q);
 const content=$('#content'), dialog=$('#detail'), comicStage=$('#comic-fullscreen');
 let menu, ids, view, data, tab, timer, toast, request, radarIndex, lightning, playing, photo, selectedFlight;
+let radarProduct="cmax";
 let chartSelection={}, radarStamp=null, cameraFull=false, touchStart=null, bggFocus=null, chessBusy=false,sokoBusy=false,comicId=null,comicReading=false,comicWasFull=false,comicTouch=null,comicIgnoreClick=0,mediaWeek=false,detailSerial=0;
 const APPS=99;
 const displayMode=()=>document.body?.dataset?.packagedDisplay==='1'||(typeof window.MeteoNative?.displayMode==='function'&&window.MeteoNative.displayMode());
@@ -116,7 +117,7 @@ const stat=(id,label,value,meta,plot='')=>h`<a class="stat" href="#${id}"><div c
 const stats=items=>h`<div class="stats">${items}</div>`;
 const action=(name,label)=>h`<button data-action="${name}">${label}</button>`;
 const tabs=labels=>h`<div class="tab">${labels.map((v,i)=>h`<button data-tab="${i}" aria-pressed="${i===tab}" class="${i===tab?'on':''}">${v}</button>`)}</div>`;
-const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning)+([12,13].includes(id)?'&hd='+Math.min(3,Math.max(1,Math.ceil(window.devicePixelRatio||1))):'');
+const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning)+([12,13].includes(id)?'&hd='+Math.min(3,Math.max(1,Math.ceil(window.devicePixelRatio||1)))+'&product='+radarProduct:'');
 const media=(id,desc,version='',cls='photo')=>h`<img class="${cls}" src="${image(id)+'&v='+version}" alt="${desc}">`;
 const note=txt=>h`<p class="note">${txt}</p>`;
 const external=(url,txt)=>h`<a class="btn" href="${url}">${txt}</a>`;
@@ -197,6 +198,15 @@ function listEvents(items){
 }
 function waste(items){
  return items.map(x=>row(x.name,'Odvoz odpadu',short(x.date),7));
+}
+function wasteBoard(d){
+ const yard=d.yard;
+ return h`<section class="waste-board" aria-label="Odvoz odpadu a zberný dvor">
+ <div class="waste-box"><div class="waste-heading"><h2>Najbližšie odvozy</h2><small>ZKO · ${d.cycle} dní</small></div>
+ ${d.waste.length?h`<div class="waste-items">${d.waste.map((x,i)=>h`<div class="waste-entry ${i===0?'waste-next':''}"><strong>${x.name}</strong><time datetime="${x.date}">${short(x.date)}</time></div>`)}</div>`:h`<p class="note">Žiadne plánované odvozy.</p>`}</div>
+ ${yard?h`<div class="waste-box waste-yard"><div class="waste-heading"><h2>Zberný dvor</h2><small>${yard.season} režim</small></div>
+ <small>Hamuliakovo · bežné otváracie hodiny</small><strong class="waste-yard-days">${yard.days}</strong><div class="waste-yard-hours"><b>${yard.morning}</b><b>${yard.afternoon}</b></div>
+ ${href(yard.source,h`<small>Obec Hamuliakovo · mimoriadne zmeny ↗</small>`)}</div>`:''}</section>`;
 }
 function warning(d){
  return d.warning?h`<div class="alert">${icon(20,18)}${d.warning.event} · ${d.warning.level}. stupeň ${d.warning.until}</div>`:'';
@@ -398,9 +408,13 @@ function internet(d){
  <div class="actions">${d.measuring?note('Prebieha meranie…'):action('measure','Zmerať teraz')}</div>`;
 }
 function fuel(d){
- if(!d.fuel.length)return empty();
+ const markets=!standaloneMode()&&(d.markets||[]).length?panel(h`<h2>Komodity</h2>
+ ${d.markets.map(q=>row(q.name,h`${q.source} · ${q.stamp||q.status}${q.stamp?' · '+q.status:''}`,
+ h`<strong>${num(q.value,2)}</strong><small>${q.unit}</small>`))}
+ ${note('Brent: denný spot (nie živý kurz). Zlato: spot za trójsku uncu (31,1 g).')}`):'';
+ if(!d.fuel.length)return h`${markets}${empty('Ceny palív zatiaľ nie sú dostupné.')}`;
  const rows=d.fuel.slice(tab?-52:-12),last=rows[rows.length-1],prev=rows[rows.length-2];
- return h`${tabs(['12 týždňov','52 týždňov'])}
+ return h`${markets}${tabs(['12 týždňov','52 týždňov'])}
  ${[1,2].map(i=>panel(h`<h2>${i===1?'Benzín 95':'Nafta'}</h2><div class="big">${num(last[i],3)} €/l</div>
  ${chart(rows.map(x=>x[i]),colors[i===1?18:21],false,{key:"fuel",labels:rows.map(x=>short(x[0])),unit:"€/l",decimals:3})}
  ${row('50 litrov',prev?'Týždenná zmena '+num((last[i]-prev[i])*100,2)+' centov/l':'',num(last[i]*50,2)+' €')}`))}
@@ -409,36 +423,60 @@ function fuel(d){
 function flights(d){
  const planes=d.planes;
  const focus=planes.find(x=>x.call===selectedFlight)||planes[0];
- const scope=h`<svg viewBox="0 0 320 286" class="chart" aria-label="Lety v okolí">
+ const point=p=>[160+(p.lon-d.center[1])*111*Math.cos(d.center[0]*Math.PI/180)*130/d.range,142-(p.lat-d.center[0])*111*130/d.range];
+ const inScope=p=>{const [x,y]=point(p);return (x-160)**2+(y-142)**2<=130**2};
+ const leg=(p,offset,dashed)=>{
+  if(!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite)||!inScope(p))return '';
+  const [x,y]=point(p),dx=offset[0]*130/d.range,dy=-offset[1]*130/d.range;
+  const length2=dx*dx+dy*dy;if(length2<0.01)return '';
+  const b=(x-160)*dx+(y-142)*dy,c=(x-160)**2+(y-142)**2-130**2;
+  const t=Math.min(1,Math.max(0,(-b+Math.sqrt(Math.max(0,b*b-length2*c)))/length2));
+  if(t===0)return '';
+  const ex=x+dx*t,ey=y+dy*t;
+  const col=focus===p?'#ffcd76':'#72cbff',opacity=focus===p?0.9:0.35;
+  return h`<line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-opacity="${opacity}" stroke-width="${focus===p?2:1}" stroke-dasharray="${dashed?'5 5':'none'}" stroke-linecap="round" data-route-leg="${dashed?'destination':'origin'}"/>`;
+ };
+ const ordered=planes.filter(p=>p!==focus).concat(focus?[focus]:[]);
+ const scope=h`<svg viewBox="0 0 320 286" class="chart" aria-label="Lety v okolí, orientačné trasy">
+ <defs><clipPath id="flight-scope-clip"><circle cx="160" cy="142" r="130"/></clipPath></defs>
  <circle cx="160" cy="142" r="130" fill="#0c1a2a"/>
  <g stroke="#315371" fill="none">${[43,87,130].map(r=>h`<circle cx="160" cy="142" r="${r}"/>`)}
  <path d="M30 142h260M160 12v260M68 50l184 184M68 234L252 50"/></g>
  <circle cx="160" cy="142" r="4" fill="#6ce8cf"/>
  <g fill="#a2c2d7" font-size="10" text-anchor="middle"><text x="160" y="10">N</text><text x="160" y="284">S</text><text x="22" y="145">W</text><text x="298" y="145">E</text></g>
- ${planes.map((p,i)=>{
- const x=160+(p.lon-d.center[1])*111*Math.cos(d.center[0]*Math.PI/180)*130/d.range,y=142-(p.lat-d.center[0])*111*130/d.range;
+ <g clip-path="url(#flight-scope-clip)" pointer-events="none">${ordered.map(p=>p.route&&!p.on_ground&&!p.route.via_airport?[leg(p,p.route.origin_leg,false),leg(p,p.route.dest_leg,true)]:[])}</g>
+ <g clip-path="url(#flight-scope-clip)">${planes.map((p,i)=>{
+ const [x,y]=point(p);
+ if(!inScope(p))return '';
  return h`<g data-flight="${i}" style="cursor:pointer" transform="translate(${x} ${y})" fill="${focus===p?'#ffcd76':'#72cbff'}"><circle r="13" fill="transparent"/>
  <path transform="rotate(${p.heading})" d="M0-10l2 7 8 5v2l-8-2v5l3 2v1h-10V9l3-2V2l-8 2V2l8-5z"/>
  <text text-anchor="middle" font-size="9" y="21">${p.call}</text></g>`;
- })}</svg>`;
+ })}</g></svg>`;
  return h`${panel(h`<div class="between"><strong>${'Lietadlá · '+planes.length}</strong><small>Okruh ${d.range} km</small></div>${scope}
- ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+focus.route.airline:focus.aircraft_type,num(focus.dist_km)+' km',4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
- ${d.age!=null?note('Aktualizácia pred '+d.age+' s'):note('Čakám na údaje ADS-B.')}
+ <div class="between"><small><span style="color:#ffcd76">━</span> Odlet · <span style="color:#ffcd76">- - -</span> Cieľ</small><small>Orientačná trasa</small></div>
+ ${focus?row(focus.call||focus.aircraft_type,focus.route?focus.route.origin+' → '+focus.route.dest+' · '+(focus.route.via_airport?'medzipristátie, trasa nejasná':focus.route.airline):focus.aircraft_type,num(focus.dist_km)+' km',4):note('V okruhu zatiaľ nie sú žiadne lety.')}`)}
+ ${d.age!=null?note('Aktualizácia pred '+d.age+' s · trasy: ADSBDB'):note('Čakám na údaje ADS-B.')}
  ${planes.length?panel(planes.map((p,i)=>h`<button class="row" data-flight="${i}"><div class="grow"><b>${p.call} · ${p.aircraft_type}</b><small>${num(p.alt_m)} m · ${num(p.speed_kmh)} km/h</small></div><b>${num(p.dist_km)} km</b></button>`)):''}`;
 }
 
+function radarFrames(d){return (radarProduct==='precip'?d?.rainFrames:d?.frames)||[]}
+function radarSwitch(){
+ // RPi feature: standalone mobile has no hourly-accumulation worker.
+ return standaloneMode()?'':h`<button data-action="radar-product" class="radar-product" aria-pressed="${radarProduct==='precip'}" title="Prepnúť radarový produkt SHMÚ">${radarProduct==='precip'?'↔ Odrazivosť':'↔ Úhrn 1h'}</button>`
+}
 function radar(d){
- if(!d.frames.length)return empty('Radarové snímky zatiaľ nie sú dostupné.');
- if(!playing&&radarStamp!=null)radarIndex=d.frames.reduce((best,t,i)=>Math.abs(t-radarStamp)<Math.abs(d.frames[best]-radarStamp)?i:best,0);
- radarIndex%=d.frames.length;
- const stamp=d.frames[radarIndex],stale=d.at-d.frames[0]>1200;
- return h`<div class="radar-stage"><img id="map" class="map" src="${image(view,radarIndex)}&v=${stamp}" alt="Zrážky SHMÚ">
- <div class="radar-caption"><b>${date(stamp)} · ${day(stamp)}</b><span>${stale?'Neaktuálne':playing?'Prehrávanie':'Pozastavené'}</span></div></div>
+ const frames=radarFrames(d), precip=radarProduct==='precip', label=precip?'Úhrn zrážok za 1h':'Odrazivosť';
+ if(!frames.length)return h`${empty(label+' · Radarové snímky SHMÚ zatiaľ nie sú dostupné.')}${radarSwitch()}${grid([13,12,14].filter(i=>has(i)&&i!==view))}`;
+ if(!playing&&radarStamp!=null)radarIndex=frames.reduce((best,t,i)=>Math.abs(t-radarStamp)<Math.abs(frames[best]-radarStamp)?i:best,0);
+ radarIndex%=frames.length;
+ const stamp=frames[radarIndex],stale=d.at-frames[0]>1200||(precip&&d.rainFreshness?.tone==='warning');
+ return h`<div class="radar-stage"><img id="map" class="map" src="${image(view,radarIndex)}&v=${stamp}" alt="${label} SHMÚ">
+ <div class="radar-caption"><div><b>${label}</b><small>${date(stamp)} · ${day(stamp)} · ${stale?'Neaktuálne':playing?'Prehrávanie':'Pozastavené'}</small></div>${radarSwitch()}</div></div>
  <div class="radar-controls"><button data-action="play" aria-pressed="${playing}" class="${playing?'primary':''}">${playing?'Ⅱ Pauza':'▶ Prehrať'}</button>
- <input type="range" id="radar-range" min="0" max="${d.frames.length-1}" value="${d.frames.length-1-radarIndex}" aria-label="Posunúť radarovú snímku" ${d.frames.length===1?'disabled':''}>
+ <input type="range" id="radar-range" min="0" max="${frames.length-1}" value="${frames.length-1-radarIndex}" aria-label="Posunúť radarovú snímku" ${frames.length===1?'disabled':''}>
  <button data-action="lightning" aria-pressed="${lightning}" class="${lightning?'primary':''}">ϟ Blesky</button></div>
- <div class="radar-timeline">${d.frames.map((stamp,i)=>h`<button data-index="${i}" aria-pressed="${i===radarIndex}" class="${i===radarIndex?'on':''}">${date(stamp)}</button>`).reverse()}</div>
- ${note(stale?'Posledná snímka je staršia ako 20 minút.':'Zrážky a blesky · SHMÚ')}
+ <div class="radar-timeline">${frames.map((stamp,i)=>h`<button data-index="${i}" aria-pressed="${i===radarIndex}" class="${i===radarIndex?'on':''}">${date(stamp)}</button>`).reverse()}</div>
+ ${note(stale?'Najnovšia snímka nie je aktuálna.':precip?'Kumulovaný úhrn zrážok · mm za poslednú hodinu · SHMÚ':'Odrazivosť a blesky · SHMÚ')}
  ${grid([13,12,14].filter(i=>has(i)&&i!==view))}`;
 }
 
@@ -446,7 +484,8 @@ function camera(d){
  const p=d.printer;
  const recordings=has(28)&&view===1?link(28,panel(row('Timelapse',d.timelapse?.status||'Záznamy 3D tlače','›',28))):'';
  const state={idle:'Pripravená',printing:'Tlačí',complete:'Hotovo',paused:'Pozastavená',preparing:'Príprava',error:'Chyba'};
- return h`${d.camera?h`<div class="camera-stage ${cameraFull?'camera-full':''}">${media(view,menu.names[view],d.at)}<div class="camera-controls">${statusChip(d.freshness)}${d.cameraSize?h`<small>${d.cameraSize.join(' × ')}</small>`:''}<button data-action="camera-full" aria-pressed="${cameraFull}">${cameraFull?'× Zavrieť':'⛶ Celá plocha'}</button></div></div>`:empty('Čakám na aktuálnu snímku z kamery…')}
+ const warn=d.freshness?.tone!=='good'?statusChip(d.freshness):'';
+ return h`${d.camera?h`<div class="camera-stage ${cameraFull?'camera-full':''}" ${cameraFull?h`role="button" tabindex="0" aria-label="Ťuknutím ukončíš celú obrazovku"`:''}>${media(view,menu.names[view],d.at)}${cameraFull?warn?h`<div class="camera-warning">${warn}</div>`:'':h`<div class="camera-controls">${warn}${d.cameraSize?h`<small>${d.cameraSize.join(' × ')}</small>`:''}<button data-action="camera-full" aria-pressed="false">⛶ Celá plocha</button></div>`}</div>`:empty('Čakám na aktuálnu snímku z kamery…')}
  ${p?h`${head(p.model)}${p.online?panel(h`${row(state[p.state]||p.state,p.filename,num(p.progress)+' %',1)}
  <progress value="${p.progress}" max="100"></progress>
  ${row('Zostáva','',num(Math.ceil(p.time_left_s/60))+' min')}
@@ -760,7 +799,7 @@ function render(d){
  case 5:return d.plugs.length?panel(d.plugs.map(p=>row(p.name,p.online?p.model:'Offline',
  h`<button type="button" class="${p.on?'primary':''}" data-plug="${p.id}" ${p.pending||!p.online?'disabled':''}>${p.pending?'Čakám…':p.on?'Vypnúť':'Zapnúť'}</button>`,5))):empty('Čakám na pripojené zásuvky Tapo.');
  case 6:return spotify(d);
- case 7:return h`${d.waste.length?panel(waste(d.waste)):empty('Žiadne plánované odvozy.')}${note('Cyklus komunálneho odpadu · '+d.cycle+' dní')}`;
+ case 7:return wasteBoard(d);
  case 12:case 13:return quietDisplay()?quietRadar(d):radar(d);
  case 14:return quietDisplay()?quietSatellite(d):d.satellite?h`${media(14,'Oblačnosť zo satelitu',d.satellite)}${note('SHMÚ / EUMETSAT · '+day(d.satellite)+' '+date(d.satellite))}`:empty();
  case 15:return mediaCharts(d);
@@ -774,7 +813,7 @@ function render(d){
  case 20:return d.notices.length?h`${panel(d.notices.map(x=>noticeLink(x,row(x.title,x.body,h`<small>${x.unread?'● ':''}${date(x.at)}</small>`,x.target))))}
  <div class="actions">${action('read','Označiť všetky ako prečítané')}</div>`:empty('Žiadne nové oznamy.');
  case 21:return traffic(d);
- case 22:return h`${tabs(['Premiéry','Práve v kinách'])}${cards(d.releases[tab])}${note('Program kín CINEMAX')}`;
+ case 22:return h`${tabs(['Premiéry · 7 dní','Práve v kinách'])}${cards(d.releases[tab],d.release_errors?.[tab]||'Žiadne zverejnené predstavenia v najbližšom týždni.')}${note(tab?'Tuli Cinema · x-bionic / Cinema City Aupark':'Premiéry na Slovensku · najbližší týždeň · CINEMAX')}${d.release_errors?.[tab]?note(d.release_errors[tab]):''}` ;
  case 23:return h`${tabs(['Filmy na večer','Moje seriály'])}${cards(d.tonight[tab],d.notes[tab])}
  ${tab?external('/#vecer','Spravovať sledované seriály'):note('Slovenské predplatné · TMDB a JustWatch')}`;
  case 24:return quietDisplay()?quietPhotos(d):photos(d);
@@ -999,6 +1038,7 @@ function layoutDetail(reset=true){
 function shell(){
  const kiosk=displayMode();
  document.body?.classList?.toggle?.('display-mode',kiosk);
+ document.body?.classList?.toggle?.('waste-portal',view===7);
  document.body?.classList?.toggle?.('quiet-display',quietDisplay());
  if(quietDisplay()){document.body.classList.toggle('quiet-menu-view',view===APPS);document.body.classList.toggle('quiet-home-view',view===19);document.body.classList.remove('quiet-media-view');quietChrome(false)}
  const home=view===19, title=view===APPS?'Aplikácie':home?menu.place:menu.names[view];
@@ -1019,7 +1059,7 @@ function shell(){
 function paint(){
  const count=data.notices?.filter(n=>n.unread).length;
  if($('#badge')&&count!=null)$('#badge').textContent=count||'';
- const effectiveFreshness=view===15&&mediaWeek?data.weekly?.freshness?.[tab]:data.freshness;
+ const effectiveFreshness=view===15&&mediaWeek?data.weekly?.freshness?.[tab]:[12,13].includes(view)&&radarProduct==='precip'?data.rainFreshness:data.freshness;
  if(displayMode()&&$('#display-freshness'))$('#display-freshness').innerHTML=statusChip(effectiveFreshness).value||'';
  if(quietDisplay()){
   const full=quietIsMedia(data);
@@ -1028,7 +1068,7 @@ function paint(){
   if($('#quiet-freshness'))$('#quiet-freshness').innerHTML=effectiveFreshness&&effectiveFreshness.tone!=='good'?statusChip(effectiveFreshness).value:'';
  }
  if(displayMode()&&content.classList){
-  content.classList.toggle('display-radar',!quietDisplay()&&(view===12||view===13)&&Boolean(data.frames?.length));
+  content.classList.toggle('display-radar',!quietDisplay()&&(view===12||view===13)&&Boolean(radarFrames(data).length));
   content.classList.toggle('display-printer-camera',!quietDisplay()&&view===1&&Boolean(data.camera));
  }
  const cast=ids.includes(view)&&!displayMode()?h`<div class="actions"><button class="btn" data-action="cast">${icon(35,17)} Zobraziť na Pi</button></div>`:'';
@@ -1113,20 +1153,29 @@ async function send(payload){
  }catch(e){message(e.message)}
  refresh();
 }
+function releaseInfo(r){
+ if(!r)return '';
+ return h`<section class="panel"><div class="between"><b>Údaje z TOP 48 h</b><small>Podľa označenia vydania</small></div>
+ <div class="between"><span>Seeders</span><strong>${r.seeders??'—'}</strong></div>
+ <div class="between"><span>Leechers</span><strong>${r.leechers??'—'}</strong></div>
+ <div><small>Obraz</small><p>${r.video||r.video_quality||'Neuvedené'}</p></div>
+ <div><small>Zvuk</small><p>${r.audio||r.audio_quality||'Neuvedené'}</p></div></section>`;
+}
 async function detail(index,tmdbId){
- const serial=++detailSerial,article=$('article');
- article.textContent='Načítavam detail…';dialog.showModal();pager('detail-pager',0,1);
+ const serial=++detailSerial,article=$('article'),entry=mediaWeek?null:data?.chart?.[tab]?.[index];
+ article.innerHTML=h`<h2>${entry?.title||'Načítavam detail…'}</h2>${releaseInfo(entry)}<p>Načítavam filmové údaje…</p>`.value;dialog.showModal();pager('detail-pager',0,1);
  try{
   const x=await api('portal/15/detail?series='+tab+'&index='+index+(mediaWeek?'&period=week&id='+encodeURIComponent(tmdbId):''));
   if(serial!==detailSerial||view!==15||!dialog.open)return;
-  article.innerHTML=h`<h2>${x.title}</h2><p>${[x.year,x.runtime,x.rating&&x.rating+' / 10'].filter(Boolean).join(' · ')}</p>
+  article.innerHTML=h`<h2>${x.title}</h2><p>${[x.year,x.runtime,x.imdb_rating?'IMDb '+x.imdb_rating+' / 10':x.rating&&(x.source==='TMDB'?'TMDB ':'')+x.rating+' / 10'].filter(Boolean).join(' · ')}</p>
+  ${releaseInfo(x.release||entry)}
   ${x.cover?h`<img class="cover" src="data:image/jpeg;base64,${x.cover}" alt="">`:''}
   <strong>${x.genres?.join(' · ')}</strong><p>${x.desc}</p>
   ${x.providers?.length?h`<p>Predplatné na Slovensku · ${x.providers.join(', ')}</p>`:''}
   ${/^[\w-]{11}$/.test(x.trailer)?external('https://youtu.be/'+x.trailer,'Pozrieť upútavku'):''}
   ${x.imdb_url?href(x.imdb_url,h`<span class="btn">${x.imdb_url.includes('/find/')?'Vyhľadať na IMDb':'Otvoriť na IMDb'} ↗</span>`):''}
   ${note(x.source==='TMDB'?'TMDB · JustWatch':x.source)}`.value;layoutDetail();
- }catch(e){if(serial===detailSerial&&dialog.open&&view===15)article.textContent='Detail titulu teraz nie je dostupný.'}
+ }catch(e){if(serial===detailSerial&&dialog.open&&view===15)article.innerHTML=h`<h2>${entry?.title||'Detail titulu'}</h2>${releaseInfo(entry)}<p>Filmové údaje teraz nie sú dostupné.</p>`.value;layoutDetail()}
 }
 $('#close').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{detailSerial++;detailPages=[];detailPage=0;pager('detail-pager',0,1);if($('article').querySelector?.('.tl-video'))$('article').textContent=''})
@@ -1166,7 +1215,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(quietDisplay()&&!dialog.open&&(e.key==='Escape'||((e.key==='Enter'||e.key===' ')&&e.target?.closest('.quiet-media')))){e.preventDefault();quietChrome(!quietOpened);return}
- if(e.key==='Escape'&&cameraFull){cameraFull=false;paint()}
+ if(cameraFull&&(e.key==='Escape'||((e.key==='Enter'||e.key===' ')&&e.target?.closest('.camera-full')))){e.preventDefault();cameraFull=false;paint();return}
  if(view===27&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
   const directions={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r'};
   if(directions[e.key]){e.preventDefault();sokoAction('move',directions[e.key])}
@@ -1176,8 +1225,8 @@ document.addEventListener('keydown',e=>{
 
 content.onchange=e=>{
  if(e.target.id==='volume')send({action:'volume',level:+e.target.value});
- else if(e.target.id==='radar-range'&&data?.frames.length){
-  radarIndex=data.frames.length-1-(+e.target.value);radarStamp=data.frames[radarIndex];playing=false;paint();$('#radar-range')?.focus({preventScroll:true});
+ else if(e.target.id==='radar-range'&&radarFrames(data).length){
+  const frames=radarFrames(data);radarIndex=frames.length-1-(+e.target.value);radarStamp=frames[radarIndex];playing=false;paint();$('#radar-range')?.focus({preventScroll:true});
  }else if(e.target.dataset.chartRange){
   const key=e.target.dataset.chartRange, selector='[data-chart-range="'+key+'"]';
   const index=Array.from(content.querySelectorAll(selector)).indexOf(e.target);
@@ -1218,6 +1267,7 @@ document.addEventListener('click',e=>{
  }
 },true);
 content.onclick=e=>{
+ if(cameraFull&&e.target.closest('.camera-full')){cameraFull=false;paint();return}
  const notice=e.target.closest('[data-comic-notice]');
  if(notice&&view===20){api('portal/20',{action:'read_comic',id:notice.dataset.comicNotice}).catch(()=>{});return}
  const graph=e.target.closest('[data-chart]');
@@ -1251,13 +1301,14 @@ content.onclick=e=>{
  else if(a.action==='bgg-back'){bggFocus=null;paint();return}
  else if(a.flight!=null)selectedFlight=data.planes[+a.flight].call;
  else if(a.photo!=null)photo=+a.photo;
- else if(a.index!=null){radarIndex=+a.index;radarStamp=data.frames[radarIndex];playing=false}
+ else if(a.index!=null){radarIndex=+a.index;radarStamp=radarFrames(data)[radarIndex];playing=false}
  else if(a.film!=null)return detail(+a.film,a.tmdb);
  else if(a.plug){
   const p=data.plugs.find(p=>p.id===a.plug);
   if(p&&confirm((p.on?'Vypnúť ':'Zapnúť ')+p.name+'?'))return send({action:'switch',id:p.id,on:!p.on});
   return;
- }else if(a.action==='play'&&(view===12||view===13)){playing=!playing;radarStamp=playing?null:data.frames[radarIndex]}
+ }else if(a.action==='radar-product'&&(view===12||view===13)){radarProduct=radarProduct==='precip'?'cmax':'precip';radarIndex=0;radarStamp=null;playing=false;displayPageKey=''}
+ else if(a.action==='play'&&(view===12||view===13)){playing=!playing;radarStamp=playing?null:radarFrames(data)[radarIndex]}
  else if(a.action==='lightning')lightning=!lightning;
  else if(a.action==='camera-full'){cameraFull=!cameraFull}
  else if(a.action)return send({action:a.action});
@@ -1266,8 +1317,8 @@ content.onclick=e=>{
 setInterval(()=>{
  if(document.hidden)return;
  if($('[data-clock]'))$('[data-clock]').textContent=date(Date.now()/1000);
- if(playing&&data?.frames?.length&&!$('input[type=range]:active')){
-  radarIndex=(radarIndex+data.frames.length-1)%data.frames.length;
+ if(playing&&radarFrames(data).length&&!$('input[type=range]:active')){
+  const count=radarFrames(data).length;radarIndex=(radarIndex+count-1)%count;
   paint();
  }
 },1000);

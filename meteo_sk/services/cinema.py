@@ -79,8 +79,17 @@ def from_tmdb(item, series, key):
     if item.tmdb_id and not imdb_url:
         from .weekly import imdb_search
         imdb_url=imdb_search(item)
+    imdb_rating = ""
+    if not item.tmdb_id and re.fullmatch(r"tt[0-9]{7,12}",imdb_id or ""):
+        try:
+            meta = get_json(f"{CINEMA}/meta/{'series' if series else 'movie'}/{imdb_id}.json")["meta"]
+            if meta.get("id")==imdb_id:
+                imdb_rating = valid_rating(meta.get("imdbRating"))
+        except Exception:
+            pass
     return dict(
         imdb_url=imdb_url,
+        imdb_rating=imdb_rating,
         title=obj.get("title") or obj["name"],
         year=(obj.get("release_date") or obj.get("first_air_date") or "")[:4],
         genres=[g["name"] for g in obj.get("genres",[])],
@@ -92,6 +101,14 @@ def from_tmdb(item, series, key):
         trailer=trailer,
         poster="https://image.tmdb.org/t/p/w185" + poster if poster.startswith("/") else "",
     )
+
+
+def valid_rating(value):
+    try:
+        rating=float(value)
+        return f"{rating:.1f}" if 0<=rating<=10 else ""
+    except (TypeError,ValueError):
+        return ""
 
 
 def from_cinemeta(item, series):
@@ -109,7 +126,9 @@ def from_cinemeta(item, series):
         runtime=obj.get("runtime") or "",
         genres=obj.get("genres") or [],
         source="Cinemeta",
-        rating=str(obj.get("imdbRating") or ""),
+        imdb_url=f"https://www.imdb.com/title/{code}/",
+        rating=valid_rating(obj.get("imdbRating")),
+        imdb_rating=valid_rating(obj.get("imdbRating")),
         providers=[],
         trailer=trailer,
         poster=f"https://images.metahub.space/poster/small/{code}/img",

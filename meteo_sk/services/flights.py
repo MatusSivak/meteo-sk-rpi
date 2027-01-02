@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
 import urllib.request
 
@@ -49,7 +50,9 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple
         if dist_km > max_km * 1.15:
             continue
 
-        call = str(item.get("flight") or item.get("r") or item.get("hex") or "LET").strip().upper()[:8]
+        callsign = str(item.get("flight") or "").strip().upper()
+        callsign = callsign if re.fullmatch(r"[A-Z0-9]{3,8}", callsign) else ""
+        call = str(callsign or item.get("r") or item.get("hex") or "LET").strip().upper()[:8]
         atype = str(item.get("t") or "").strip().upper()[:4]
 
         on_ground = False
@@ -97,6 +100,7 @@ def _parse_aircraft(raw: dict, lat0: float, lon0: float, max_km: float) -> tuple
                 squawk=squawk,
                 on_ground=on_ground,
                 emergency=emergency,
+                route_callsign=callsign,
             )
         )
 
@@ -150,6 +154,65 @@ def get_cached_route(state: AppState, call: str) -> RouteInfo | None:
     return None
 
 
+def airport_coords(airport: dict) -> tuple[float, float] | None:
+    """Only coordinates actually supplied by ADSBDB, never a guessed airport."""
+    try:
+        lat, lon = airport["latitude"], airport["longitude"]
+        if type(lat) not in (int, float) or type(lon) not in (int, float):
+            return None
+        if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
+        return float(lat), float(lon)
+    except (TypeError, KeyError):
+        return None
+
+
+def airport_offset_km(lat: float, lon: float, coords: tuple[float, float] | None) -> tuple[float, float] | None:
+    """East/north direction and distance along a schematic great-circle leg."""
+    if coords is None:
+        return None
+    a, b = math.radians(lat), math.radians(coords[0])
+    dl = math.radians(coords[1] - lon)
+    e = math.sin(dl) * math.cos(b)
+    n = math.cos(a) * math.sin(b) - math.sin(a) * math.cos(b) * math.cos(dl)
+    u = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(dl)
+    norm = math.hypot(e, n)
+    if norm < 1e-12:
+        # Antipodal endpoint has no unique great-circle bearing.
+        return (0.0, 0.0) if u > 0 else None
+    dist = 6371.0088 * math.atan2(norm, u)
+    return (dist * e / norm, dist * n / norm)
+
+
+def route_legs(plane: Flight, route: RouteInfo | None) -> dict[str, tuple[float, float] | None]:
+    """Offsets from the current aircraft, not a reconstruction of actual track."""
+    if plane.on_ground or route is None or not route.found or route.via_airport:
+        return {"origin_leg": None, "dest_leg": None}
+    return {
+        "origin_leg": airport_offset_km(plane.lat, plane.lon, route.origin_coords),
+        "dest_leg": airport_offset_km(plane.lat, plane.lon, route.dest_coords),
+    }
+
+
+def next_route_request(state: AppState) -> str:
+    """Prioritize a selected plane, then progressively fetch other visible flights."""
+    with state.lock:
+        fl = state.flights
+        # This is an in-memory lookup cache; prune expired entries to stay bounded.
+        for call in list(fl.route_cache):
+            if get_cached_route(state, call) is None:
+                del fl.route_cache[call]
+        available = [p.route_callsign for p in fl.aircraft if p.route_callsign and not p.on_ground]
+        priority = [fl.route_req_call]
+        fl.route_req_call = ""
+        if 0 <= fl.focus_idx < len(fl.aircraft):
+            priority.append(fl.aircraft[fl.focus_idx].route_callsign)
+        for call in priority + available:
+            if call in available and get_cached_route(state, call) is None:
+                return call
+    return ""
+
+
 def fetch_flight_route(state: AppState, call: str) -> bool:
     call = (call or "").strip().upper()
     if len(call) < 3 or not call.isalnum():
@@ -168,7 +231,9 @@ def fetch_flight_route(state: AppState, call: str) -> bool:
         dest = str(dest_o.get("iata_code") or dest_o.get("icao_code") or "").upper()[:4]
         airline = str(air_o.get("name") or "")[:18]
         found = bool(orig and dest)
-        info = RouteInfo(call=call, origin=orig, dest=dest, airline=airline, found=found, fetched_at=time.monotonic())
+        info = RouteInfo(call=call, origin=orig, dest=dest, airline=airline, found=found,
+                         fetched_at=time.monotonic(), origin_coords=airport_coords(orig_o),
+                         dest_coords=airport_coords(dest_o), via_airport=bool(fr.get("midpoint")))
         with state.lock:
             state.flights.route_cache[call] = info
             state.generation += 1
