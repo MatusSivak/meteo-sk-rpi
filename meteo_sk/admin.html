@@ -168,6 +168,11 @@ select{max-width:62%}
 <p>Kontrola a inštalácia z vetvy tuya-internet medzi 03:00 a 04:00 po zapnutí automatiky. Pri návrate sa automatika vypne.</p>
 <div id="operations"><button data-op="check">Skontrolovať</button><button data-op="install">Inštalovať</button><button data-op="rollback">Vrátiť verziu</button></div>
 </div>
+<div class="card" id="android-pairing"><h2>Android aplikácia</h2>
+<p>Párovací kód tohto Pi. Skopíruj ho z už overeného HTTPS spojenia do mobilnej aplikácie. Nikdy nezdieľame privátny kľúč.</p>
+<textarea id="androidFingerprint" rows="3" readonly aria-label="SHA-256 párovací kód"></textarea>
+<button id="copyAndroidFingerprint" type="button">Skopírovať kód</button>
+</div>
 <div class="card" id="internet"><h2>Meranie internetu</h2></div>
 <div class="card" id="sources"><h2>Zdroje údajov</h2></div>
 <div class="card" id="bgg"><h2>Stolové hry · BoardGameGeek</h2>
@@ -591,7 +596,13 @@ $('lookup').onsubmit=async e=>{
   if(!shows.length)$('results').textContent='Nič sa nenašlo.';
  }catch(err){$('results').textContent='Vyhľadávanie zlyhalo. Skús to znova.'}
 };
+$('copyAndroidFingerprint').onclick=async()=>{
+ const code=$('androidFingerprint');code.select();
+ try{await navigator.clipboard.writeText(code.value);notice('Párovací kód skopírovaný.')}
+ catch(e){notice('Označ a skopíruj párovací kód.')}
+};
 function populate(data){
+ $('androidFingerprint').value=data.android_pairing||'Certifikát nie je dostupný.';
  const v=data.values,ids=v['display.views'];
  names=data.names;favorites=[...(v['display.favorites']||[])];
  $('boardgames.bestsellers').value=v['boardgames.bestsellers']||'';

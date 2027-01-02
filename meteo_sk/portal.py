@@ -123,6 +123,10 @@ def overview(s, view, enabled, hours=24):
         samples = s.speed_samples[-24:] if home else series(s.speed_samples, now - hours * 3600)
         data["samples"] = [(round(x.at), round(x.mbps, 2) if x.mbps is not None else None,
                             round(x.upload, 2) if x.upload is not None else None, x.ttfb) for x in samples]
+    if view in (c.VIEW_CAMERA,c.VIEW_PRINTER_CAM):
+        camera = s.camera if view==c.VIEW_CAMERA else s.printer_camera
+        frame=camera.portal_frame_img or camera.frame_img
+        data["cameraSize"]=list(frame.size) if frame is not None else None
     if wants(c.VIEW_PRINTER_CAM):
         data["printer"] = fields(s.printer_status, "online model state filename progress time_left_s "
                                  "layer total_layers nozzle_temp bed_temp")
@@ -195,12 +199,15 @@ def jpeg(image):
     return buffer.getvalue()
 
 
-def picture(s, view, index, lightning):
+def picture(s, view, index, lightning, hd=1):
+    if hd > 1 and view in (c.VIEW_RADAR_LOCAL, c.VIEW_RADAR_SK):
+        from .ui.views.radar_view import render_portal_radar
+        return jpeg(render_portal_radar(s,index,lightning,view==c.VIEW_RADAR_LOCAL,hd))
     with s.lock:
         if view == c.VIEW_CAMERA:
-            image = s.camera.frame_img
+            image = s.camera.portal_frame_img or s.camera.frame_img
         elif view == c.VIEW_PRINTER_CAM:
-            image = s.printer_camera.frame_img
+            image = s.printer_camera.portal_frame_img or s.printer_camera.frame_img
         elif view == c.VIEW_BGG:
             image = s.bgg_covers.get(index) if index in s.bgg_lists[0]+s.bgg_lists[1] else None
         elif view == c.VIEW_SATELLITE:
@@ -418,13 +425,16 @@ def register(routes, state, display, path, body):
         value = req.query.get("index", "0")
         if not value.isascii() or not value.isdigit() or len(value) > 10:
             raise web.HTTPBadRequest()
+        hd = req.query.get("hd","1")
+        if hd not in ("1","2","3"):
+            raise web.HTTPBadRequest()
         if view == c.VIEW_FRAME:
             try:
                 raw = await asyncio.to_thread(state.frame.jpeg, int(value))
             except (ValueError, *STORAGE_ERRORS):
                 raise web.HTTPNotFound()
         else:
-            raw = await asyncio.to_thread(picture, state, view, int(value), req.query.get("lightning") != "0")
+            raw = await asyncio.to_thread(picture, state, view, int(value), req.query.get("lightning") != "0", int(hd))
         return web.Response(body=raw, content_type="image/jpeg")
 
     detail_lock = asyncio.Lock()

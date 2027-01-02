@@ -437,7 +437,9 @@ class CameraWorker:
 
     def _publish_jpeg(self, jpeg_bytes: bytes) -> bool:
         try:
-            img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+            with Image.open(io.BytesIO(jpeg_bytes)) as source:
+                if source.width*source.height>32_000_000:return False
+                img=source.convert("RGB")
             raw_size = img.size
             fitted = ImageOps.fit(img, (SCREEN_W, SCREEN_H), method=Image.Resampling.BILINEAR)
             now = time.monotonic()
@@ -449,6 +451,7 @@ class CameraWorker:
                 cam.last_frame_ts = now
                 cam.frame_count += 1
                 cam.frame_img = fitted
+                cam.portal_frame_img = (img if img.width<=1920 and img.height<=1080 else ImageOps.contain(img,(1920,1080))) if self.state.portal_until.get(VIEW_CAMERA,0)>now else None
                 cam.raw_size = raw_size
                 cam.status = "LIVE"
                 if self.state.view_id == VIEW_CAMERA and not self.state.launcher_open:
@@ -527,6 +530,7 @@ class CameraWorker:
                 with self.state.lock:
                     self.state.camera.found = False
                     self.state.camera.frame_img = None
+                    self.state.camera.portal_frame_img = None
                 next_scan = 0.0
                 fails = 0
 

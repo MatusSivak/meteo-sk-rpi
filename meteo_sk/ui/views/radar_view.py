@@ -282,3 +282,66 @@ def render_satellite(canvas: Image.Image, state: AppState, hits: list[HitZone]) 
                     err or status_msg, bool(err))
 
     draw_modern_dock(canvas, VIEW_SATELLITE, auto_cycle, hits, ctx_label="Obnoviť", ctx_action="refresh", ctx_color=M_ACCENT)
+
+
+def render_portal_radar(state: AppState, index: int, lightning: bool, local: bool, scale: int) -> Image.Image:
+    """Render the raw radar product with genuinely higher-resolution map
+    geometry, town labels and markers. The meteorological source stays 800x550."""
+    scale = max(1, min(3, int(scale)))
+    w, h = MAP_W * scale, MAP_H * scale
+    with state.lock:
+        frames = list(state.radar.frames)
+        located = state.located
+        lat, lon = state.home_lat, state.home_lon
+    canvas = Image.new("RGBA", (w, h), (10,16,28,255))
+    if not frames or (local and not located):
+        draw_text(ImageDraw.Draw(canvas), (w//2,h//2), "Radar SHMÚ nie je dostupný", 15*scale, M_TXT_SUB, "medium", "mm")
+        return canvas
+    frame = frames[min(max(0,index),len(frames)-1)]
+    cx, cy = shmu_src_x(lon if local else 19.65), shmu_src_y(lat if local else 48.72)
+    zoom = (1.82 if local else .94) * scale
+    def project(x,y):return w/2+(x-cx)*zoom,h/2+(y-cy)*zoom
+    def coords(lat,lon):return project(shmu_src_x(lon),shmu_src_y(lat))
+    poly=[coords(40+la*.001,lo*.001) for lo,la in SLOVAKIA_EDGE]
+    d=ImageDraw.Draw(canvas)
+    d.polygon(poly,fill=(24,42,66,255))
+    if frame.raw_png is not None:
+        layer=frame.raw_png.transform((w,h),Image.Transform.AFFINE,
+            (1/zoom,0,cx-w/(2*zoom),0,1/zoom,cy-h/(2*zoom)),resample=Image.Resampling.BILINEAR)
+        canvas.alpha_composite(layer)
+    d=ImageDraw.Draw(canvas)
+    d.line(poly,fill=(192,224,248,255),width=max(2,scale*2),joint="curve")
+    hx,hy=coords(lat,lon) if located else (-9999,-9999)
+    if local and located:
+        km_per_px=111.32*math.cos(math.radians(lat))*(23.79-13.6)/(800.0*zoom)
+        for km in (25,50):
+            rr=km/km_per_px
+            d.ellipse((hx-rr,hy-rr,hx+rr,hy+rr),outline=(116,171,210,255),width=scale)
+            draw_text(d,(hx+rr*.72,hy-rr*.72),f"{km} km",9*scale,(184,224,255),"semibold")
+    placed=[]
+    for code,tlat,tlon in (TOWNS if local else TOWNS[:16]):
+        x,y=coords(tlat,tlon)
+        if not (18*scale<=x<w-18*scale and 16*scale<=y<h-25*scale):continue
+        if abs(x-hx)<24*scale and abs(y-hy)<18*scale:continue
+        if any(abs(x-px)<38*scale and abs(y-py)<18*scale for px,py in placed):continue
+        placed.append((x,y))
+        r=2*scale;d.ellipse((x-r,y-r,x+r,y+r),fill=(246,248,252,255))
+        draw_text(d,(x+scale,y-10*scale),code,9*scale,(6,10,18),"semibold","mm")
+        draw_text(d,(x,y-11*scale),code,9*scale,(236,244,255),"semibold","mm")
+    if lightning and frame.strikes is not None:
+        cells=set()
+        for lo,la in frame.strikes:
+            x,y=coords(la,lo)
+            cell=(int(x/(9*scale)),int(y/(12*scale)))
+            if cell in cells or not (4*scale<=x<w-4*scale and 6*scale<=y<h-6*scale):continue
+            cells.add(cell)
+            bolt=[(x+dx*scale,y+dy*scale) for dx,dy in [(1,-7),(-5,1),(-1,1),(-3,7),(5,-2),(1,-2)]]
+            d.polygon(bolt,fill=(255,225,60),outline=(41,26,4),width=scale)
+    if located and 0<=hx<w and 0<=hy<h:
+        r=6*scale;d.ellipse((hx-r,hy-r,hx+r,hy+r),fill=M_CORAL,outline=(255,255,255),width=2*scale)
+    # Clean legend; the web UI already owns timeline, freshness and controls.
+    d.rounded_rectangle((10*scale,h-28*scale,188*scale,h-8*scale),radius=6*scale,fill=(12,20,35,255))
+    gradient=[(0,(0,148,255)),(.25,M_MINT),(.5,(238,242,42)),(.75,M_ORANGE),(1,M_CORAL)]
+    draw_gradient_bar(canvas,16*scale,h-21*scale,128*scale,h-15*scale,gradient,radius=2*scale)
+    draw_text(ImageDraw.Draw(canvas),(134*scale,h-18*scale),"10–60 dBZ",9*scale,M_TXT_SUB,"medium","lm")
+    return canvas

@@ -72,7 +72,7 @@ const stat=(id,label,value,meta,plot='')=>h`<a class="stat" href="#${id}"><div c
 const stats=items=>h`<div class="stats">${items}</div>`;
 const action=(name,label)=>h`<button data-action="${name}">${label}</button>`;
 const tabs=labels=>h`<div class="tab">${labels.map((v,i)=>h`<button data-tab="${i}" aria-pressed="${i===tab}" class="${i===tab?'on':''}">${v}</button>`)}</div>`;
-const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning);
+const image=(id,index=0)=>'/api/portal/'+id+'/image?index='+index+'&lightning='+Number(lightning)+([12,13].includes(id)?'&hd='+Math.min(3,Math.max(1,Math.ceil(window.devicePixelRatio||1))):'');
 const media=(id,desc,version='',cls='photo')=>h`<img class="${cls}" src="${image(id)+'&v='+version}" alt="${desc}">`;
 const note=txt=>h`<p class="note">${txt}</p>`;
 const external=(url,txt)=>h`<a class="btn" href="${url}">${txt}</a>`;
@@ -337,7 +337,7 @@ function camera(d){
  const p=d.printer;
  const recordings=has(28)&&view===1?link(28,panel(row('Timelapse',d.timelapse?.status||'Záznamy 3D tlače','›',28))):'';
  const state={idle:'Pripravená',printing:'Tlačí',complete:'Hotovo',paused:'Pozastavená',preparing:'Príprava',error:'Chyba'};
- return h`${d.camera?h`<div class="camera-stage ${cameraFull?'camera-full':''}">${media(view,menu.names[view],d.at)}<div class="camera-controls">${statusChip(d.freshness)}<button data-action="camera-full" aria-pressed="${cameraFull}">${cameraFull?'× Zavrieť':'⛶ Celá plocha'}</button></div></div>`:empty('Čakám na aktuálnu snímku z kamery…')}
+ return h`${d.camera?h`<div class="camera-stage ${cameraFull?'camera-full':''}">${media(view,menu.names[view],d.at)}<div class="camera-controls">${statusChip(d.freshness)}${d.cameraSize?h`<small>${d.cameraSize.join(' × ')}</small>`:''}<button data-action="camera-full" aria-pressed="${cameraFull}">${cameraFull?'× Zavrieť':'⛶ Celá plocha'}</button></div></div>`:empty('Čakám na aktuálnu snímku z kamery…')}
  ${p?h`${head(p.model)}${p.online?panel(h`${row(state[p.state]||p.state,p.filename,num(p.progress)+' %',1)}
  <progress value="${p.progress}" max="100"></progress>
  ${row('Zostáva','',num(Math.ceil(p.time_left_s/60))+' min')}
@@ -466,7 +466,7 @@ function timelapse(d){
  <div class="tl-preview">${j.frames?h`<img loading="lazy" src="${tlMedia(j.id,'poster')}" alt="Posledná snímka výtlačku">`:h`<span>▶</span>`}${j.state==='done'?h`<button data-tl-watch="${j.id}" aria-label="Prehrať ${j.name}">▶</button>`:''}</div>
  <div><h3>${j.name}</h3><small>${day(j.start)} ${date(j.start)} · ${j.frames} snímok${tlLayers(j)} · ${tlLength(j)} · ${tlResolution(j)}</small>
  <p class="tl-status">${tlLabels[j.state]||j.state}${j.outcome?' · '+j.outcome:''}${j.partial?' · Čiastočný záznam':''}</p>
- <div class="actions">${j.state==='done'?h`<button data-tl-watch="${j.id}">Prehrať</button><a class="btn" href="${tlMedia(j.id,'clip',true)}" download>Stiahnuť ${j.format.toUpperCase()}</a>`:j.state==='error'&&j.frames?h`<button data-tl-retry="${j.id}">Skúsiť znova</button>`:''}
+ <div class="actions">${j.state==='done'?h`<button data-tl-watch="${j.id}">Prehrať</button><a class="btn" href="${tlMedia(j.id,'clip',true)+'&format='+j.format}" download>Stiahnuť ${j.format.toUpperCase()}</a>`:j.state==='error'&&j.frames?h`<button data-tl-retry="${j.id}">Skúsiť znova</button>`:''}
  ${['done','error'].includes(j.state)?h`<button data-tl-delete="${j.id}" class="secondary">Zmazať</button>`:''}</div></div></div>`)}</div>`:empty('Po dokončení prvého výtlačku sa tu objaví časozber.')}`;
 }
 function showTimelapse(id){
@@ -475,7 +475,7 @@ function showTimelapse(id){
  const media=tlMedia(id,'clip');
  $('article').innerHTML=h`<h2>${j.name}</h2><p>${j.frames} snímok${tlLayers(j)} · ${tlLength(j)} · ${tlResolution(j)} · ${j.outcome}${j.partial?' · Čiastočný záznam':''}</p>
  ${j.format==='mp4'?h`<video controls playsinline preload="metadata" poster="${tlMedia(id,'poster')}" src="${media}" class="tl-video"></video>`:h`<img src="${media}" alt="Animovaný časozber" class="tl-video">`}
- <div class="actions"><a class="btn primary" href="${tlMedia(id,'clip',true)}" download>Stiahnuť ${j.format.toUpperCase()}</a></div>`.value;
+ <div class="actions"><a class="btn primary" href="${tlMedia(id,'clip',true)+'&format='+j.format}" download>Stiahnuť ${j.format.toUpperCase()}</a></div>`.value;
  dialog.showModal();
 }
 async function tlAction(payload){
@@ -625,7 +625,26 @@ function message(text){
  clearTimeout(toast);$('#toast').textContent=text;
  toast=setTimeout(()=>$('#toast').textContent='',3600);
 }
+// Only JSON POSTs use the app bridge. Its native TLS client owns the pinned
+// certificate and session; ordinary web browsers use fetch unchanged.
+const nativePending=new Map();let nativeSerial=0;
+window.meteoNativeResponse=(seq,status,raw)=>{
+ const pending=nativePending.get(seq);if(!pending)return;
+ nativePending.delete(seq);clearTimeout(pending.timer);
+ if(status>=200&&status<300){try{pending.resolve(JSON.parse(raw||'{}'))}catch(e){pending.reject(e)}}
+ else pending.reject(Error(status===409?'Údaje sa zmenili. Skús znova.':'Požiadavka sa nepodarila.'));
+};
+function nativePost(url,body){
+ return new Promise((resolve,reject)=>{
+  const seq=String(++nativeSerial);
+  const timer=setTimeout(()=>{nativePending.delete(seq);reject(Error('Pi neodpovedá.'))},20000);
+  nativePending.set(seq,{resolve,reject,timer});
+  try{window.MeteoNative.post(seq,'/api/'+url,JSON.stringify(body));}
+  catch(e){nativePending.delete(seq);clearTimeout(timer);reject(e)}
+ });
+}
 async function api(url,body,signal){
+ if(body&&window.MeteoNative)return nativePost(url,body);
  const res=await fetch('/api/'+url,{signal,cache:'no-store',...(body?{method:'POST',
   headers:{'Content-Type':'application/json','X-Meteo':'1'},body:JSON.stringify(body)}:{})});
  if(res.status===401){location.replace('/?portal=1'+location.hash);throw Error('Prihlás sa znova.')}
@@ -639,7 +658,7 @@ function shell(){
  h`<a href="#${has(19)?19:ids[0]}" class="round" aria-label="Domov">${icon(19)}</a>`}
  <div class="grow"><h1>${title}</h1><small>${home?date(Date.now()/1000,{weekday:'long',day:'numeric',month:'long'}):menu.place}</small></div>
  <div class="tools">${has(20)?h`<a href="#20" aria-label="Oznamy">${icon(20)}<span id="badge"></span></a>`:''}
- <a href="/" aria-label="Správa displeja">${icon(32)}</a></div>`.value;
+ <a href="/" ${window.MeteoNative?'data-mobile-settings="1"':''} aria-label="Správa displeja">${icon(32)}</a></div>`.value;
  const nav=[...new Set([19,...(menu.favorites||[]).slice(0,2),8,21].filter(has))].slice(0,3).concat(APPS);
  const active=nav.includes(view)?view:APPS;
  $('nav').innerHTML=h`${nav.map(i=>h`<a href="#${i}" class="${active===i?'active':''}" aria-current="${active===i?'page':'false'}">${icon(i,23)}${i===APPS?'Aplikácie':menu.names[i]}</a>`)}`.value;
@@ -671,7 +690,7 @@ async function refresh(){
   const unchangedSoko=view===27&&data?.sokoban&&JSON.stringify(fresh.sokoban)===JSON.stringify(data.sokoban);
   const unchangedChess=view===26&&data?.chess&&JSON.stringify(fresh.chess)===JSON.stringify(data.chess);
   const unchangedCamera=(view===0||view===1)&&data?.camera&&fresh.camera&&
-    JSON.stringify(fresh.printer)===JSON.stringify(data.printer)&&JSON.stringify(fresh.timelapse)===JSON.stringify(data.timelapse)&&JSON.stringify(fresh.freshness)===JSON.stringify(data.freshness);
+    JSON.stringify(fresh.cameraSize)===JSON.stringify(data.cameraSize)&&JSON.stringify(fresh.printer)===JSON.stringify(data.printer)&&JSON.stringify(fresh.timelapse)===JSON.stringify(data.timelapse)&&JSON.stringify(fresh.freshness)===JSON.stringify(data.freshness);
   if($('input[type=range]:active'))return; // Preserve the currently inspected data during a drag.
   data=fresh;$('#offline').hidden=true;
   if((view===0||view===1)&&!fresh.camera)cameraFull=false;
@@ -779,6 +798,19 @@ content.onchange=e=>{
   chartSelection[key]=+e.target.value/1000;paint();content.querySelectorAll(selector)[index]?.focus({preventScroll:true});
  }
 };
+document.addEventListener('click',e=>{
+ if(!window.MeteoNative)return;
+ const a=e.target.closest('a[href]');if(!a)return;
+ const raw=a.getAttribute('href')||'';
+ if(a.dataset.mobileSettings){e.preventDefault();window.MeteoNative.settings();return}
+ if(a.hasAttribute('download')&&raw.startsWith('/api/timelapse/')){
+  e.preventDefault();const mime=raw.includes('format=gif')?'image/gif':'video/mp4';
+  window.MeteoNative.download(location.origin+raw,mime);return;
+ }
+ if((raw.startsWith('https://')||raw.startsWith('/'))&&!raw.startsWith('/api/')){
+  e.preventDefault();window.MeteoNative.openExternal(raw);
+ }
+},true);
 content.onclick=e=>{
  const notice=e.target.closest('[data-comic-notice]');
  if(notice&&view===20){api('portal/20',{action:'read_comic',id:notice.dataset.comicNotice}).catch(()=>{});return}

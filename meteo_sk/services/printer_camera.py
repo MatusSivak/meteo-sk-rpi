@@ -89,13 +89,16 @@ class PrinterCameraWorker:
             # not send the full image through continuous display rendering.
             cam=self.state.printer_camera
             cam.frame_img=ImageOps.fit(native,(SCREEN_W,SCREEN_H),method=Image.Resampling.BILINEAR)
+            cam.portal_frame_img=(native if native.width<=1920 and native.height<=1080 else ImageOps.contain(native,(1920,1080))) if self.state.portal_until.get(VIEW_PRINTER_CAM,0)>now else None
             cam.raw_size=native.size
             cam.last_frame_ts=now;cam.frame_count+=1;cam.found=True
             cam.status="LIVE";self.state.generation+=1
 
     def _publish_jpeg(self, jpg_bytes: bytes, *, already_fitted: bool = False) -> bool:
         try:
-            img = Image.open(io.BytesIO(jpg_bytes)).convert("RGB")
+            with Image.open(io.BytesIO(jpg_bytes)) as source:
+                if source.width*source.height>32_000_000:return False
+                img=source.convert("RGB")
         except Exception:
             return False
 
@@ -108,8 +111,9 @@ class PrinterCameraWorker:
                 img = img.transpose(Image.Transpose.ROTATE_180)
             elif rot == 270:
                 img = img.transpose(Image.Transpose.ROTATE_90)
-            if img.size != (SCREEN_W, SCREEN_H):
-                img = ImageOps.fit(img, (SCREEN_W, SCREEN_H), method=Image.Resampling.BILINEAR)
+        native=img
+        if img.size != (SCREEN_W, SCREEN_H):
+            img = ImageOps.fit(img, (SCREEN_W, SCREEN_H), method=Image.Resampling.BILINEAR)
 
         now = time.monotonic()
         with self.state.lock:
@@ -122,6 +126,7 @@ class PrinterCameraWorker:
             cam.last_frame_ts = now
             cam.frame_count += 1
             cam.frame_img = img
+            cam.portal_frame_img = (native if native.width<=1920 and native.height<=1080 else ImageOps.contain(native,(1920,1080))) if self.state.portal_until.get(VIEW_PRINTER_CAM,0)>now else None
             cam.raw_size = raw_sz
             cam.found = True
             cam.status = "LIVE"
@@ -151,7 +156,9 @@ class PrinterCameraWorker:
                     time.sleep(3.0)
                     return
 
-        fps = max(1, min(15, int(self.cfg.fps or 6)))
+        with self.state.lock:
+            portal_hd=self.state.portal_until.get(VIEW_PRINTER_CAM,0)>time.monotonic()
+        fps = min(3,max(1,int(self.cfg.fps or 6))) if portal_hd else max(1, min(15, int(self.cfg.fps or 6)))
         rot = int(self.cfg.rotate) % 360
         vf_parts: list[str] = []
         if rot == 90:
@@ -160,7 +167,11 @@ class PrinterCameraWorker:
             vf_parts.append("hflip,vflip")
         elif rot == 270:
             vf_parts.append("transpose=2")
-        vf_parts.append(f"scale={SCREEN_W}:{SCREEN_H}:force_original_aspect_ratio=increase,crop={SCREEN_W}:{SCREEN_H}")
+        if portal_hd:
+            # Preserve the actual camera stream aspect and never upscale.
+            vf_parts.append("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
+        else:
+            vf_parts.append(f"scale={SCREEN_W}:{SCREEN_H}:force_original_aspect_ratio=increase,crop={SCREEN_W}:{SCREEN_H}")
         vf = ",".join(vf_parts)
 
         cmd = [
@@ -210,6 +221,8 @@ class PrinterCameraWorker:
 
         try:
             while self.state.viewing(VIEW_PRINTER_CAM) and not self._native_pending() and not self.state.stop_event.is_set() and not self.state.force_printer_cam_reconnect.is_set():
+                with self.state.lock:
+                    if portal_hd != (self.state.portal_until.get(VIEW_PRINTER_CAM,0)>time.monotonic()):break
                 rlist, _, _ = select.select([fd], [], [], 0.25)
                 if not rlist:
                     if proc.poll() is not None:
@@ -236,7 +249,7 @@ class PrinterCameraWorker:
                         del buf[:soi]
                     eoi = buf.find(b"\xff\xd9", 2)
                     if eoi < 0:
-                        if len(buf) > 262144:
+                        if len(buf) > 6*1024*1024:
                             buf.clear()
                         break
                     jpg = bytes(buf[: eoi + 2])
@@ -288,7 +301,7 @@ class PrinterCameraWorker:
                                 del buf[:soi]
                             eoi = buf.find(b"\xff\xd9", 2)
                             if eoi < 0:
-                                if len(buf) > 262144:
+                                if len(buf) > 6*1024*1024:
                                     buf.clear()
                                 break
                             jpg = bytes(buf[: eoi + 2])
